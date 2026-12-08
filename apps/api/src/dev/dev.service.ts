@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@
 import { ConfigService } from '@nestjs/config';
 import { simulateBattle, type BattleResult } from '@slightly-heroic/combat';
 import { DEV_HERO, enemySpec, heroSpec } from '@slightly-heroic/game-data';
+import type { CharacterDto } from '@slightly-heroic/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DEV_ACCOUNT_EMAIL, DEV_CHARACTER_NAME } from './dev.constants.js';
 
@@ -50,7 +51,7 @@ export class DevService implements OnApplicationBootstrap {
     return account;
   }
 
-  async getDevCharacter() {
+  async getDevCharacter(): Promise<CharacterDto> {
     const character = await this.prisma.character.findFirst({
       where: { account: { email: DEV_ACCOUNT_EMAIL } },
       orderBy: { createdAt: 'asc' },
