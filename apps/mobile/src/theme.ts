@@ -1,0 +1,15 @@
+export const colors = {
+  bg: '#1b1420',
+  panel: '#2a2030',
+  panelLight: '#3a2e42',
+  border: '#4d3f57',
+  text: '#f3e9d2',
+  textDim: '#b8a990',
+  gold: '#f2c14e',
+  hp: '#d94a3d',
+  hpChip: '#f2d0a4',
+  hpBack: '#3d1f1f',
+  heal: '#6cc06c',
+  victory: '#f2c14e',
+  defeat: '#c0392b',
+};
