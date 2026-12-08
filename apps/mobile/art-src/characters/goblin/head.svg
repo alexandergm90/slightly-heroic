@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-41 -110 76 44" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#b4cf53" stroke="#211619" stroke-width="1.55" d="M-20 -96Q-17 -109 0 -107Q14 -108 17 -94Q28 -93 33 -83Q26 -85 19 -85L21 -78Q26 -74 21 -70Q13 -71 3 -68L-11 -71 -17 -78Q-31 -78 -39 -101Q-29 -94 -20 -96Z"/>
+  <path fill="#719541" stroke="none" stroke-width="0" d="M-37 -98Q-25 -88 -13 -93Q-18 -81 -7 -75L6 -70 -9 -72 -17 -80Q-29 -80 -37 -98M10 -91Q20 -88 30 -85L16 -86 9 -88"/>
+  <path fill="#211619" stroke="none" stroke-width="0" d="M-33 -94Q-25 -90 -19 -91L-22 -83Q-22 -87 -26 -87L-25 -85Z M-5 -84Q1 -77 18 -85L20 -78Q6 -72 -5 -84M-7 -83Q-6 -87 -2 -85L-5 -85Z M-14 -94l4 4 -5 -2"/>
+  <path fill="#fff4ce" stroke="#211619" stroke-width="0.55" d="M0 -81L4 -80 3 -78Z M15 -83L18 -84 17 -80Z"/>
+  <path fill="none" stroke="#211619" stroke-width="0.7" d="M6 -74q4 -2 9 -1M-15 -85l2 2m-1 -4 2 2M-4 -97l3 2M17 -88q2 -2 4 0"/>
+  <ellipse cx="-8" cy="-88" rx="1" ry="1" fill="#719541" stroke="#211619" stroke-width="0"/>
+  <ellipse cx="-5" cy="-90" rx="0.7" ry="0.7" fill="#211619" stroke="#211619" stroke-width="0"/>
+  <ellipse cx="-10" cy="-90" rx="0.5" ry="0.5" fill="#211619" stroke="#211619" stroke-width="0"/>
+  <ellipse cx="7" cy="-76" rx="0.5" ry="0.5" fill="#211619" stroke="#211619" stroke-width="0"/>
+  <path fill="#e2e980" stroke="none" stroke-width="0" d="M17 -93Q24 -92 28 -87L20 -91M-14 -99Q-6 -107 6 -105Q-6 -104 -14 -99"/>
+</svg>

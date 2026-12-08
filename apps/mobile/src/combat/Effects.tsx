@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Circle, Group, Oval, Path } from '@shopify/react-native-skia';
+import { Circle, Group, Oval, Path, RadialGradient, vec } from '@shopify/react-native-skia';
 import {
   cancelAnimation,
   Easing,
@@ -88,30 +88,24 @@ export const fx = {
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
 
-const rays = (n: number, r0: number, r1: number) => {
-  let d = '';
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + (i % 2) * 0.2;
-    const k = i % 2 ? 0.7 : 1;
-    d += `M${(Math.cos(a) * r0).toFixed(1)} ${(Math.sin(a) * r0).toFixed(1)} L${(Math.cos(a) * r1 * k).toFixed(1)} ${(Math.sin(a) * r1 * k).toFixed(1)} `;
-  }
-  return d;
-};
-const SPARK_RAYS = rays(8, 5, 17);
-const BURST_RAYS = rays(12, 14, 34);
-const SLASH = 'M-14 -46 Q40 -22 6 44';
+const IMPACT = 'M-19 -5L-6 -6 -9 -18 1 -8 12 -23 9 -5 22 -6 11 2 17 13 4 7 -3 20 -5 8 -19 13 -10 3Z';
+const BONK = 'M-37 -17L-17 -12 -21 -34 -7 -18 5 -40 9 -17 29 -29 20 -9 40 -7 21 4 34 21 13 14 10 34 -3 19 -22 31 -17 11 -39 8 -21 0Z';
+const SPLINTERS = 'M-39 -14L-51 -25 -40 -21ZM26 -30L33 -44 37 -41ZM33 17L49 22 42 25ZM-24 26L-34 40 -36 34Z';
+const SLASH = 'M-29 -50Q51 -20 -6 52Q29 -15 -29 -50Z';
 const PLUS = 'M0 -4 L0 4 M-4 0 L4 0';
 
 function Spark({ slot }: { slot: FxSlot }) {
   const transform = useDerivedValue(() => {
     const { x, y, s } = slot.at.value;
-    return [{ translateX: x }, { translateY: y }, { scale: s * (0.55 + slot.p.value * 0.8) }, { rotate: slot.p.value * 0.6 }];
+    return [{ translateX: x }, { translateY: y }, { scale: s * (0.55 + slot.p.value * 0.8) }, { rotate: slot.p.value * 0.6 + x * 0.37 }];
   });
   const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : 1 - slot.p.value * slot.p.value));
   return (
     <Group transform={transform} opacity={opacity}>
-      <Path path={SPARK_RAYS} color="#fff6c8" style="stroke" strokeWidth={3} strokeCap="round" />
-      <Circle cx={0} cy={0} r={5} color="#ffe27a" />
+      <Path path={IMPACT} style="stroke" strokeWidth={1.7} color="#472022" />
+      <Path path={IMPACT} color="#ffbd1d" />
+      <Path path={IMPACT} transform={[{ scale: 0.62 }]} color="#fffde0" />
+      <Path path="M-21 -12L-27 -17 -23 -10ZM21 9L29 11 23 13ZM0 -20L2 -26 4 -22Z" color="#ffed88" />
     </Group>
   );
 }
@@ -119,15 +113,14 @@ function Spark({ slot }: { slot: FxSlot }) {
 function Slash({ slot }: { slot: FxSlot }) {
   const transform = useDerivedValue(() => {
     const { x, y, s, f } = slot.at.value;
-    return [{ translateX: x }, { translateY: y }, { scaleX: s * f }, { scaleY: s }, { rotate: -0.25 }];
+    const p = slot.p.value;
+    return [{ translateX: x }, { translateY: y }, { scaleX: s * f }, { scaleY: s * Math.min(1, p * 5) }, { rotate: p * 1.2 - 0.85 }];
   });
-  const end = useDerivedValue(() => Math.min(1, slot.p.value * 3));
-  const start = useDerivedValue(() => Math.max(0, slot.p.value * 1.4 - 0.3));
-  const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : slot.p.value < 0.45 ? 1 : 1 - (slot.p.value - 0.45) / 0.55));
+  const opacity = useDerivedValue(() => Math.min(1, (1 - slot.p.value) * 2));
   return (
     <Group transform={transform} opacity={opacity}>
-      <Path path={SLASH} color="rgba(255,240,190,0.55)" style="stroke" strokeWidth={16} strokeCap="round" start={start} end={end} />
-      <Path path={SLASH} color="#ffffff" style="stroke" strokeWidth={6} strokeCap="round" start={start} end={end} />
+      <Path path={SLASH} color="#ffb512" />
+      <Path path="M-26 -48Q44 -17 -4 48Q31 -18 -26 -48ZM-8 -43Q27 -25 19 9Q22 -23 -8 -43" color="#fffce1" />
     </Group>
   );
 }
@@ -137,15 +130,20 @@ function Burst({ slot }: { slot: FxSlot }) {
     const { x, y, s } = slot.at.value;
     return [{ translateX: x }, { translateY: y }, { scale: s }];
   });
-  const r = useDerivedValue(() => 10 + slot.p.value * 42);
-  const ringW = useDerivedValue(() => Math.max(0.5, 8 * (1 - slot.p.value)));
-  const raysT = useDerivedValue(() => [{ scale: 0.6 + slot.p.value * 0.9 }, { rotate: slot.p.value * 0.5 }]);
-  const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : 1 - slot.p.value));
+  const pop = useDerivedValue(() => [{ scale: 0.35 + Math.min(0.7, slot.p.value * 2) }, { rotate: slot.p.value * 0.25 }]);
+  const scatter = useDerivedValue(() => [{ scale: 0.45 + slot.p.value * 1.15 }, { rotate: slot.p.value * 0.35 }]);
+  const opacity = useDerivedValue(() => 1 - slot.p.value ** 2);
   return (
     <Group transform={transform} opacity={opacity}>
-      <Circle cx={0} cy={0} r={r} color="#ffe27a" style="stroke" strokeWidth={ringW} />
-      <Group transform={raysT}>
-        <Path path={BURST_RAYS} color="#ffffff" style="stroke" strokeWidth={4} strokeCap="round" />
+      <Group transform={pop}>
+        <Path path={BONK} color="#301421" style="stroke" strokeWidth={3} />
+        <Path path={BONK} color="#ff7021" />
+        <Path path={BONK} color="#ffe033" transform={[{ scale: 0.79 }]} />
+        <Path path={BONK} color="#fffadb" transform={[{ scale: 0.55 }]} />
+      </Group>
+      <Group transform={scatter}>
+        <Path path={SPLINTERS} color="#2c1715" style="stroke" strokeWidth={2} />
+        <Path path={SPLINTERS} color="#dc9046" />
       </Group>
     </Group>
   );
@@ -173,7 +171,14 @@ function HealBit({ slot, dx, delay, big }: { slot: FxSlot; dx: number; delay: nu
   });
   return (
     <Group transform={transform} opacity={opacity}>
-      <Path path={PLUS} color="#7dff8a" style="stroke" strokeWidth={2.6} strokeCap="round" />
+      <Circle cx={0} cy={0} r={15}>
+        <RadialGradient c={vec(0, 0)} r={15} colors={['#70ff80aa', '#30dc7100']} />
+      </Circle>
+      {big ? (
+        <Path path={PLUS} color="#cbff97" style="stroke" strokeWidth={3} />
+      ) : (
+        <Path path="M-4 4Q-7 -3 6 -6Q6 6 -2 4L3 -2Z" color="#91ff68" />
+      )}
     </Group>
   );
 }
@@ -184,6 +189,10 @@ function Quake({ slot }: { slot: FxSlot }) {
     const w = (40 + slot.p.value * 230) * s;
     return { x: x - w / 2, y: y - w * 0.11, width: w, height: w * 0.22 };
   });
+  const crack = useDerivedValue(() => {
+    const { x, y, s } = slot.at.value;
+    return [{ translateX: x }, { translateY: y }, { scale: s * Math.min(1, slot.p.value * 5) }];
+  });
   const rx = useDerivedValue(() => ring.value.x);
   const ry = useDerivedValue(() => ring.value.y);
   const rw = useDerivedValue(() => ring.value.width);
@@ -192,6 +201,11 @@ function Quake({ slot }: { slot: FxSlot }) {
   const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : 1 - slot.p.value));
   return (
     <Group opacity={opacity}>
+      <Path
+        transform={crack}
+        color="#321c24"
+        path="M-89 7L-42 -3 -46 2 0 -4 27 1 32 -2 92 5 35 2 31 6 6 2 17 9 -7 16 6 10 -6 2 -56 7 -49 1Z"
+      />
       <Oval x={rx} y={ry} width={rw} height={rh} color="#d9b98a" style="stroke" strokeWidth={strokeW} />
       {[-1, 1].map((dir) => [0, 1, 2].map((i) => <Dust key={`${dir}-${i}`} slot={slot} dir={dir} i={i} />))}
     </Group>
@@ -208,7 +222,12 @@ function Dust({ slot, dir, i }: { slot: FxSlot; dir: number; i: number }) {
       { scale: s * (0.8 + p * 1.2) },
     ];
   });
-  return <Circle cx={0} cy={0} r={6 - i} color="rgba(200,170,130,0.8)" transform={transform} />;
+  return (
+    <Group transform={transform}>
+      <Path path="M-9 3Q-14 -4 -6 -5Q0 -13 5 -5Q13 -4 9 4Z" color="#efc997be" />
+      <Path path="M-3 -10L0 -15 4 -12 2 -8Z" color="#563941" />
+    </Group>
+  );
 }
 
 /** All effect slots, drawn above the characters. */

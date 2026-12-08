@@ -1,3 +1,5 @@
+import type { PartId } from './art/manifest';
+
 /**
  * Modular 2D puppet rigs.
  *
@@ -11,6 +13,7 @@
  */
 
 export type Shape =
+  | { kind: 'image'; part: PartId }
   | { kind: 'rect'; x: number; y: number; w: number; h: number; r?: number; color: string; outline?: boolean }
   | { kind: 'circle'; cx: number; cy: number; r: number; color: string; outline?: boolean }
   | { kind: 'oval'; x: number; y: number; w: number; h: number; color: string; outline?: boolean }
@@ -23,6 +26,16 @@ export interface Part {
 }
 
 export interface PuppetRig {
+  fallback?: PuppetRig;
+  skin?: [number, number, number];
+  cape?: Shape[];
+  outfit?: Shape[];
+  grip?: Shape[];
+  tooth?: Shape[];
+  hurt?: Shape[];
+  dizzy?: Shape[];
+  wide?: Shape[];
+  rage?: Shape[];
   /** Overall size multiplier (bosses get big numbers here). */
   scale: number;
   /** Approximate height in puppet units, used to place HP bars / numbers. */
@@ -69,7 +82,7 @@ const tunic = '#5b7fb5';
 const trousers = '#6b4f3a';
 const boots = '#3d2a1e';
 
-export const HERO_RIG: PuppetRig = {
+const HERO_BASE: PuppetRig = {
   scale: 1,
   height: 118,
   idlePhase: 0,
@@ -242,10 +255,10 @@ const club: Shape[] = [
 ];
 
 /** The 1v1 goblin: a tie and a club. */
-export const GOBLIN_RIG = goblin({ outfit: tie, mainHand: club });
+const GOBLIN_BASE = goblin({ outfit: tie, mainHand: club });
 
 /** Goblin Guard: a dented bucket helmet and a lid for a shield. */
-export const GOBLIN_GUARD_RIG = goblin({
+const GUARD_BASE = goblin({
   skin: '#86a84a',
   dark: '#647f32',
   idlePhase: 0.6,
@@ -259,7 +272,7 @@ export const GOBLIN_GUARD_RIG = goblin({
 });
 
 /** Goblin Archer: hood, and a bow that has seen better days. */
-export const GOBLIN_ARCHER_RIG = goblin({
+const ARCHER_BASE = goblin({
   skin: '#8fbd57',
   dark: '#6a9a3a',
   idlePhase: 2.9,
@@ -273,7 +286,7 @@ export const GOBLIN_ARCHER_RIG = goblin({
 });
 
 /** Goblin Intern: lanyard, oversized mug, endless enthusiasm. */
-export const GOBLIN_INTERN_RIG = goblin({
+const INTERN_BASE = goblin({
   skin: '#9ccf63',
   dark: '#77a646',
   idlePhase: 4.2,
@@ -290,7 +303,7 @@ export const GOBLIN_INTERN_RIG = goblin({
 });
 
 /** King Grubbert the Inconvenient: crown, cape, and The Management Stick. */
-export const KING_GRUBBERT_RIG: PuppetRig = {
+const KING_BASE: PuppetRig = {
   ...goblin({
     skin: '#6fa040',
     dark: '#527a2c',
@@ -318,6 +331,94 @@ export const KING_GRUBBERT_RIG: PuppetRig = {
   height: 120,
   tantrums: true,
 };
+
+// The illustrated rigs share the same animation contract as the vector fallback.
+function illustrated(
+  base: PuppetRig,
+  body: 'hero' | 'goblin',
+  {
+    weapon,
+    gear,
+    shield,
+    outfit,
+    cape,
+    skin,
+  }: {
+    weapon: PartId;
+    gear?: PartId;
+    shield?: PartId;
+    outfit?: PartId;
+    cape?: PartId;
+    skin?: PuppetRig['skin'];
+  },
+): PuppetRig {
+  const img = (part?: PartId): Shape[] => (part ? [{ kind: 'image', part }] : []);
+  const hero = body === 'hero';
+  const limb = (slot: 'legBack' | 'legFront' | 'armBack' | 'armFront' | 'head' | 'torso', x: number, y: number): Part => ({
+    pivot: { x, y },
+    shapes: img(`characters/${body}/${slot}`),
+  });
+  return {
+    ...base,
+    fallback: base,
+    skin,
+    cape: img(cape),
+    outfit: img(outfit),
+    legBack: limb('legBack', -5, hero ? -39 : -30),
+    legFront: limb('legFront', 5, hero ? -39 : -30),
+    torso: limb('torso', 0, hero ? -40 : -30),
+    head: limb('head', 0, hero ? -79 : -71),
+    armFront: limb('armFront', -14, hero ? -71 : -63),
+    armBack: limb('armBack', 10, hero ? -71 : -63),
+    mainHand: img(weapon),
+    grip: img(`characters/${body}/grip`),
+    offHand: img(shield),
+    headgear: img(gear),
+    eyeCenter: hero ? { x: 9, y: -97 } : { x: 8, y: -93 },
+    eyes: img(`characters/${body}/eyes_open`),
+    deadEyes: img(`characters/${body}/eyes_dead`),
+    hurt: img(`characters/${body}/eyes_hurt`),
+    dizzy: img(`characters/${body}/eyes_dizzy`),
+    wide: img(`characters/${body}/eyes_wide`),
+    tooth: hero ? undefined : img('characters/goblin/tooth'),
+    rage: base.tantrums ? img('characters/goblin/rage') : undefined,
+  };
+}
+
+export const HERO_RIG = illustrated(HERO_BASE, 'hero', {
+  weapon: 'items/rusty_work_sword',
+  gear: 'items/cooking_pot_helmet',
+  shield: 'items/plank_shield',
+});
+export const GOBLIN_RIG = illustrated(GOBLIN_BASE, 'goblin', {
+  weapon: 'items/goblin_club',
+  outfit: 'characters/goblin/tie',
+});
+export const GOBLIN_GUARD_RIG = illustrated(GUARD_BASE, 'goblin', {
+  weapon: 'items/goblin_club',
+  gear: 'items/bucket_helmet',
+  shield: 'items/pot_lid_shield',
+  outfit: 'characters/goblin_guard/outfit',
+  skin: [0.87, 0.9, 1],
+});
+export const GOBLIN_ARCHER_RIG = illustrated(ARCHER_BASE, 'goblin', {
+  weapon: 'items/worn_bow',
+  gear: 'items/green_hood',
+  outfit: 'characters/goblin_archer/outfit',
+  skin: [0.8, 1, 1.15],
+});
+export const GOBLIN_INTERN_RIG = illustrated(INTERN_BASE, 'goblin', {
+  weapon: 'items/coffee_mug',
+  outfit: 'characters/goblin_intern/outfit',
+  skin: [1, 1.09, 1.2],
+});
+export const KING_GRUBBERT_RIG = illustrated(KING_BASE, 'goblin', {
+  weapon: 'items/management_stick',
+  gear: 'items/grubbert_crown',
+  outfit: 'characters/king_grubbert/outfit',
+  cape: 'items/grubbert_cape',
+  skin: [0.75, 0.92, 0.95],
+});
 
 export const RIGS: Record<string, PuppetRig> = {
   hero: HERO_RIG,

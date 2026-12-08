@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, useWindowDimensions, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -48,9 +48,11 @@ export function HealthBar({
   const chipStyle = useAnimatedStyle(() => ({ width: `${chip.value * 100}%` }));
 
   return (
-    <View style={[styles.barOuter, { width, height: height + 2, borderRadius: (height + 2) / 2 }]}>
-      <Animated.View style={[styles.barAbs, { height, borderRadius: height / 2, backgroundColor: colors.hpChip }, chipStyle]} />
-      <Animated.View style={[styles.barAbs, { height, borderRadius: height / 2, backgroundColor: color }, fillStyle]} />
+    <View style={[styles.barOuter, { width, height: height + 4, borderRadius: 4 }]}>
+      <Animated.View style={[styles.barAbs, { height, borderRadius: 1, backgroundColor: colors.hpChip }, chipStyle]} />
+      <Animated.View style={[styles.barAbs, { height, borderRadius: 1, backgroundColor: color }, fillStyle]}>
+        <View style={{ height: '32%', backgroundColor: '#ffffff40' }} />
+      </Animated.View>
     </View>
   );
 }
@@ -113,6 +115,25 @@ export function FloatingText({
 
   return (
     <Animated.View pointerEvents="none" style={[styles.floater, { left: x - 70, top: y }, style]}>
+      {[-1, 1].flatMap((dx) =>
+        [-1, 1].map((dy) => (
+          <Text
+            key={dx + ':' + dy}
+            accessible={false}
+            style={[
+              styles.floaterText,
+              {
+                position: 'absolute',
+                color: '#110a10',
+                fontSize: look.size,
+                transform: [{ translateX: dx * 1.4 }, { translateY: dy * 1.4 }],
+              },
+            ]}
+          >
+            {text}
+          </Text>
+        )),
+      )}
       <Text style={[styles.floaterText, { color: look.color, fontSize: look.size }]}>{text}</Text>
     </Animated.View>
   );
@@ -242,9 +263,12 @@ export function SpeechBubble({
 export function BossBar({ name, hp, maxHp, width }: { name: string; hp: number; maxHp: number; width: number }) {
   return (
     <View pointerEvents="none" style={[styles.bossWrap, { width }]}>
-      <Text style={styles.bossName} numberOfLines={1}>
-        {name}
-      </Text>
+      <View style={styles.bossPlate}>
+        <Image source={require('../../assets/art/items/grubbert_crown.png')} style={{ width: 23, height: 15 }} />
+        <Text style={styles.bossName} numberOfLines={1}>
+          {name}
+        </Text>
+      </View>
       <HealthBar hp={hp} maxHp={maxHp} width={width} height={12} color="#b8322a" />
     </View>
   );
@@ -263,12 +287,13 @@ export function AbilityButton({
   ability: AbilityState;
   battleTime: SharedValue<number>;
   now: number;
-  icon: string;
+  icon: number;
   /** Pulses: e.g. Shield Bash while an enemy is charging. */
   urgent: boolean;
   disabled: boolean;
   onPress: () => void;
 }) {
+  const compact = useWindowDimensions().width < 365;
   const remaining = Math.max(0, ability.readyAt - now);
   const ready = remaining <= 0;
   const pulse = useSharedValue(0);
@@ -289,12 +314,14 @@ export function AbilityButton({
   return (
     <Pressable onPress={onPress} disabled={disabled || !ready} style={{ flex: 1 }}>
       <Animated.View style={[styles.ability, ring, !ready && { opacity: 0.85 }]}>
-        <Text style={styles.abilityIcon}>{icon}</Text>
-        <Text style={styles.abilityName} numberOfLines={1}>
+        <View style={styles.iconWell}>
+          <Image source={icon} style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }} resizeMode="stretch" />
+          <Animated.View pointerEvents="none" style={[styles.curtain, curtain]} />
+          {!ready && <Text style={styles.cooldown}>{Math.ceil(remaining / 1000)}s</Text>}
+        </View>
+        <Text style={[styles.abilityName, compact && { fontSize: 13 }]} numberOfLines={1}>
           {ability.name}
         </Text>
-        <Animated.View pointerEvents="none" style={[styles.curtain, curtain]} />
-        {!ready && <Text style={styles.cooldown}>{Math.ceil(remaining / 1000)}</Text>}
       </Animated.View>
     </Pressable>
   );
@@ -303,7 +330,7 @@ export function AbilityButton({
 const styles = StyleSheet.create({
   warn: {
     flex: 1,
-    height: 34,
+    height: 29,
     borderRadius: 8,
     borderWidth: 2,
     backgroundColor: '#2a0d0a',
@@ -315,7 +342,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: '#8f2219',
+    backgroundColor: '#c32822',
   },
   warnRow: {
     flexDirection: 'row',
@@ -326,36 +353,37 @@ const styles = StyleSheet.create({
   },
   warnText: {
     color: '#fff',
-    fontWeight: '900',
+    fontFamily: 'Bree',
     fontSize: 13,
     flexShrink: 1,
     letterSpacing: 0.5,
   },
   warnHint: { color: '#ffb0a6', fontWeight: '700', fontSize: 11 },
-  warnHintGo: { color: '#ffe27a', fontWeight: '900' },
+  warnHintGo: { color: '#ffe27a', fontFamily: 'Bree' },
   bubbleWrap: {
     position: 'absolute',
-    left: -90,
-    width: 180,
+    left: -72,
+    width: 144,
     bottom: 0,
     alignItems: 'center',
   },
   bubble: {
-    backgroundColor: '#fffdf2',
+    backgroundColor: '#fff1d2',
     borderColor: '#2b1d14',
     borderWidth: 2.5,
-    borderRadius: 14,
+    borderRadius: 30,
+    borderBottomLeftRadius: 19,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   bubbleMeek: { backgroundColor: '#f1efe6', borderRadius: 18 },
   bubbleText: {
     color: '#2b1d14',
-    fontWeight: '900',
-    fontSize: 16,
+    fontFamily: 'Bree',
+    fontSize: 19,
     textAlign: 'center',
   },
-  bubbleTextMeek: { fontSize: 12, fontWeight: '700', fontStyle: 'italic' },
+  bubbleTextMeek: { fontSize: 15, fontWeight: '700', fontStyle: 'italic' },
   bubbleTail: {
     width: 0,
     height: 0,
@@ -372,14 +400,15 @@ const styles = StyleSheet.create({
   bubbleTailRight: { marginLeft: 70, transform: [{ rotate: '-35deg' }] },
   barOuter: {
     backgroundColor: colors.hpBack,
-    borderColor: '#000',
-    borderWidth: 1,
+    borderColor: '#edb75f',
+    borderWidth: 2,
+    boxShadow: '0px 0px 0px 1.5px #180f14',
     overflow: 'hidden',
   },
   barAbs: { position: 'absolute', left: 0, top: 0 },
   floater: { position: 'absolute', width: 140, alignItems: 'center' },
   floaterText: {
-    fontWeight: '900',
+    fontFamily: 'Bree',
     textShadowColor: '#000',
     textShadowOffset: { width: 2, height: 2 },
     textShadowRadius: 1,
@@ -391,14 +420,15 @@ const styles = StyleSheet.create({
     paddingTop: '6%',
   },
   banner: {
-    backgroundColor: 'rgba(20,12,20,0.85)',
+    backgroundColor: '#432136',
+    boxShadow: '0px 0px 0px 3px #1e1218, 0px 5px 0px 3px #130a10',
     borderWidth: 3,
     borderRadius: 10,
     paddingHorizontal: 24,
     paddingVertical: 10,
     alignItems: 'center',
   },
-  bannerText: { fontSize: 38, fontWeight: '900', letterSpacing: 4 },
+  bannerText: { fontSize: 38, fontFamily: 'Bree', letterSpacing: 4 },
   bannerSub: {
     color: colors.text,
     fontSize: 13,
@@ -422,30 +452,36 @@ const styles = StyleSheet.create({
   },
   castFill: { height: '100%', backgroundColor: '#ff6b5a' },
   bossWrap: { alignItems: 'center', gap: 2 },
+  bossPlate: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#15202bf5', paddingHorizontal: 14, borderRadius: 6 },
   bossName: {
+    fontFamily: 'Bree',
     color: colors.text,
-    fontWeight: '800',
-    fontSize: 13,
+    fontSize: 16,
     textShadowColor: '#000',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 1,
   },
   ability: {
     flex: 1,
-    borderRadius: 14,
-    borderWidth: 2,
+    borderRadius: 9,
+    borderWidth: 3,
     backgroundColor: colors.panelLight,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    paddingVertical: 6,
+    boxShadow: '0px 2px 0px 2px #160e16',
   },
-  abilityIcon: { fontSize: 26 },
+  iconWell: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#21151d' },
   abilityName: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: '800',
-    marginTop: 2,
+    color: '#21151a',
+    backgroundColor: '#ffe1a6',
+    borderTopWidth: 2,
+    borderColor: '#24131a',
+    width: '100%',
+    textAlign: 'center',
+    fontSize: 16,
+    fontFamily: 'Bree',
+    paddingBottom: 2,
   },
   curtain: {
     position: 'absolute',
@@ -457,8 +493,8 @@ const styles = StyleSheet.create({
   cooldown: {
     position: 'absolute',
     color: '#fff',
-    fontSize: 22,
-    fontWeight: '900',
+    fontSize: 32,
+    fontFamily: 'Bree',
     textShadowColor: '#000',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 2,

@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Canvas, Group, Oval, useClock } from '@shopify/react-native-skia';
+import { Canvas, Group, Oval, useClock, useImage, type SkImage } from '@shopify/react-native-skia';
 import { useShallow } from 'zustand/react/shallow';
 import Animated, {
   type SharedValue,
@@ -51,19 +51,42 @@ import { AbilityButton, BossBar, CastWarning, FloatingText, HealthBar, OutcomeBa
 import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
 import { Arrow } from './Projectile';
-import { Puppet } from './Puppet';
+import { ArtContext, Puppet } from './Puppet';
+import { usePartImages } from './art/manifest';
+import { useFonts } from 'expo-font';
+import { BreeSerif_400Regular } from '@expo-google-fonts/bree-serif';
 
-const ABILITY_ICONS: Record<string, string> = {
-  heavy_swing: '⚔️',
-  shield_bash: '🛡️',
-  second_wind: '💪',
+const ABILITY_ICONS: Record<string, number> = {
+  heavy_swing: require('../../assets/art/heavy_swing.png'),
+  shield_bash: require('../../assets/art/shield_bash.png'),
+  second_wind: require('../../assets/art/second_wind.png'),
 };
 const SPEEDS: Speed[] = [1, 2, 3];
 /** Scene-space y below which overhead UI must stay (the boss bar lives above it). */
 const BOSS_BAR_CLEARANCE = 62;
 const TANTRUM_LINES = ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', 'MY CAVE! MY RULES!'];
 
+type Images = ReturnType<typeof usePartImages>;
 export function CombatPlayground() {
+  const [failed, setFailed] = useState(false);
+  const onError = (error: Error) => {
+    console.warn('Combat art', error);
+    setFailed(true);
+  };
+  const images = usePartImages(onError);
+  const mine = useImage(require('../../assets/art/mine.webp'), onError);
+  const [fonts, fontError] = useFonts({ Bree: BreeSerif_400Regular });
+  if ((!fonts && !fontError) || (!failed && (!mine || Object.values(images).some((image) => !image)))) {
+    return (
+      <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center' }]}>
+        <Text style={styles.dim}>Entering the caverns…</Text>
+      </View>
+    );
+  }
+  return <Battle images={failed ? null : images} mine={mine} />;
+}
+
+function Battle({ images, mine }: { images: Images | null; mine: SkImage | null }) {
   const insets = useSafeAreaInsets();
   // Everything except the 10×/s cooldown clock (`now`), which only the ability bar reads.
   // Re-rendering this whole screen (and the Skia scene) on every tick was the source of the lag.
@@ -97,6 +120,7 @@ export function CombatPlayground() {
   const hero = useDevCharacter();
 
   const [scene, setScene] = useState({ w: 0, h: 0 });
+  const compact = scene.w < 365;
   const onSceneLayout = (e: LayoutChangeEvent) => setScene({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
 
   const clock = useClock();
@@ -418,7 +442,7 @@ export function CombatPlayground() {
           <Text style={styles.back}>‹</Text>
         </Pressable>
         <View style={styles.portrait}>
-          <Text style={styles.portraitText}>🍲</Text>
+          <Image source={require('../../assets/art/portrait.png')} style={{ width: 49, height: 49 }} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.heroName}>{hero.name}</Text>
@@ -429,7 +453,14 @@ export function CombatPlayground() {
 
       {/* Dungeon header + scenario picker */}
       <View style={[styles.header, { flex: 9 }]}>
-        <Text style={styles.dungeon}>The Questionable Caverns</Text>
+        <View style={styles.plaque}>
+          <Image
+            source={require('../../assets/art/title.png')}
+            resizeMode="stretch"
+            style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }}
+          />
+          <Text style={[styles.dungeon, compact && { fontSize: 18 }]}>The Questionable Caverns</Text>
+        </View>
         <View style={styles.chips}>
           {SCENARIOS.map((s) => (
             <Pressable
@@ -448,6 +479,8 @@ export function CombatPlayground() {
         {layout && (
           <>
             <SceneCanvas
+              images={images}
+              mine={mine}
               runId={runId}
               layout={layout}
               anims={anims}
@@ -485,7 +518,7 @@ export function CombatPlayground() {
                 const top = Math.max(headTop(s, layout.sceneScale, 0) - 14, BOSS_BAR_CLEARANCE - s.y);
                 // Big characters shout from beside their head (towards the hero), not above it.
                 const charH = -headTop(s, layout.sceneScale, 0);
-                const bubbleAt = boss ? { left: -charH * 0.42, top: -charH * 0.7 - top } : { left: 0, top: -6 };
+                const bubbleAt = boss ? { left: -charH * 0.55, top: -charH * 0.73 - top } : { left: 0, top: -6 };
                 const isTarget = targetId === s.id && aliveEnemies.length > 1 && f.hp > 0;
                 return (
                   <Follow key={`hud-${s.id}`} anim={anims[s.id]!} dy={top} passThrough>
@@ -508,7 +541,7 @@ export function CombatPlayground() {
                       </View>
                     )}
                     {isTarget && <Text style={[styles.targetMarker, { top: -18 }]}>▼</Text>}
-                    {stunned[s.id] && f.hp > 0 && <Text style={styles.stunTag}>STUNNED</Text>}
+                    {stunned[s.id] && f.hp > 0 && <Text style={[styles.stunTag, !!boss && { top: 0 }]}>STUNNED</Text>}
                   </Follow>
                 );
               })}
@@ -521,7 +554,7 @@ export function CombatPlayground() {
                   <Follow
                     key={fl.id}
                     anim={a}
-                    dy={Math.max(headTop(s, layout.sceneScale, 0) - 40, BOSS_BAR_CLEARANCE + 10 - s.y)}
+                    dy={Math.max(headTop(s, layout.sceneScale, 0) - 40, BOSS_BAR_CLEARANCE + (boss && s.rig.tantrums ? 48 : 10) - s.y)}
                     passThrough
                   >
                     <FloatingText id={fl.id} x={0} y={0} text={fl.text} kind={fl.kind} onDone={store.removeFloater} />
@@ -549,7 +582,7 @@ export function CombatPlayground() {
             {heroState.hp} / {heroState.maxHp}
           </Text>
         </View>
-        <HealthBar hp={heroState.hp} maxHp={heroState.maxHp} width={Math.max(100, scene.w - 24)} height={12} />
+        <HealthBar hp={heroState.hp} maxHp={heroState.maxHp} width={Math.max(100, scene.w - 24)} height={12} color="#7ab835" />
         {chargingId ? (
           <View style={styles.effects}>
             <LiveCastWarning
@@ -574,7 +607,7 @@ export function CombatPlayground() {
             key={a.id}
             ability={a}
             battleTime={battleTime}
-            icon={ABILITY_ICONS[a.id] ?? '✨'}
+            icon={ABILITY_ICONS[a.id] ?? ABILITY_ICONS.heavy_swing!}
             urgent={a.id === 'shield_bash' && anyCharging && !auto}
             disabled={!fighting}
             onPress={() => store.castAbility(a.id)}
@@ -585,19 +618,33 @@ export function CombatPlayground() {
       {/* Controls */}
       <View style={[styles.controls, { flex: 8 }]}>
         <Pressable style={[styles.btn, auto && styles.btnOn]} onPress={() => store.setAuto(!auto)}>
-          <Text style={[styles.btnText, auto && styles.btnOnText]}>Auto {auto ? 'ON' : 'OFF'}</Text>
+          <ButtonTrim />
+          <Text style={[styles.btnText, compact && styles.compact, auto && styles.btnOnText]}>Auto {auto ? 'ON' : 'OFF'}</Text>
         </Pressable>
         <Pressable style={styles.btn} onPress={() => store.setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}>
-          <Text style={styles.btnText}>{speed}× speed</Text>
+          <ButtonTrim />
+          <Text style={[styles.btnText, compact && styles.compact]}>{speed}× speed</Text>
         </Pressable>
         <Pressable style={styles.btn} onPress={() => store.start({ seed })}>
-          <Text style={styles.btnText}>↺ Replay</Text>
+          <ButtonTrim />
+          <Text style={[styles.btnText, compact && styles.compact]}>↺ Replay</Text>
         </Pressable>
         <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => store.start()}>
-          <Text style={[styles.btnText, styles.btnPrimaryText]}>⚔ New</Text>
+          <ButtonTrim />
+          <Text style={[styles.btnText, compact && styles.compact, styles.btnPrimaryText]}>⚔ New</Text>
         </Pressable>
       </View>
     </View>
+  );
+}
+
+function ButtonTrim() {
+  return (
+    <Image
+      source={require('../../assets/art/trim.png')}
+      resizeMode="stretch"
+      style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }}
+    />
   );
 }
 
@@ -608,6 +655,8 @@ type ShakeTransform = SharedValue<{ translateX: number }[] | ({ translateX: numb
  * canvas never re-renders because of HUD updates; all motion runs through shared values.
  */
 const SceneCanvas = memo(function SceneCanvas({
+  images,
+  mine,
   runId,
   layout,
   anims,
@@ -619,6 +668,8 @@ const SceneCanvas = memo(function SceneCanvas({
   w,
   h,
 }: {
+  images: Images | null;
+  mine: SkImage | null;
   runId: number;
   layout: SceneLayout;
   anims: Record<string, PuppetAnim>;
@@ -637,31 +688,33 @@ const SceneCanvas = memo(function SceneCanvas({
   });
   return (
     <Canvas style={StyleSheet.absoluteFill}>
-      <Group transform={camTransform}>
-        <Group transform={shakeTransform as never}>
-          <CaveBackground width={w} height={h} groundY={layout.groundY} clock={clock} />
-          {everyone.map((s) => (
-            <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
-          ))}
-          {/* Back-to-front by floor depth. */}
-          {[...everyone]
-            .sort((a, b) => a.y - b.y)
-            .map((s) => (
-              <Puppet
-                key={`${runId}-${s.id}`}
-                rig={s.rig}
-                anim={anims[s.id]!}
-                clock={clock}
-                facing={s.id === 'hero' ? 1 : -1}
-                sceneScale={layout.sceneScale}
-                size={s.size}
-              />
+      <ArtContext.Provider value={images}>
+        <Group transform={camTransform}>
+          <Group transform={shakeTransform as never}>
+            <CaveBackground mine={mine} width={w} height={h} groundY={layout.groundY} clock={clock} />
+            {everyone.map((s) => (
+              <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
             ))}
-          {layout.enemies.map((s) => (arrows[s.id] ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null))}
-          <EffectsLayer pool={fxPool} />
-          <CaveForeground width={w} height={h} clock={clock} />
+            {/* Back-to-front by floor depth. */}
+            {[...everyone]
+              .sort((a, b) => a.y - b.y)
+              .map((s) => (
+                <Puppet
+                  key={`${runId}-${s.id}`}
+                  rig={images ? s.rig : (s.rig.fallback ?? s.rig)}
+                  anim={anims[s.id]!}
+                  clock={clock}
+                  facing={s.id === 'hero' ? 1 : -1}
+                  sceneScale={layout.sceneScale}
+                  size={s.size}
+                />
+              ))}
+            {layout.enemies.map((s) => (arrows[s.id] ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null))}
+            <EffectsLayer pool={fxPool} />
+            <CaveForeground width={w} height={h} clock={clock} />
+          </Group>
         </Group>
-      </Group>
+      </ArtContext.Provider>
     </Canvas>
   );
 });
@@ -714,53 +767,56 @@ function Shadow({ anim, scale, facing }: { anim: PuppetAnim; scale: number; faci
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1, backgroundColor: '#07383c' },
   hud: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 12,
-    backgroundColor: colors.panel,
+    backgroundColor: '#102d31',
     borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#b67d39',
   },
   back: { color: colors.text, fontSize: 34, lineHeight: 36, paddingRight: 4 },
   portrait: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.panelLight,
+    width: 49,
+    height: 49,
+    overflow: 'hidden',
+    borderRadius: 25,
+    backgroundColor: '#cb803c',
     borderColor: colors.gold,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  portraitText: { fontSize: 19 },
-  heroName: { color: colors.text, fontWeight: '800', fontSize: 16 },
-  gold: { color: colors.gold, fontWeight: '800', fontSize: 15 },
-  dim: { color: colors.textDim, fontSize: 12 },
+  plaque: { width: '94%', maxWidth: 450, height: '51%', alignItems: 'center', justifyContent: 'center' },
+  heroName: { color: colors.text, fontFamily: 'Bree', fontSize: 19 },
+  gold: { color: colors.gold, fontFamily: 'Bree', fontSize: 17 },
+  dim: { color: '#efdbb8', fontSize: 12 },
   header: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#22192a',
-    gap: 6,
+    backgroundColor: '#241c29',
+    gap: 2,
   },
   dungeon: {
     color: colors.text,
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontSize: 22,
+    fontFamily: 'Bree',
+    textShadowColor: '#070407',
+    textShadowOffset: { width: 1, height: 2 },
+    textShadowRadius: 1,
   },
   chips: { flexDirection: 'row', gap: 6 },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: 17,
+    paddingVertical: 2,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#b67d39',
   },
   chipOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  chipText: { color: colors.textDim, fontWeight: '700', fontSize: 12 },
+  chipText: { color: '#efdbb8', fontFamily: 'Bree', fontSize: 14 },
   chipTextOn: { color: '#2a1a08' },
   follow: { position: 'absolute', left: 0, top: 0 },
   targetMarker: {
@@ -790,18 +846,18 @@ const styles = StyleSheet.create({
   status: {
     paddingHorizontal: 12,
     justifyContent: 'center',
-    gap: 4,
-    backgroundColor: colors.panel,
+    gap: 1,
+    backgroundColor: '#102d31',
     borderTopWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#b67d39',
   },
   statusTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
   },
-  statusName: { color: colors.text, fontWeight: '800', fontSize: 14 },
-  effects: { flexDirection: 'row', gap: 6, minHeight: 34, alignItems: 'center' },
+  statusName: { color: colors.text, fontFamily: 'Bree', fontSize: 16 },
+  effects: { flexDirection: 'row', gap: 6, minHeight: 24, alignItems: 'center' },
   effect: {
     color: colors.text,
     fontSize: 11,
@@ -812,12 +868,18 @@ const styles = StyleSheet.create({
   },
   effectWarn: { backgroundColor: '#7a1f17', color: '#ffd2cc' },
   abilities: {
+    width: '100%',
+    maxWidth: 570,
+    alignSelf: 'center',
     flexDirection: 'row',
     gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   controls: {
+    width: '100%',
+    maxWidth: 570,
+    alignSelf: 'center',
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 12,
@@ -825,14 +887,17 @@ const styles = StyleSheet.create({
   },
   btn: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: 10,
-    backgroundColor: colors.panelLight,
+    overflow: 'hidden',
+    boxShadow: '0px 2px 0px 1px #170f16',
+    backgroundColor: '#ffdfa5',
     alignItems: 'center',
   },
-  btnOn: { backgroundColor: '#3f6b3a' },
+  btnOn: { backgroundColor: '#216357' },
   btnOnText: { color: '#e4ffd9' },
   btnPrimary: { backgroundColor: colors.gold },
-  btnText: { color: colors.text, fontWeight: '800', fontSize: 13 },
+  compact: { fontSize: 12 },
+  btnText: { color: '#23151a', fontFamily: 'Bree', fontSize: 15 },
   btnPrimaryText: { color: '#2a1a08' },
 });
