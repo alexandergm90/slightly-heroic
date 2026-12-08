@@ -8,7 +8,7 @@ import { OUTLINE_COLOR, type Part, type PuppetRig, type Shape } from './rigs';
 export const ArtContext = createContext<ReturnType<typeof usePartImages> | null>(null);
 const Skin = createContext<number[] | undefined>(undefined);
 
-function Sprite({ id }: { id: PartId }) {
+function Sprite({ id, dx = 0, dy = 0 }: { id: PartId; dx?: number; dy?: number }) {
   const images = useContext(ArtContext);
   const tint = useContext(Skin);
   const { x, y, w, h } = parts[id];
@@ -16,8 +16,8 @@ function Sprite({ id }: { id: PartId }) {
   return (
     <Image
       image={images?.[id] ?? null}
-      x={x}
-      y={y}
+      x={x + dx}
+      y={y + dy}
       width={w}
       height={h}
       fit="fill"
@@ -42,7 +42,7 @@ function Outlined({ color, outline }: { color: string; outline?: boolean }) {
 function ShapeView({ s }: { s: Shape }) {
   switch (s.kind) {
     case 'image':
-      return <Sprite id={s.part} />;
+      return <Sprite id={s.part} dx={s.dx} dy={s.dy} />;
     case 'rect':
       return (
         <RoundedRect x={s.x} y={s.y} width={s.w} height={s.h} r={s.r ?? 0}>

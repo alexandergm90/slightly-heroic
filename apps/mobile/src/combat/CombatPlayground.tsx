@@ -49,6 +49,8 @@ import {
 import { CaveBackground, CaveForeground } from './CaveBackground';
 import { AbilityButton, BossBar, CastWarning, FloatingText, HealthBar, OutcomeBanner, SpeechBubble } from './CombatOverlay';
 import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
+import { dress, HERO_LOADOUTS } from './equipment';
+import { HERO_RIG, type PuppetRig } from './rigs';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
 import { Arrow } from './Projectile';
 import { ArtContext, Puppet } from './Puppet';
@@ -171,6 +173,10 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scene.w, scene.h, enemyIds],
   );
+  // Cosmetic only: swapping gear restyles the hero without restarting the fight.
+  const [gear, setGear] = useState(0);
+  const heroRig = useMemo(() => dress(HERO_RIG, 'hero', HERO_LOADOUTS[gear]!.loadout), [gear]);
+
   const slots = useMemo(() => {
     const m: Record<string, Slot> = {};
     if (layout) {
@@ -480,6 +486,9 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               <Text style={[styles.chipText, s.key === scenario.key && styles.chipTextOn]}>{s.label}</Text>
             </Pressable>
           ))}
+          <Pressable onPress={() => setGear((g) => (g + 1) % HERO_LOADOUTS.length)} style={styles.chip}>
+            <Text style={styles.chipText}>⚙ {HERO_LOADOUTS[gear]!.name}</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -490,6 +499,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             <SceneCanvas
               images={images}
               mine={mine}
+              heroRig={heroRig}
               runId={runId}
               layout={layout}
               anims={anims}
@@ -666,6 +676,7 @@ type ShakeTransform = SharedValue<{ translateX: number }[] | ({ translateX: numb
 const SceneCanvas = memo(function SceneCanvas({
   images,
   mine,
+  heroRig,
   runId,
   layout,
   anims,
@@ -679,6 +690,8 @@ const SceneCanvas = memo(function SceneCanvas({
 }: {
   images: Images | null;
   mine: SkImage | null;
+  /** The hero dressed in the current loadout. */
+  heroRig: PuppetRig;
   runId: number;
   layout: SceneLayout;
   anims: Record<string, PuppetAnim>;
@@ -710,7 +723,7 @@ const SceneCanvas = memo(function SceneCanvas({
               .map((s) => (
                 <Puppet
                   key={`${runId}-${s.id}`}
-                  rig={images ? s.rig : (s.rig.fallback ?? s.rig)}
+                  rig={images ? (s.id === 'hero' ? heroRig : s.rig) : (s.rig.fallback ?? s.rig)}
                   anim={anims[s.id]!}
                   clock={clock}
                   facing={s.id === 'hero' ? 1 : -1}

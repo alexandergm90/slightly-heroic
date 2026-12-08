@@ -239,6 +239,32 @@ The UI is React Native views in `CombatOverlay.tsx` and `CombatPlayground.tsx`, 
 
 For each milestone, post screenshots at 400×860 of 1v1, 1v3 and the boss (mid-tantrum), and ideally a 20-second clip.
 
-## 10. Out of scope
+## 10. Equipment layering (customisation contract)
+
+Implemented in `apps/mobile/src/combat/equipment.ts`. Try it with the **⚙ gear chip** in the playground (Starter → Leather → Royal loot).
+
+**A character = base body + appearance + equipped items.** Stats live in `game-data`; this layer is purely cosmetic.
+
+| Item kind | Slots | Art | How it's drawn |
+|---|---|---|---|
+| Held / worn object | `mainHand`, `offHand`, `head`, `back` | One image: `art-src/items/<item_id>.svg` | In the holding part's space (fist, back arm, head, torso). Shifted automatically between bodies using each body's attachment points. |
+| Armour that wraps the body | `chest`, `legs` | One overlay per body part it covers: `art-src/items/<item_id>/<bodyPart>.svg` (`torso`, `armFront`, `armBack`, `legFront`, `legBack`) | Drawn **over** that body part, in the part's own space, so it moves with the limb. |
+
+Per body part, the draw order is: base art, then armour overlays, then the held item, then the grip (fist). A chest item hides the base `outfit` layer (ties, lanyards).
+
+**Rules for drawing items**
+- Draw overlays **on top of the base part's silhouette**, extending about 1 unit past it so the base never peeks out at the edges. Use the same `viewBox` conventions as the body parts (rig units, 8 px per unit, a transparent gutter).
+- Chest armour usually needs `torso`, `armFront` and `armBack`. Legs need `legFront` and `legBack`. Shoulders must cover the joint, so a rotating arm never shows a gap.
+- Overlays are body-specific. An item needs overlay art per body type it can be worn on (only the `hero` body for now). Held items and headgear can be shared between bodies.
+- Register each item in `ITEMS` with `slot`, `drawnFor`, and `art` or `overlays`.
+- **Budget:** at most about 15 layers per character, counting body parts, face, and every item and overlay.
+
+**Next steps for the base body (not done yet)**
+- The hero's tunic, boots and hair are currently baked into the body parts, so armour is drawn over the starter clothes. For full customisation, split the hero into a **bare base body** (skin and underclothes) plus separate **appearance layers**: hair, beard and face, tintable like the goblin skin. The starter tunic and boots become ordinary `chest`/`legs` items.
+- Keep one human base body (maybe two builds later). Don't split limbs further, and don't use mesh deformation.
+
+The test items (`goblin_supervisor_helmet`, `patched_leather_jerkin`, `patched_leather_trousers`, `tin_can_cuirass`, `tin_greaves`) are quick placeholders to prove the layering. Redraw them in the final style.
+
+## 11. Out of scope
 
 Engine or balance changes, new abilities, new enemies (the Suspiciously Large Rat, the Unionized Troll and others come later), town or inventory screens, sound, and character customisation UI. The slot structure must make customisation possible later, but don't build it now.

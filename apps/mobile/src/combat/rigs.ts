@@ -13,7 +13,8 @@ import type { PartId } from './art/manifest';
  */
 
 export type Shape =
-  | { kind: 'image'; part: PartId }
+  /** An illustrated part. `dx`/`dy` shift art drawn for another body onto this one (see equipment.ts). */
+  | { kind: 'image'; part: PartId; dx?: number; dy?: number }
   | { kind: 'rect'; x: number; y: number; w: number; h: number; r?: number; color: string; outline?: boolean }
   | { kind: 'circle'; cx: number; cy: number; r: number; color: string; outline?: boolean }
   | { kind: 'oval'; x: number; y: number; w: number; h: number; color: string; outline?: boolean }

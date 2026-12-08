@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-27 -133 53 48" stroke-linecap="round" stroke-linejoin="round">
+  <path transform="translate(0 -3)" fill="#ed4224" stroke="#211619" stroke-width="1.55"  d="M-4 -121Q-14 -134 -24 -126Q-15 -127 -9 -119Z"/>
+  <path transform="translate(0 -3)" fill="#8d8f99" stroke="#211619" stroke-width="1.55"  d="M-19 -100Q-18 -120 1 -122Q19 -121 20 -100Z"/>
+  <path transform="translate(0 -3)" fill="#646073" stroke="none"  d="M-17 -101Q-15 -114 -6 -119Q-10 -110 -9 -101Z"/>
+  <path transform="translate(0 -3)" fill="#c9cbd4" stroke="none"  d="M5 -119Q14 -117 16 -104L13 -104Q12 -114 5 -117Z"/>
+  <path transform="translate(0 -3)" fill="#6a6c78" stroke="#211619" stroke-width="1.55"  d="M-21 -103L21 -103 21 -97 -21 -97Z"/>
+  <path transform="translate(0 -3)" fill="#ffbc25" stroke="#211619" stroke-width="0.9" d="M-6 -113H5V-107H-6Z"/>
+  <path transform="translate(0 -3)" fill="none" stroke="#211619" stroke-width="0.6"  d="M-4 -110H3"/>
+  <circle transform="translate(0 -3)" cx="-16" cy="-100" r="0.9" fill="#211619" stroke="none"/>
+  <circle transform="translate(0 -3)" cx="-6" cy="-100" r="0.9" fill="#211619" stroke="none"/>
+  <circle transform="translate(0 -3)" cx="4" cy="-100" r="0.9" fill="#211619" stroke="none"/>
+  <circle transform="translate(0 -3)" cx="18" cy="-100" r="0.9" fill="#211619" stroke="none"/>
+</svg>
