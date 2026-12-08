@@ -42,3 +42,7 @@ The same seed produces the same battle on the client and the server.
   the shared packages are built by `postinstall`. Run `node apps/api/dist/main.js`.
 - **Mobile:** Expo detects the workspace and configures Metro automatically.
   Run EAS commands from `apps/mobile`.
+
+## Docs
+
+- [Combat graphics spec](docs/graphics-spec.md): the brief for the combat art pass.
