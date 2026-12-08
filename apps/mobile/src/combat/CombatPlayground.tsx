@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Canvas, Group, Oval, useClock } from '@shopify/react-native-skia';
+import { useShallow } from 'zustand/react/shallow';
 import Animated, {
+  type SharedValue,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -52,9 +54,35 @@ const SPEEDS: Speed[] = [1, 2, 3];
 
 export function CombatPlayground() {
   const insets = useSafeAreaInsets();
-  const store = useCombatStore();
-  const { runId, scenario, seed, speed, auto, fighters, enemyIds, targetId, abilities, casts, stunned, floaters, outcome, now } =
-    store;
+  // Everything except the 10×/s cooldown clock (`now`), which only the ability bar reads.
+  // Re-rendering this whole screen (and the Skia scene) on every tick was the source of the lag.
+  const store = useCombatStore(
+    useShallow((s) => ({
+      runId: s.runId,
+      scenario: s.scenario,
+      seed: s.seed,
+      speed: s.speed,
+      auto: s.auto,
+      fighters: s.fighters,
+      enemyIds: s.enemyIds,
+      targetId: s.targetId,
+      abilities: s.abilities,
+      casts: s.casts,
+      stunned: s.stunned,
+      floaters: s.floaters,
+      outcome: s.outcome,
+      start: s.start,
+      setSpeed: s.setSpeed,
+      setAuto: s.setAuto,
+      castAbility: s.castAbility,
+      setTarget: s.setTarget,
+      removeFloater: s.removeFloater,
+      applyEvent: s.applyEvent,
+      setNow: s.setNow,
+      finish: s.finish,
+    })),
+  );
+  const { runId, scenario, seed, speed, auto, fighters, enemyIds, targetId, abilities, casts, stunned, floaters, outcome } = store;
   const hero = useDevCharacter();
 
   const [scene, setScene] = useState({ w: 0, h: 0 });
@@ -262,7 +290,7 @@ export function CombatPlayground() {
     let raf = 0;
     let last = performance.now();
     let t = battle.time;
-    let lastTick = 0;
+    let lastTick = 0; // wall clock, so 3× speed doesn't triple React updates
     battleTime.value = t;
     const tick = () => {
       const wall = performance.now();
@@ -271,8 +299,8 @@ export function CombatPlayground() {
       last = wall;
       battleTime.value = t;
       for (const e of battle.advanceTo(t)) handle(e);
-      if (t - lastTick >= 100) {
-        lastTick = t;
+      if (wall - lastTick >= 200) {
+        lastTick = wall;
         setNow(t);
       }
       if (!battle.finished) raf = requestAnimationFrame(tick);
@@ -328,30 +356,16 @@ export function CombatPlayground() {
       <View style={{ flex: 52 }} onLayout={onSceneLayout}>
         {layout && (
           <>
-            <Canvas style={StyleSheet.absoluteFill}>
-              <Group transform={shakeTransform}>
-                <CaveBackground width={scene.w} height={scene.h} groundY={layout.groundY} clock={clock} />
-                {[layout.hero, ...layout.enemies].map((s) => (
-                  <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
-                ))}
-                {/* Back-to-front by floor depth. */}
-                {[layout.hero, ...layout.enemies]
-                  .sort((a, b) => a.y - b.y)
-                  .map((s) => (
-                    <Puppet
-                      key={`${runId}-${s.id}`}
-                      rig={s.rig}
-                      anim={anims[s.id]!}
-                      clock={clock}
-                      facing={s.id === 'hero' ? 1 : -1}
-                      sceneScale={layout.sceneScale}
-                      size={s.size}
-                    />
-                  ))}
-                {layout.enemies.map((s) => (arrows[s.id] ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null))}
-                <CaveForeground width={scene.w} height={scene.h} clock={clock} />
-              </Group>
-            </Canvas>
+            <SceneCanvas
+              runId={runId}
+              layout={layout}
+              anims={anims}
+              arrows={arrows}
+              clock={clock}
+              shakeTransform={shakeTransform}
+              w={scene.w}
+              h={scene.h}
+            />
 
             {/* Tap an enemy to focus it */}
             {layout.enemies.map((s) => (
@@ -434,11 +448,10 @@ export function CombatPlayground() {
       {/* Abilities */}
       <View style={[styles.abilities, { flex: 13 }]}>
         {abilities.map((a) => (
-          <AbilityButton
+          <LiveAbilityButton
             key={a.id}
             ability={a}
             battleTime={battleTime}
-            now={now}
             icon={ABILITY_ICONS[a.id] ?? '✨'}
             urgent={a.id === 'shield_bash' && anyCharging && !auto}
             disabled={!fighting}
@@ -464,6 +477,66 @@ export function CombatPlayground() {
       </View>
     </View>
   );
+}
+
+type ShakeTransform = SharedValue<{ translateX: number }[] | ({ translateX: number } | { translateY: number })[]>;
+
+/**
+ * The Skia scene. Memoised: its props only change on a new battle or relayout, so the
+ * canvas never re-renders because of HUD updates; all motion runs through shared values.
+ */
+const SceneCanvas = memo(function SceneCanvas({
+  runId,
+  layout,
+  anims,
+  arrows,
+  clock,
+  shakeTransform,
+  w,
+  h,
+}: {
+  runId: number;
+  layout: SceneLayout;
+  anims: Record<string, PuppetAnim>;
+  arrows: Record<string, ProjectileAnim>;
+  clock: SharedValue<number>;
+  shakeTransform: ShakeTransform;
+  w: number;
+  h: number;
+}) {
+  const everyone = [layout.hero, ...layout.enemies];
+  return (
+    <Canvas style={StyleSheet.absoluteFill}>
+      <Group transform={shakeTransform as never}>
+        <CaveBackground width={w} height={h} groundY={layout.groundY} clock={clock} />
+        {everyone.map((s) => (
+          <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
+        ))}
+        {/* Back-to-front by floor depth. */}
+        {[...everyone]
+          .sort((a, b) => a.y - b.y)
+          .map((s) => (
+            <Puppet
+              key={`${runId}-${s.id}`}
+              rig={s.rig}
+              anim={anims[s.id]!}
+              clock={clock}
+              facing={s.id === 'hero' ? 1 : -1}
+              sceneScale={layout.sceneScale}
+              size={s.size}
+            />
+          ))}
+        {layout.enemies.map((s) => (arrows[s.id] ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null))}
+        <CaveForeground width={w} height={h} clock={clock} />
+      </Group>
+    </Canvas>
+  );
+});
+
+/** Ability button that subscribes to the cooldown clock itself, so only the buttons re-render on it. */
+function LiveAbilityButton(props: Omit<Parameters<typeof AbilityButton>[0], 'now'>) {
+  const now = useCombatStore((s) => s.now);
+  return <AbilityButton {...props} now={now} />;
 }
 
 /** An absolutely positioned layer that tracks a puppet's feet. */
