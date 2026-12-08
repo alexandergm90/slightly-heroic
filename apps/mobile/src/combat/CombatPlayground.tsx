@@ -205,6 +205,15 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       y: slots[id]!.y,
     });
 
+    /**
+     * Where an enemy that isn't toe-to-toe with the hero runs to for its swing. Each one keeps
+     * its own floor depth and queues up a little further back, so a group never piles into one spot.
+     */
+    const approachSpot = (id: string, hp: { x: number; y: number }) => {
+      const s = slots[id]!;
+      const rank = Math.max(0, layout.enemies.findIndex((en) => en.id === id));
+      return { x: hp.x + s.reach + rank * 24 * layout.sceneScale, y: s.y };
+    };
     const engage = (id: string, windupMs: number) => {
       if (engagedWith === id) return;
       engagedWith = id;
@@ -275,7 +284,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           if (engagedWith !== e.sourceId) {
             const hp = heroPos();
             away.add(e.sourceId);
-            lungeAndReturn(a, { x: hp.x + slots[e.sourceId]!.reach, y: hp.y }, slots[e.sourceId]!, dur, 260, sp());
+            lungeAndReturn(a, approachSpot(e.sourceId, hp), slots[e.sourceId]!, dur, 260, sp());
           }
           playMeleeSwing(a, dur, sp(), (slots[e.sourceId]?.size ?? 1) > 1.3 ? 1.3 : 1);
           break;
@@ -298,7 +307,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           if (e.kind === 'special' && src) {
             if (engagedWith !== e.sourceId && e.sourceId !== 'hero') {
               const hp = heroPos();
-              lungeAndReturn(src, { x: hp.x + slots[e.sourceId]!.reach, y: hp.y }, slots[e.sourceId]!, 160, 300, sp());
+              lungeAndReturn(src, approachSpot(e.sourceId, hp), slots[e.sourceId]!, 160, 300, sp());
             }
             releaseCharge(src, sp());
           }

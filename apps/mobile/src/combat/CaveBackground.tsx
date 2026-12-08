@@ -12,6 +12,15 @@ export function CaveBackground({ width, height, clock, mine }: Scene & { groundY
     <Group>
       <Rect x={-12} y={-6} width={width + 24} height={h} color="#312339" />
       <Image image={mine} x={x} y={-6} width={w} height={h} fit="fill" />
+      {/* Calm the busy middle of the painting so the fighters read first. */}
+      <Rect x={-12} y={-6} width={width + 24} height={h}>
+        <RadialGradient
+          c={vec(width / 2, height * 0.48)}
+          r={Math.max(width, height) * 0.42}
+          colors={['#0c0814a6', '#0c08146b', '#0c081400']}
+          positions={[0, 0.55, 1]}
+        />
+      </Rect>
       {[0.288, 0.716].map((u) => (
         <Lantern key={u} x={x + w * u} y={h * 0.318 - 6} radius={h * 0.16} clock={clock} />
       ))}

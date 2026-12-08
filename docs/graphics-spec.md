@@ -16,7 +16,7 @@ The combat screen is the product's main bet. **Visible equipment and character c
 
 | Aspect | Direction |
 |---|---|
-| Style | Flat cartoon, thick dark outlines, one shade per colour (a flat fill plus one shadow tone; at most one highlight). No painterly textures or gradients on characters. |
+| Style | **Vintage European comic-album ink** (settled in the first art pass): bold irregular black contours, angular flat cel shadows, light pen hatching, rich limited colours. Characters stay flat-coloured with cel shadows; painted backgrounds and icons may carry ink texture. |
 | Outline | `#2b1d14` (warm near-black). About 2 px at the 1v1 framing. Scale it with the character, don't make it hairline. |
 | Proportions | Big heads (about ⅓ of body height), short legs, chunky hands. Goblins: pot bellies, long ears and noses, smug faces. |
 | Palette | Warm and earthy, because it's a mine. Keep the current hues as the starting point: hero tunic `#5b7fb5`, skin `#f0c8a0`, goblin green `#7fb04a` / `#5d8a34`, gold `#f2c14e`. Cave background in purples and browns (`#140e18` → `#3b2a31`). |
