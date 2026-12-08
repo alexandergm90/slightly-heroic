@@ -1,0 +1,12 @@
+// Prisma schema. Add models here, then run `npm run db:migrate`.
+// Docs: https://www.prisma.io/docs/orm/prisma-schema
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
