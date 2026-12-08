@@ -56,3 +56,6 @@ Desktop.ini
 
 # logs
 *.log
+
+# copied by postinstall (setup-skia-web)
+public/canvaskit.wasm
