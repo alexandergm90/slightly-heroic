@@ -27,8 +27,8 @@ cp apps/api/.env.example apps/api/.env
 ```bash
 npm run dev:packages   # rebuild packages/* on change (apps consume their dist/)
 npm run api:dev        # API on :3000, seeds dev@slightly-heroic.local + Sir Placeholder
-npm run mobile         # Expo dev server (Expo Go / dev build)
-npm run web            # Expo web (combat playground at /combat)
+npm run mobile         # Expo dev server on :8093 (Expo Go / dev build)
+npm run web            # Expo web on :8093 (combat playground at /combat)
 npm test               # combat engine + API tests
 npm run typecheck
 ```

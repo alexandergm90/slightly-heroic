@@ -30,10 +30,10 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web",
+    "start": "expo start --port 8093",
+    "android": "expo start --android --port 8093",
+    "ios": "expo start --ios --port 8093",
+    "web": "expo start --web --port 8093",
     "postinstall": "setup-skia-web public",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint"
