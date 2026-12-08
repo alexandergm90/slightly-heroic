@@ -47,6 +47,10 @@ export interface PuppetRig {
   headgear?: Shape[];
   /** A tooth flies out on death. Essential. */
   losesTooth?: boolean;
+  /** Centre of the eyes, so they can widen before a big hit. */
+  eyeCenter: { x: number; y: number };
+  /** Draw-the-bow pose for ranged attackers instead of a melee swing. */
+  ranged?: boolean;
 }
 
 const OUTLINE = '#2b1d14';
@@ -126,6 +130,7 @@ export const HERO_RIG: PuppetRig = {
     { kind: 'circle', cx: 10.5, cy: -101, r: 1.8, color: '#1a1a1a', outline: false },
   ],
   deadEyes: deadX(9, -101),
+  eyeCenter: { x: 9, y: -101 },
   headgear: [
     // Cooking pot, slightly too big.
     { kind: 'rect', x: -18, y: -124, w: 38, h: 20, r: 4, color: '#8d939b' },
@@ -134,75 +139,188 @@ export const HERO_RIG: PuppetRig = {
   ],
 };
 
-// ─── Goblin ─────────────────────────────────────────────────────────────────
-// Small, green, wearing a tie. Disproportionately confident.
-const gSkin = '#7fb04a';
-const gDark = '#5d8a34';
-const rag = '#8a6a4a';
+// ─── Goblins ────────────────────────────────────────────────────────────────
+// Small, green, disproportionately confident. One base body, dressed per role.
 
-export const GOBLIN_RIG: PuppetRig = {
-  scale: 0.9,
-  height: 108,
-  idlePhase: 1.7,
-  legBack: {
-    pivot: { x: -4, y: -30 },
-    shapes: [
-      { kind: 'rect', x: -10, y: -32, w: 10, h: 28, r: 4, color: gDark },
-      { kind: 'oval', x: -13, y: -8, w: 18, h: 9, color: gDark },
+interface GoblinOptions {
+  skin?: string;
+  dark?: string;
+  idlePhase?: number;
+  scale?: number;
+  /** Torso extras drawn over the belly (tie, lanyard, cape clasp...). */
+  outfit?: Shape[];
+  mainHand?: Shape[];
+  offHand?: Shape[];
+  headgear?: Shape[];
+  /** Drawn behind everything (a cape). */
+  back?: Shape[];
+  ranged?: boolean;
+}
+
+function goblin(o: GoblinOptions = {}): PuppetRig {
+  const skin = o.skin ?? '#7fb04a';
+  const dark = o.dark ?? '#5d8a34';
+  const rag = '#8a6a4a';
+  return {
+    scale: o.scale ?? 0.9,
+    height: 108,
+    idlePhase: o.idlePhase ?? 1.7,
+    legBack: {
+      pivot: { x: -4, y: -30 },
+      shapes: [
+        ...(o.back ?? []),
+        { kind: 'rect', x: -10, y: -32, w: 10, h: 28, r: 4, color: dark },
+        { kind: 'oval', x: -13, y: -8, w: 18, h: 9, color: dark },
+      ],
+    },
+    legFront: {
+      pivot: { x: 4, y: -30 },
+      shapes: [
+        { kind: 'rect', x: -1, y: -32, w: 10, h: 28, r: 4, color: skin },
+        { kind: 'oval', x: -2, y: -8, w: 18, h: 9, color: skin },
+      ],
+    },
+    torso: {
+      pivot: { x: 0, y: -30 },
+      shapes: [
+        { kind: 'oval', x: -19, y: -72, w: 38, h: 46, color: skin }, // pot belly
+        { kind: 'path', d: 'M-17 -42 L17 -42 L14 -27 L-14 -27 Z', color: rag }, // loincloth
+        ...(o.outfit ?? []),
+      ],
+    },
+    armBack: {
+      pivot: { x: -10, y: -64 },
+      shapes: [
+        { kind: 'rect', x: -14, y: -67, w: 8, h: 30, r: 4, color: dark },
+        { kind: 'circle', cx: -10, cy: -37, r: 5, color: dark },
+      ],
+    },
+    offHand: o.offHand,
+    armFront: {
+      pivot: { x: 9, y: -64 },
+      shapes: [
+        { kind: 'rect', x: 5, y: -67, w: 8, h: 28, r: 4, color: skin },
+        { kind: 'circle', cx: 9, cy: -38, r: 5.5, color: skin },
+      ],
+    },
+    mainHand: o.mainHand,
+    head: {
+      pivot: { x: 0, y: -72 },
+      shapes: [
+        // Ears first so the head overlaps them.
+        { kind: 'path', d: 'M-14 -92 L-40 -104 L-16 -82 Z', color: skin },
+        { kind: 'path', d: 'M6 -96 L22 -122 L16 -90 Z', color: dark },
+        { kind: 'oval', x: -18, y: -110, w: 38, h: 36, color: skin },
+        { kind: 'path', d: 'M16 -94 Q34 -90 20 -84 Z', color: dark }, // long nose
+        { kind: 'path', d: 'M2 -82 Q12 -74 20 -82 Z', color: '#3a1a1a' }, // confident grin
+        { kind: 'rect', x: 8, y: -83, w: 4, h: 4, r: 1, color: '#f5f0dc' }, // the tooth (for now)
+        { kind: 'path', d: 'M0 -104 L14 -100', color: OUTLINE, stroke: 2.4 }, // smug brow
+      ],
+    },
+    eyes: [
+      { kind: 'oval', x: 3, y: -101, w: 9, h: 7, color: '#fff7c2' },
+      { kind: 'circle', cx: 9, cy: -97.5, r: 1.8, color: '#1a1a1a', outline: false },
     ],
-  },
-  legFront: {
-    pivot: { x: 4, y: -30 },
-    shapes: [
-      { kind: 'rect', x: -1, y: -32, w: 10, h: 28, r: 4, color: gSkin },
-      { kind: 'oval', x: -2, y: -8, w: 18, h: 9, color: gSkin },
-    ],
-  },
-  torso: {
-    pivot: { x: 0, y: -30 },
-    shapes: [
-      { kind: 'oval', x: -19, y: -72, w: 38, h: 46, color: gSkin }, // pot belly
-      { kind: 'path', d: 'M-17 -42 L17 -42 L14 -27 L-14 -27 Z', color: rag }, // loincloth
-      { kind: 'path', d: 'M-2 -70 L4 -70 L6 -50 L1 -44 L-4 -50 Z', color: '#c0392b' }, // the tie
-      { kind: 'rect', x: -3, y: -72, w: 8, h: 5, r: 1, color: '#962d22' }, // knot
-    ],
-  },
-  armBack: {
-    pivot: { x: -10, y: -64 },
-    shapes: [
-      { kind: 'rect', x: -14, y: -67, w: 8, h: 30, r: 4, color: gDark },
-      { kind: 'circle', cx: -10, cy: -37, r: 5, color: gDark },
-    ],
-  },
-  armFront: {
-    pivot: { x: 9, y: -64 },
-    shapes: [
-      { kind: 'rect', x: 5, y: -67, w: 8, h: 28, r: 4, color: gSkin },
-      { kind: 'circle', cx: 9, cy: -38, r: 5.5, color: gSkin },
-    ],
-  },
+    deadEyes: deadX(8, -97),
+    eyeCenter: { x: 8, y: -97.5 },
+    headgear: o.headgear,
+    losesTooth: true,
+    ranged: o.ranged,
+  };
+}
+
+const tie: Shape[] = [
+  { kind: 'path', d: 'M-2 -70 L4 -70 L6 -50 L1 -44 L-4 -50 Z', color: '#c0392b' },
+  { kind: 'rect', x: -3, y: -72, w: 8, h: 5, r: 1, color: '#962d22' },
+];
+const club: Shape[] = [
+  // A club, or possibly a table leg.
+  { kind: 'path', d: 'M8 -36 L42 -46 Q52 -48 50 -38 Q48 -31 40 -33 L9 -31 Z', color: '#8b5a2b' },
+  { kind: 'circle', cx: 44, cy: -40, r: 1.6, color: '#5a3a1a', outline: false },
+];
+
+/** The 1v1 goblin: a tie and a club. */
+export const GOBLIN_RIG = goblin({ outfit: tie, mainHand: club });
+
+/** Goblin Guard: a dented bucket helmet and a lid for a shield. */
+export const GOBLIN_GUARD_RIG = goblin({
+  skin: '#86a84a',
+  dark: '#647f32',
+  idlePhase: 0.6,
+  outfit: [{ kind: 'rect', x: -16, y: -66, w: 32, h: 22, r: 6, color: '#7d7f86' }],
+  mainHand: club,
+  offHand: [{ kind: 'oval', x: -24, y: -52, w: 12, h: 30, color: '#9aa0a6' }],
+  headgear: [
+    { kind: 'rect', x: -17, y: -122, w: 34, h: 18, r: 3, color: '#7d7f86' },
+    { kind: 'rect', x: -20, y: -108, w: 40, h: 4, r: 2, color: '#5e6066' },
+  ],
+});
+
+/** Goblin Archer: hood, and a bow that has seen better days. */
+export const GOBLIN_ARCHER_RIG = goblin({
+  skin: '#8fbd57',
+  dark: '#6a9a3a',
+  idlePhase: 2.9,
+  ranged: true,
+  outfit: [{ kind: 'path', d: 'M-14 -70 L14 -70 L10 -46 L-10 -46 Z', color: '#4e6b3a' }],
   mainHand: [
-    // A club, or possibly a table leg.
-    { kind: 'path', d: 'M8 -36 L42 -46 Q52 -48 50 -38 Q48 -31 40 -33 L9 -31 Z', color: '#8b5a2b' },
-    { kind: 'circle', cx: 44, cy: -40, r: 1.6, color: '#5a3a1a', outline: false },
+    { kind: 'path', d: 'M14 -66 Q30 -42 14 -18', color: '#7a4f24', stroke: 3.5 },
+    { kind: 'path', d: 'M14 -66 L14 -18', color: '#e8e2cc', stroke: 1 },
   ],
-  head: {
-    pivot: { x: 0, y: -72 },
-    shapes: [
-      // Ears first so the head overlaps them.
-      { kind: 'path', d: 'M-14 -92 L-40 -104 L-16 -82 Z', color: gSkin },
-      { kind: 'path', d: 'M6 -96 L22 -122 L16 -90 Z', color: gDark },
-      { kind: 'oval', x: -18, y: -110, w: 38, h: 36, color: gSkin },
-      { kind: 'path', d: 'M16 -94 Q34 -90 20 -84 Z', color: gDark }, // long nose
-      { kind: 'path', d: 'M2 -82 Q12 -74 20 -82 Z', color: '#3a1a1a' }, // confident grin
-      { kind: 'rect', x: 8, y: -83, w: 4, h: 4, r: 1, color: '#f5f0dc' }, // the tooth (for now)
-      { kind: 'path', d: 'M0 -104 L14 -100', color: OUTLINE, stroke: 2.4 }, // smug brow
+  headgear: [{ kind: 'path', d: 'M-20 -96 Q0 -132 22 -100 L18 -92 Q0 -116 -16 -90 Z', color: '#3f5a2e' }],
+});
+
+/** Goblin Intern: lanyard, oversized mug, endless enthusiasm. */
+export const GOBLIN_INTERN_RIG = goblin({
+  skin: '#9ccf63',
+  dark: '#77a646',
+  idlePhase: 4.2,
+  scale: 0.8,
+  outfit: [
+    { kind: 'path', d: 'M-8 -70 L0 -52 L8 -70', color: '#3d6fb5', stroke: 2 },
+    { kind: 'rect', x: -5, y: -54, w: 10, h: 12, r: 2, color: '#f4f1e6' },
+  ],
+  mainHand: [
+    { kind: 'rect', x: 4, y: -48, w: 16, h: 18, r: 3, color: '#e9e4d4' }, // mug
+    { kind: 'path', d: 'M20 -44 Q27 -40 20 -34', color: OUTLINE, stroke: 2.2 },
+    { kind: 'rect', x: 6, y: -45, w: 12, h: 3, r: 1, color: '#6b3e1f', outline: false }, // coffee
+  ],
+});
+
+/** King Grubbert the Inconvenient: crown, cape, and The Management Stick. */
+export const KING_GRUBBERT_RIG: PuppetRig = {
+  ...goblin({
+    skin: '#6fa040',
+    dark: '#527a2c',
+    idlePhase: 0.2,
+    scale: 0.9,
+    back: [{ kind: 'path', d: 'M-14 -70 L14 -70 L26 -4 L-30 -4 Z', color: '#7b2d8b' }],
+    outfit: [
+      { kind: 'rect', x: -14, y: -72, w: 28, h: 7, r: 3, color: '#f2f2f2' },
+      { kind: 'circle', cx: 0, cy: -60, r: 4, color: '#f2c14e' },
     ],
-  },
-  eyes: [
-    { kind: 'oval', x: 3, y: -101, w: 9, h: 7, color: '#fff7c2' },
-    { kind: 'circle', cx: 9, cy: -97.5, r: 1.8, color: '#1a1a1a', outline: false },
-  ],
-  deadEyes: deadX(8, -97),
-  losesTooth: true,
+    mainHand: [
+      { kind: 'rect', x: 6, y: -60, w: 5, h: 42, r: 2, color: '#6b4423' },
+      { kind: 'circle', cx: 8.5, cy: -62, r: 7, color: '#f2c14e' },
+      { kind: 'circle', cx: 8.5, cy: -62, r: 3, color: '#c0392b', outline: false },
+    ],
+    headgear: [
+      {
+        kind: 'path',
+        d: 'M-16 -106 L-18 -126 L-9 -116 L0 -130 L9 -116 L18 -126 L16 -106 Z',
+        color: '#f2c14e',
+      },
+      { kind: 'circle', cx: 0, cy: -114, r: 2.5, color: '#3d6fb5', outline: false },
+    ],
+  }),
+  height: 120,
+};
+
+export const RIGS: Record<string, PuppetRig> = {
+  hero: HERO_RIG,
+  goblin: GOBLIN_RIG,
+  goblin_guard: GOBLIN_GUARD_RIG,
+  goblin_archer: GOBLIN_ARCHER_RIG,
+  goblin_intern: GOBLIN_INTERN_RIG,
+  king_grubbert: KING_GRUBBERT_RIG,
 };

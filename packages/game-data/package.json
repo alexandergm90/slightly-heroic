@@ -17,7 +17,8 @@
   ],
   "scripts": {
     "build": "tsc -b",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "balance": "tsc -b && node scripts/balance.mjs"
   },
   "dependencies": {
     "@slightly-heroic/combat": "*"

@@ -13,16 +13,37 @@ import {
 /**
  * Animation channels for one puppet. Combat events trigger these; the puppet
  * derives its part transforms from them on the UI thread.
+ *
+ * All durations are in battle-ms and get divided by the playback speed.
  */
 export interface PuppetAnim {
-  /** 0 = home position, 1 = in melee range of the target. */
-  lunge: SharedValue<number>;
+  /** Screen position of the feet. Characters walk by animating these. */
+  posX: SharedValue<number>;
+  posY: SharedValue<number>;
+  /** 1 while walking (drives the leg scissor). */
+  moving: SharedValue<number>;
+  /** Upper-body lean: negative = leaning back (wind-up), positive = into the hit. */
+  lean: SharedValue<number>;
   /** Extra rotation (radians) on the weapon arm. Negative = raised forward. */
   arm: SharedValue<number>;
-  /** 0..1 recoil from being hit. */
+  /** Extra rotation on the off-hand (shield) arm. */
+  offArm: SharedValue<number>;
+  /** Quick forward nudge (px) on the impact frame. */
+  nudge: SharedValue<number>;
+  /** 0..1(+) recoil from being hit. */
   hit: SharedValue<number>;
   /** 0..1 white flash on hit. */
   flash: SharedValue<number>;
+  /** 0..1 green glow on heal. */
+  glow: SharedValue<number>;
+  /** 0..1 wide eyes (before a crit, when something big is coming). */
+  eyes: SharedValue<number>;
+  /** 0..1 charging a special: weapon high, trembling. */
+  charge: SharedValue<number>;
+  /** 1 while stunned: stars circle the head. */
+  stun: SharedValue<number>;
+  /** 0..1 quick hop back out of the way. */
+  dodge: SharedValue<number>;
   /** 0..1 dramatic collapse. */
   dead: SharedValue<number>;
   /** Vertical hop in px (victory). */
@@ -31,65 +52,214 @@ export interface PuppetAnim {
   cheer: SharedValue<number>;
 }
 
-const CHANNELS = ['lunge', 'arm', 'hit', 'flash', 'dead', 'hop', 'cheer'] as const;
+const CHANNELS = [
+  'moving',
+  'lean',
+  'arm',
+  'offArm',
+  'nudge',
+  'hit',
+  'flash',
+  'glow',
+  'eyes',
+  'charge',
+  'stun',
+  'dodge',
+  'dead',
+  'hop',
+  'cheer',
+] as const;
 
 export function usePuppetAnim(): PuppetAnim {
-  const lunge = useSharedValue(0);
+  const posX = useSharedValue(0);
+  const posY = useSharedValue(0);
+  const moving = useSharedValue(0);
+  const lean = useSharedValue(0);
   const arm = useSharedValue(0);
+  const offArm = useSharedValue(0);
+  const nudge = useSharedValue(0);
   const hit = useSharedValue(0);
   const flash = useSharedValue(0);
+  const glow = useSharedValue(0);
+  const eyes = useSharedValue(0);
+  const charge = useSharedValue(0);
+  const stun = useSharedValue(0);
+  const dodge = useSharedValue(0);
   const dead = useSharedValue(0);
   const hop = useSharedValue(0);
   const cheer = useSharedValue(0);
   // Stable identity, so effects that depend on it don't restart every render.
   return useMemo(
-    () => ({ lunge, arm, hit, flash, dead, hop, cheer }),
-    [lunge, arm, hit, flash, dead, hop, cheer],
+    () => ({ posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer }),
+    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer],
   );
 }
 
-export function resetPuppet(a: PuppetAnim): void {
+export function resetPuppet(a: PuppetAnim, x: number, y: number): void {
   for (const key of CHANNELS) {
     cancelAnimation(a[key]);
     a[key].value = 0;
   }
+  cancelAnimation(a.posX);
+  cancelAnimation(a.posY);
+  a.posX.value = x;
+  a.posY.value = y;
+}
+
+const t = (ms: number, speed: number) => Math.max(16, ms / speed);
+
+/** Walk to a spot. Returns nothing; legs scissor while moving. */
+export function walkTo(a: PuppetAnim, x: number, y: number, ms: number, speed: number): void {
+  const d = t(ms, speed);
+  a.posX.value = withTiming(x, { duration: d, easing: Easing.inOut(Easing.quad) });
+  a.posY.value = withTiming(y, { duration: d, easing: Easing.inOut(Easing.quad) });
+  a.moving.value = withSequence(withTiming(1, { duration: 40 }), withDelay(Math.max(0, d - 80), withTiming(0, { duration: 80 })));
 }
 
 /**
- * Time from the start of the melee animation to the moment the weapon
- * connects. The playback schedules the animation this long before the
- * engine's ATTACK timestamp so the hit lands exactly on the event.
+ * Melee swing timed so the weapon connects exactly `windupMs` from now:
+ * lean back and raise (70%), snap forward (30%) = impact frame, hold, settle.
+ * `power` > 1 exaggerates everything (Heavy Swing, specials).
  */
-export const MELEE_IMPACT_MS = 380;
-
-export function playMeleeAttack(a: PuppetAnim): void {
-  // Run in, hold while swinging, jog back.
-  a.lunge.value = withSequence(
-    withTiming(1, { duration: 260, easing: Easing.out(Easing.quad) }),
-    withDelay(220, withTiming(0, { duration: 320, easing: Easing.inOut(Easing.quad) })),
+export function playMeleeSwing(a: PuppetAnim, windupMs: number, speed: number, power = 1): void {
+  const back = t(windupMs * 0.7, speed);
+  const snap = t(windupMs * 0.3, speed);
+  const hold = t(110 * power, speed);
+  const settle = t(320, speed);
+  a.lean.value = withSequence(
+    withTiming(-0.9 * power, { duration: back, easing: Easing.out(Easing.quad) }),
+    withTiming(0.55 * power, { duration: snap, easing: Easing.in(Easing.cubic) }),
+    withDelay(hold, withTiming(0, { duration: settle, easing: Easing.inOut(Easing.quad) })),
   );
-  // Wind up over the head, then whack. 170 + 150 + 60 = MELEE_IMPACT_MS.
   a.arm.value = withSequence(
-    withDelay(170, withTiming(-2.5, { duration: 150, easing: Easing.out(Easing.quad) })),
-    withTiming(-0.35, { duration: 60, easing: Easing.in(Easing.quad) }),
-    withDelay(140, withTiming(0, { duration: 260 })),
+    withTiming(-2.4 - 0.4 * (power - 1), { duration: back, easing: Easing.out(Easing.quad) }),
+    withTiming(-0.3, { duration: snap, easing: Easing.in(Easing.cubic) }),
+    withDelay(hold, withTiming(0, { duration: settle })),
+  );
+  a.nudge.value = withSequence(
+    withDelay(back, withTiming(10 * power, { duration: snap, easing: Easing.in(Easing.quad) })),
+    withDelay(hold, withTiming(0, { duration: settle })),
   );
 }
 
-export function playHit(a: PuppetAnim, critical = false): void {
-  const strength = critical ? 1.6 : 1;
+/** Shield Bash: shove the off-hand forward with the whole body. */
+export function playShieldBash(a: PuppetAnim, windupMs: number, speed: number): void {
+  const back = t(windupMs * 0.6, speed);
+  const snap = t(windupMs * 0.4, speed);
+  const settle = t(300, speed);
+  a.lean.value = withSequence(
+    withTiming(-0.5, { duration: back }),
+    withTiming(0.8, { duration: snap, easing: Easing.in(Easing.cubic) }),
+    withDelay(t(120, speed), withTiming(0, { duration: settle })),
+  );
+  a.offArm.value = withSequence(
+    withTiming(0.4, { duration: back }),
+    withTiming(-1.5, { duration: snap, easing: Easing.in(Easing.cubic) }),
+    withDelay(t(120, speed), withTiming(0, { duration: settle })),
+  );
+  a.nudge.value = withSequence(
+    withDelay(back, withTiming(18, { duration: snap, easing: Easing.in(Easing.quad) })),
+    withDelay(t(120, speed), withTiming(0, { duration: settle })),
+  );
+}
+
+/** Second Wind: a deep breath, a flex, a green glow. */
+export function playSecondWind(a: PuppetAnim, windupMs: number, speed: number): void {
+  const w = t(windupMs, speed);
+  a.lean.value = withSequence(withTiming(-0.5, { duration: w }), withTiming(0, { duration: t(300, speed) }));
+  a.cheer.value = withSequence(withTiming(0.6, { duration: w }), withDelay(t(200, speed), withTiming(0, { duration: t(300, speed) })));
+}
+
+/** Draw the bow; the arrow is released `flightMs` before impact. */
+export function playBowDraw(a: PuppetAnim, windupMs: number, flightMs: number, speed: number): void {
+  const draw = t(windupMs - flightMs, speed);
+  a.arm.value = withSequence(
+    withTiming(-1.45, { duration: draw * 0.4, easing: Easing.out(Easing.quad) }),
+    withTiming(-1.55, { duration: draw * 0.6 }),
+    withTiming(-1.2, { duration: t(60, speed) }),
+    withDelay(t(200, speed), withTiming(0, { duration: t(300, speed) })),
+  );
+  a.lean.value = withSequence(
+    withTiming(-0.35, { duration: draw }),
+    withTiming(0.15, { duration: t(60, speed) }),
+    withDelay(t(200, speed), withTiming(0, { duration: t(300, speed) })),
+  );
+}
+
+/** Telegraphed special: weapon up, trembling, for the whole charge. */
+export function playCharge(a: PuppetAnim, chargeMs: number, speed: number): void {
+  a.charge.value = withTiming(1, { duration: t(chargeMs, speed), easing: Easing.out(Easing.quad) });
+  a.eyes.value = withTiming(1, { duration: t(400, speed) });
+}
+
+/** The special lands: the charge releases into an exaggerated swing. */
+export function releaseCharge(a: PuppetAnim, speed: number): void {
+  a.charge.value = withTiming(0, { duration: t(120, speed), easing: Easing.in(Easing.cubic) });
+  a.eyes.value = withTiming(0, { duration: t(300, speed) });
+  a.lean.value = withSequence(
+    withTiming(1, { duration: t(90, speed), easing: Easing.in(Easing.cubic) }),
+    withDelay(t(200, speed), withTiming(0, { duration: t(380, speed) })),
+  );
+  a.nudge.value = withSequence(
+    withTiming(22, { duration: t(90, speed) }),
+    withDelay(t(200, speed), withTiming(0, { duration: t(380, speed) })),
+  );
+}
+
+export function cancelAttack(a: PuppetAnim, speed: number): void {
+  for (const ch of [a.lean, a.arm, a.offArm, a.nudge, a.charge, a.eyes]) {
+    cancelAnimation(ch);
+    ch.value = withTiming(0, { duration: t(220, speed) });
+  }
+}
+
+export function playEyesWiden(a: PuppetAnim, windupMs: number, speed: number): void {
+  a.eyes.value = withSequence(
+    withTiming(1, { duration: t(windupMs * 0.6, speed) }),
+    withDelay(t(windupMs * 0.4 + 250, speed), withTiming(0, { duration: t(300, speed) })),
+  );
+}
+
+export function playHit(a: PuppetAnim, speed: number, strength = 1): void {
   a.hit.value = withSequence(
-    withTiming(strength, { duration: 70, easing: Easing.out(Easing.quad) }),
-    withTiming(0, { duration: 280, easing: Easing.out(Easing.back(2)) }),
+    withTiming(strength, { duration: t(60, speed), easing: Easing.out(Easing.quad) }),
+    withTiming(0, { duration: t(320, speed), easing: Easing.out(Easing.back(2)) }),
   );
-  a.flash.value = withSequence(withTiming(0.85, { duration: 50 }), withTiming(0, { duration: 220 }));
+  a.flash.value = withSequence(withTiming(0.85, { duration: t(40, speed) }), withTiming(0, { duration: t(220, speed) }));
 }
 
-export function playDeath(a: PuppetAnim): void {
-  cancelAnimation(a.arm);
-  a.arm.value = withTiming(0, { duration: 200 });
-  a.lunge.value = withTiming(0, { duration: 350, easing: Easing.out(Easing.quad) });
-  a.dead.value = withDelay(120, withTiming(1, { duration: 900, easing: Easing.bounce }));
+export function playBlock(a: PuppetAnim, speed: number): void {
+  a.offArm.value = withSequence(withTiming(-1.3, { duration: t(70, speed) }), withDelay(t(220, speed), withTiming(0, { duration: t(250, speed) })));
+  a.hit.value = withSequence(withTiming(0.35, { duration: t(60, speed) }), withTiming(0, { duration: t(250, speed) }));
+}
+
+export function playDodge(a: PuppetAnim, speed: number): void {
+  a.dodge.value = withSequence(
+    withTiming(1, { duration: t(110, speed), easing: Easing.out(Easing.quad) }),
+    withDelay(t(160, speed), withTiming(0, { duration: t(300, speed), easing: Easing.inOut(Easing.quad) })),
+  );
+}
+
+export function playHeal(a: PuppetAnim, speed: number): void {
+  a.glow.value = withSequence(withTiming(0.8, { duration: t(120, speed) }), withTiming(0, { duration: t(700, speed) }));
+}
+
+export function setStunned(a: PuppetAnim, stunned: boolean, speed: number): void {
+  a.stun.value = withTiming(stunned ? 1 : 0, { duration: t(stunned ? 120 : 250, speed) });
+}
+
+export function playDeath(a: PuppetAnim, speed: number): void {
+  for (const ch of [a.arm, a.offArm, a.lean, a.nudge, a.charge, a.stun, a.moving]) {
+    cancelAnimation(ch);
+    ch.value = withTiming(0, { duration: t(200, speed) });
+  }
+  a.eyes.value = withSequence(withTiming(1, { duration: t(80, speed) }), withDelay(t(200, speed), withTiming(0, { duration: 100 })));
+  // A brief, wobbly stagger, then down.
+  a.dead.value = withSequence(
+    withTiming(0.12, { duration: t(160, speed) }),
+    withTiming(0.04, { duration: t(160, speed) }),
+    withTiming(1, { duration: t(900, speed), easing: Easing.bounce }),
+  );
 }
 
 export function playVictory(a: PuppetAnim): void {
@@ -104,5 +274,66 @@ export function playVictory(a: PuppetAnim): void {
       ),
       -1,
     ),
+  );
+}
+
+/** Run in, wait for the hit to land, run home: for enemies not already toe-to-toe with the hero. */
+export function lungeAndReturn(
+  a: PuppetAnim,
+  dest: { x: number; y: number },
+  home: { x: number; y: number },
+  windupMs: number,
+  holdMs: number,
+  speed: number,
+): void {
+  const go = t(windupMs * 0.55, speed);
+  const hold = t(windupMs * 0.45 + holdMs, speed);
+  const back = t(380, speed);
+  a.posX.value = withSequence(
+    withTiming(dest.x, { duration: go, easing: Easing.out(Easing.quad) }),
+    withDelay(hold, withTiming(home.x, { duration: back, easing: Easing.inOut(Easing.quad) })),
+  );
+  a.posY.value = withSequence(
+    withTiming(dest.y, { duration: go, easing: Easing.out(Easing.quad) }),
+    withDelay(hold, withTiming(home.y, { duration: back, easing: Easing.inOut(Easing.quad) })),
+  );
+  a.moving.value = withSequence(
+    withTiming(1, { duration: 30 }),
+    withDelay(go - 30, withTiming(0, { duration: 60 })),
+    withDelay(hold - 60, withTiming(1, { duration: 30 })),
+    withDelay(back - 30, withTiming(0, { duration: 60 })),
+  );
+}
+
+/** One arrow in flight per archer. */
+export interface ProjectileAnim {
+  progress: SharedValue<number>;
+  from: SharedValue<{ x: number; y: number }>;
+  to: SharedValue<{ x: number; y: number }>;
+}
+
+export function useProjectileAnim(): ProjectileAnim {
+  const progress = useSharedValue(0);
+  const from = useSharedValue({ x: 0, y: 0 });
+  const to = useSharedValue({ x: 0, y: 0 });
+  return useMemo(() => ({ progress, from, to }), [progress, from, to]);
+}
+
+export const ARROW_FLIGHT_MS = 280;
+
+export function fireArrow(
+  p: ProjectileAnim,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  releaseInMs: number,
+  speed: number,
+): void {
+  p.from.value = from;
+  p.to.value = to;
+  cancelAnimation(p.progress);
+  p.progress.value = 0;
+  p.progress.value = withSequence(
+    withDelay(t(releaseInMs, speed), withTiming(1, { duration: t(ARROW_FLIGHT_MS, speed), easing: Easing.linear })),
+    withTiming(0, { duration: 0 }),
   );
 }

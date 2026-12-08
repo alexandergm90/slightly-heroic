@@ -1,13 +1,16 @@
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withRepeat,
   withSequence,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
+import type { AbilityState, Cast, FloaterKind } from '../stores/combatStore';
 import { colors } from '../theme';
 
 /** HP bar with a pale "chip" that drains a moment after the real bar. */
@@ -16,11 +19,13 @@ export function HealthBar({
   maxHp,
   width,
   height = 8,
+  color = colors.hp,
 }: {
   hp: number;
   maxHp: number;
   width: number;
   height?: number;
+  color?: string;
 }) {
   const ratio = Math.max(0, Math.min(1, hp / maxHp));
   const fill = useSharedValue(ratio);
@@ -28,71 +33,81 @@ export function HealthBar({
 
   useEffect(() => {
     if (ratio >= fill.value) {
-      // Restart / heal: snap both.
-      fill.value = withTiming(ratio, { duration: 200 });
-      chip.value = withTiming(ratio, { duration: 200 });
+      fill.value = withTiming(ratio, { duration: 250 });
+      chip.value = withTiming(ratio, { duration: 250 });
     } else {
       fill.value = withTiming(ratio, { duration: 120, easing: Easing.out(Easing.quad) });
       chip.value = withDelay(450, withTiming(ratio, { duration: 400, easing: Easing.inOut(Easing.quad) }));
     }
   }, [ratio, fill, chip]);
 
-  const fillStyle = useAnimatedStyle(() => ({ width: fill.value * (width - 2) }));
-  const chipStyle = useAnimatedStyle(() => ({ width: chip.value * (width - 2) }));
+  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
+  const chipStyle = useAnimatedStyle(() => ({ width: `${chip.value * 100}%` }));
 
   return (
     <View style={[styles.barOuter, { width, height: height + 2, borderRadius: (height + 2) / 2 }]}>
-      <Animated.View style={[styles.barChip, { height, borderRadius: height / 2 }, chipStyle]} />
-      <Animated.View style={[styles.barFill, { height, borderRadius: height / 2 }, fillStyle]} />
+      <Animated.View style={[styles.barAbs, { height, borderRadius: height / 2, backgroundColor: colors.hpChip }, chipStyle]} />
+      <Animated.View style={[styles.barAbs, { height, borderRadius: height / 2, backgroundColor: color }, fillStyle]} />
     </View>
   );
 }
 
-/** "-16" that pops, drifts up and fades. */
-export function FloatingNumber({
+const FLOATER_STYLE: Record<FloaterKind, { color: string; size: number; rise: number }> = {
+  damage: { color: '#ffffff', size: 22, rise: 55 },
+  crit: { color: colors.gold, size: 34, rise: 70 },
+  big: { color: '#ffb347', size: 30, rise: 65 },
+  heal: { color: colors.heal, size: 24, rise: 55 },
+  miss: { color: '#b8d8ff', size: 20, rise: 45 },
+  block: { color: '#c9c9c9', size: 18, rise: 45 },
+  info: { color: '#f3e9d2', size: 15, rise: 40 },
+  warn: { color: '#ff6b5a', size: 32, rise: 60 },
+};
+
+/** "-16" that pops, drifts up and fades. Crits are bigger, gold, and bounce harder. */
+export function FloatingText({
   id,
   x,
   y,
   text,
-  critical,
+  kind,
   onDone,
 }: {
   id: number;
   x: number;
   y: number;
   text: string;
-  critical: boolean;
-  /** Must be stable (useCallback). */
+  kind: FloaterKind;
+  /** Must be stable. */
   onDone: (id: number) => void;
 }) {
   const p = useSharedValue(0);
-  // Small horizontal drift, varied per number so consecutive ones don't stack.
   const drift = ((id * 37) % 31) - 15;
+  const look = FLOATER_STYLE[kind];
+  const punchy = kind === 'crit' || kind === 'warn' || kind === 'big';
 
   useEffect(() => {
-    p.value = withTiming(1, { duration: 1000, easing: Easing.out(Easing.quad) });
-    const t = setTimeout(() => onDone(id), 1050);
+    p.value = withTiming(1, { duration: punchy ? 1200 : 950, easing: Easing.out(Easing.quad) });
+    const t = setTimeout(() => onDone(id), punchy ? 1250 : 1000);
     return () => clearTimeout(t);
-  }, [p, id, onDone]);
+  }, [p, id, onDone, punchy]);
 
   const style = useAnimatedStyle(() => {
-    const pop = p.value < 0.15 ? 0.6 + (p.value / 0.15) * 0.8 : 1.4 - Math.min(0.4, (p.value - 0.15) * 1.2);
+    const v = p.value;
+    const pop = v < 0.12 ? 0.4 + (v / 0.12) * (punchy ? 1.2 : 0.8) : (punchy ? 1.6 : 1.2) - Math.min(punchy ? 0.6 : 0.2, (v - 0.12) * 1.5);
     return {
-      opacity: p.value < 0.7 ? 1 : 1 - (p.value - 0.7) / 0.3,
+      opacity: v < 0.7 ? 1 : 1 - (v - 0.7) / 0.3,
       transform: [
-        { translateX: drift * p.value },
-        { translateY: -p.value * 55 },
-        { scale: pop * (critical ? 1.4 : 1) },
+        { translateX: drift * v },
+        { translateY: -v * look.rise },
+        { scale: pop },
+        { rotate: `${punchy ? Math.sin(v * 20) * (1 - v) * 10 : 0}deg` },
       ],
     };
   });
 
   return (
-    <Animated.View pointerEvents="none" style={[styles.floater, { left: x - 50, top: y }, style]}>
-      <Text style={[styles.floaterText, critical && styles.critText]}>
-        {text}
-        {critical ? '!' : ''}
-      </Text>
+    <Animated.View pointerEvents="none" style={[styles.floater, { left: x - 70, top: y }, style]}>
+      <Text style={[styles.floaterText, { color: look.color, fontSize: look.size }]}>{text}</Text>
     </Animated.View>
   );
 }
@@ -101,7 +116,10 @@ export function FloatingNumber({
 export function OutcomeBanner({ outcome }: { outcome: 'victory' | 'defeat' | 'timeout' }) {
   const p = useSharedValue(0);
   useEffect(() => {
-    p.value = withSequence(withTiming(1.15, { duration: 220, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 140 }));
+    p.value = withSequence(
+      withTiming(1.15, { duration: 220, easing: Easing.out(Easing.quad) }),
+      withTiming(1, { duration: 140 }),
+    );
   }, [p]);
   const style = useAnimatedStyle(() => ({
     opacity: Math.min(1, p.value * 1.5),
@@ -111,9 +129,9 @@ export function OutcomeBanner({ outcome }: { outcome: 'victory' | 'defeat' | 'ti
   const label = outcome === 'victory' ? 'VICTORY' : outcome === 'defeat' ? 'DEFEAT' : 'STALEMATE';
   const sub =
     outcome === 'victory'
-      ? 'The goblin has been let go. Permanently.'
+      ? 'Management has been informed.'
       : outcome === 'defeat'
-        ? 'Outmanaged by an intern.'
+        ? 'Outmanaged by a goblin.'
         : 'Everyone got bored.';
   const color = outcome === 'victory' ? colors.victory : colors.defeat;
 
@@ -127,25 +145,99 @@ export function OutcomeBanner({ outcome }: { outcome: 'victory' | 'defeat' | 'ti
   );
 }
 
+/** Telegraphed special: name + filling bar over the caster's head. */
+export function CastBar({ cast, battleTime, width }: { cast: Cast; battleTime: SharedValue<number>; width: number }) {
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    pulse.value = withRepeat(withSequence(withTiming(1, { duration: 250 }), withTiming(0, { duration: 250 })), -1);
+  }, [pulse]);
+  const fill = useAnimatedStyle(() => ({
+    width: Math.max(0, Math.min(1, (battleTime.value - cast.start) / (cast.impactAt - cast.start))) * (width - 4),
+  }));
+  const glow = useAnimatedStyle(() => ({ borderColor: pulse.value > 0.5 ? '#ff6b5a' : '#7a1f17' }));
+  return (
+    <View pointerEvents="none" style={{ width, alignItems: 'center' }}>
+      <Text style={styles.castName} numberOfLines={1}>
+        {cast.name}
+      </Text>
+      <Animated.View style={[styles.castOuter, { width }, glow]}>
+        <Animated.View style={[styles.castFill, fill]} />
+      </Animated.View>
+    </View>
+  );
+}
+
+/** Big bar across the top of the scene for bosses. */
+export function BossBar({ name, hp, maxHp, width }: { name: string; hp: number; maxHp: number; width: number }) {
+  return (
+    <View pointerEvents="none" style={[styles.bossWrap, { width }]}>
+      <Text style={styles.bossName} numberOfLines={1}>
+        {name}
+      </Text>
+      <HealthBar hp={hp} maxHp={maxHp} width={width} height={12} color="#b8322a" />
+    </View>
+  );
+}
+
+/** One of the three big ability buttons, with a cooldown curtain. */
+export function AbilityButton({
+  ability,
+  battleTime,
+  now,
+  icon,
+  urgent,
+  disabled,
+  onPress,
+}: {
+  ability: AbilityState;
+  battleTime: SharedValue<number>;
+  now: number;
+  icon: string;
+  /** Pulses: e.g. Shield Bash while an enemy is charging. */
+  urgent: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const remaining = Math.max(0, ability.readyAt - now);
+  const ready = remaining <= 0;
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    pulse.value = urgent && ready ? withRepeat(withSequence(withTiming(1, { duration: 220 }), withTiming(0, { duration: 220 })), -1) : withTiming(0);
+  }, [urgent, ready, pulse]);
+
+  const curtain = useAnimatedStyle(() => {
+    const left = Math.max(0, ability.readyAt - battleTime.value);
+    return { height: `${Math.min(1, left / ability.cooldownMs) * 100}%` };
+  });
+  const ring = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + pulse.value * 0.06 }],
+    borderColor: pulse.value > 0.5 ? '#ff6b5a' : ready ? colors.gold : colors.border,
+  }));
+
+  return (
+    <Pressable onPress={onPress} disabled={disabled || !ready} style={{ flex: 1 }}>
+      <Animated.View style={[styles.ability, ring, !ready && { opacity: 0.85 }]}>
+        <Text style={styles.abilityIcon}>{icon}</Text>
+        <Text style={styles.abilityName} numberOfLines={1}>
+          {ability.name}
+        </Text>
+        <Animated.View pointerEvents="none" style={[styles.curtain, curtain]} />
+        {!ready && <Text style={styles.cooldown}>{Math.ceil(remaining / 1000)}</Text>}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  barOuter: {
-    backgroundColor: colors.hpBack,
-    borderColor: '#000',
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  barChip: { position: 'absolute', left: 0, top: 0, backgroundColor: colors.hpChip },
-  barFill: { position: 'absolute', left: 0, top: 0, backgroundColor: colors.hp },
-  floater: { position: 'absolute', width: 100, alignItems: 'center' },
+  barOuter: { backgroundColor: colors.hpBack, borderColor: '#000', borderWidth: 1, overflow: 'hidden' },
+  barAbs: { position: 'absolute', left: 0, top: 0 },
+  floater: { position: 'absolute', width: 140, alignItems: 'center' },
   floaterText: {
-    color: '#fff',
-    fontSize: 22,
     fontWeight: '900',
     textShadowColor: '#000',
     textShadowOffset: { width: 2, height: 2 },
     textShadowRadius: 1,
   },
-  critText: { color: colors.gold },
   bannerWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'flex-start', paddingTop: '6%' },
   banner: {
     backgroundColor: 'rgba(20,12,20,0.85)',
@@ -157,4 +249,45 @@ const styles = StyleSheet.create({
   },
   bannerText: { fontSize: 38, fontWeight: '900', letterSpacing: 4 },
   bannerSub: { color: colors.text, fontSize: 13, marginTop: 2, fontStyle: 'italic' },
+  castName: {
+    color: '#ffb0a6',
+    fontSize: 11,
+    fontWeight: '800',
+    textShadowColor: '#000',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 1,
+  },
+  castOuter: { height: 8, borderRadius: 4, borderWidth: 2, backgroundColor: '#2a0d0a', overflow: 'hidden' },
+  castFill: { height: '100%', backgroundColor: '#ff6b5a' },
+  bossWrap: { alignItems: 'center', gap: 2 },
+  bossName: {
+    color: colors.text,
+    fontWeight: '800',
+    fontSize: 13,
+    textShadowColor: '#000',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 1,
+  },
+  ability: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 2,
+    backgroundColor: colors.panelLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    paddingVertical: 6,
+  },
+  abilityIcon: { fontSize: 26 },
+  abilityName: { color: colors.text, fontSize: 12, fontWeight: '800', marginTop: 2 },
+  curtain: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
+  cooldown: {
+    position: 'absolute',
+    color: '#fff',
+    fontSize: 22,
+    fontWeight: '900',
+    textShadowColor: '#000',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
+  },
 });

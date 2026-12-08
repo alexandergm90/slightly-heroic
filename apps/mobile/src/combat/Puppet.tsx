@@ -87,27 +87,42 @@ export interface PuppetProps {
   anim: PuppetAnim;
   /** Milliseconds, from Skia's useClock(). Drives idle motion. */
   clock: SharedValue<number>;
-  /** Screen position of the feet. */
-  x: number;
-  groundY: number;
   /** 1 = facing right (hero), -1 = facing left (enemies). */
   facing: 1 | -1;
-  /** How far (px) a melee lunge travels toward the target. */
-  approach: number;
-  /** Extra screen-space scale (scene scales with screen size). */
+  /** Screen-space scale for the whole scene. */
   sceneScale: number;
+  /** Per-character size (bosses are big). */
+  size?: number;
 }
 
-export function Puppet({ rig, anim, clock, x, groundY, facing, approach, sceneScale }: PuppetProps) {
-  const phase = rig.idlePhase;
-  const s = rig.scale * sceneScale;
+const STAR = 'M0 -4 L1.2 -1.2 L4 0 L1.2 1.2 L0 4 L-1.2 1.2 L-4 0 L-1.2 -1.2 Z';
 
-  const world = useDerivedValue(() => [
-    { translateX: x + facing * (anim.lunge.value * approach - anim.hit.value * 14 * sceneScale) },
-    { translateY: groundY - anim.hop.value * sceneScale },
-    { scaleX: facing * s },
-    { scaleY: s },
-  ]);
+function StunStar({ index, clock, cx, cy }: { index: number; clock: SharedValue<number>; cx: number; cy: number }) {
+  const transform = useDerivedValue(() => {
+    const a = clock.value / 260 + (index * Math.PI * 2) / 3;
+    return [{ translateX: cx + Math.cos(a) * 20 }, { translateY: cy + Math.sin(a) * 6 }];
+  });
+  return (
+    <Group transform={transform}>
+      <Path path={STAR} color="#ffe27a" />
+    </Group>
+  );
+}
+
+export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: PuppetProps) {
+  const phase = rig.idlePhase;
+  const s = rig.scale * sceneScale * size;
+
+  const world = useDerivedValue(() => {
+    const tremble = anim.charge.value * Math.sin(clock.value / 22) * 1.6;
+    const shove = anim.nudge.value - anim.hit.value * 14 - anim.dodge.value * 34;
+    return [
+      { translateX: anim.posX.value + facing * shove * sceneScale + tremble },
+      { translateY: anim.posY.value - (anim.hop.value + anim.dodge.value * 10) * sceneScale },
+      { scaleX: facing * s },
+      { scaleY: s },
+    ];
+  });
 
   // Fall over backwards, pivoting on the heels, and settle slightly into the floor.
   const deathTilt = useDerivedValue(() => [
@@ -115,14 +130,15 @@ export function Puppet({ rig, anim, clock, x, groundY, facing, approach, sceneSc
     { rotate: (-anim.dead.value * Math.PI) / 2 },
   ]);
 
-  const flash = useDerivedValue(() => {
+  const tint = useDerivedValue(() => {
     const f = anim.flash.value;
+    const g = anim.glow.value;
     const k = 1 - f;
     // prettier-ignore
     return [
-      k, 0, 0, 0, f,
-      0, k, 0, 0, f,
-      0, 0, k, 0, f,
+      k * (1 - 0.35 * g), 0, 0, 0, f,
+      0, k, 0, 0, f + 0.3 * g,
+      0, 0, k * (1 - 0.35 * g), 0, f,
       0, 0, 0, 1, 0,
     ];
   });
@@ -136,14 +152,19 @@ export function Puppet({ rig, anim, clock, x, groundY, facing, approach, sceneSc
     return clock.value / 1000;
   };
 
-  // Breathing: the upper body bobs, legs stay planted.
-  const upper = useDerivedValue(() => [{ translateY: Math.sin(t() * 2.6 + phase) * 1.8 * alive() }]);
-
-  // Legs scissor while running in and back out.
-  const legBack = useDerivedValue(() => [{ rotate: Math.sin(anim.lunge.value * Math.PI * 3) * 0.55 }]);
-  const legFront = useDerivedValue(() => [
-    { rotate: -Math.sin(anim.lunge.value * Math.PI * 3) * 0.55 - anim.cheer.value * 0.2 },
+  // Breathing bob, plus the lean: back on wind-up, into the hit on impact.
+  const upper = useDerivedValue(() => [
+    { translateY: Math.sin(t() * 2.6 + phase) * 1.8 * alive() },
+    { rotate: anim.lean.value * 0.28 - anim.charge.value * 0.22 - anim.dodge.value * 0.3 },
   ]);
+
+  // Legs scissor while walking.
+  const stride = () => {
+    'worklet';
+    return Math.sin(anim.posX.value / 9 + anim.posY.value / 9) * 0.6 * anim.moving.value;
+  };
+  const legBack = useDerivedValue(() => [{ rotate: stride() + anim.dodge.value * 0.3 }]);
+  const legFront = useDerivedValue(() => [{ rotate: -stride() - anim.cheer.value * 0.2 - anim.dodge.value * 0.4 }]);
 
   const armFront = useDerivedValue(() => [
     {
@@ -151,66 +172,77 @@ export function Puppet({ rig, anim, clock, x, groundY, facing, approach, sceneSc
         Math.sin(t() * 2.6 + phase + 0.8) * 0.06 * alive() +
         anim.arm.value -
         anim.cheer.value * 2.3 -
-        anim.dead.value * 1.2,
+        anim.dead.value * 1.2 -
+        anim.charge.value * (2.7 + Math.sin(clock.value / 30) * 0.06),
     },
   ]);
   const armBack = useDerivedValue(() => [
     {
       rotate:
         Math.sin(t() * 2.6 + phase + 2) * 0.07 * alive() +
+        anim.offArm.value +
         anim.hit.value * -0.9 -
         anim.dead.value * 2 +
-        anim.cheer.value * 0.4,
+        anim.cheer.value * 0.4 -
+        anim.charge.value * 0.6,
     },
   ]);
 
   const head = useDerivedValue(() => [
-    { rotate: Math.sin(t() * 1.3 + phase) * 0.05 * alive() + anim.hit.value * -0.35 - anim.cheer.value * 0.15 },
+    {
+      rotate:
+        Math.sin(t() * 1.3 + phase) * 0.05 * alive() +
+        anim.hit.value * -0.35 -
+        anim.cheer.value * 0.15 +
+        anim.stun.value * Math.sin(t() * 7) * 0.18,
+    },
   ]);
 
+  const eyeScale = useDerivedValue(() => [{ scale: 1 + anim.eyes.value * 0.7 }]);
   const eyesOpacity = useDerivedValue(() => (anim.dead.value > 0.25 ? 0 : 1));
   const deadEyesOpacity = useDerivedValue(() => (anim.dead.value > 0.25 ? 1 : 0));
 
   // Headgear spins off on death and lands behind the body.
   const headgear = useDerivedValue(() => {
-    const d = anim.dead.value;
+    const d = Math.max(0, (anim.dead.value - 0.12) / 0.88);
     const arc = Math.sin(Math.min(d * 1.4, 1) * Math.PI);
     return [{ translateX: -d * 50 }, { translateY: -arc * 60 + d * 4 }, { rotate: -d * Math.PI * 3 }];
   });
 
-  // The tooth: up, spinning, then down to the floor in front of the body.
+  // The tooth: up, spinning, then down to the floor.
   const tooth = useDerivedValue(() => {
-    const d = anim.dead.value;
-    return [
-      { translateX: -12 - d * 60 },
-      { translateY: -82 - Math.sin(d * Math.PI) * 80 + d * 80 },
-      { rotate: d * 14 },
-    ];
+    const d = Math.max(0, (anim.dead.value - 0.12) / 0.88);
+    return [{ translateX: -12 - d * 60 }, { translateY: -82 - Math.sin(d * Math.PI) * 80 + d * 80 }, { rotate: d * 14 }];
   });
-  const toothOpacity = useDerivedValue(() => (anim.dead.value > 0.02 ? 1 : 0));
+  const toothOpacity = useDerivedValue(() => (anim.dead.value > 0.14 ? 1 : 0));
+
+  // Stun stars orbit the head.
+  const starOpacity = useDerivedValue(() => anim.stun.value);
 
   return (
     <Group transform={world}>
       <Group
         layer={
           <Paint>
-            <ColorMatrix matrix={flash} />
+            <ColorMatrix matrix={tint} />
           </Paint>
         }
       >
         <Group transform={deathTilt}>
           <PartGroup part={rig.legBack} rotation={legBack} />
-          <Group transform={upper}>
+          <Group origin={vec(0, rig.torso.pivot.y)} transform={upper}>
             <PartGroup part={rig.armBack} rotation={armBack}>
               <Shapes shapes={rig.offHand} />
             </PartGroup>
           </Group>
           <PartGroup part={rig.legFront} rotation={legFront} />
-          <Group transform={upper}>
+          <Group origin={vec(0, rig.torso.pivot.y)} transform={upper}>
             <Shapes shapes={rig.torso.shapes} />
             <PartGroup part={rig.head} rotation={head}>
-              <Group opacity={eyesOpacity}>
-                <Shapes shapes={rig.eyes} />
+              <Group origin={vec(rig.eyeCenter.x, rig.eyeCenter.y)} transform={eyeScale}>
+                <Group opacity={eyesOpacity}>
+                  <Shapes shapes={rig.eyes} />
+                </Group>
               </Group>
               <Group opacity={deadEyesOpacity}>
                 <Shapes shapes={rig.deadEyes} />
@@ -220,6 +252,11 @@ export function Puppet({ rig, anim, clock, x, groundY, facing, approach, sceneSc
                   <Shapes shapes={rig.headgear} />
                 </Group>
               )}
+              <Group opacity={starOpacity}>
+                {[0, 1, 2].map((i) => (
+                  <StunStar key={i} index={i} clock={clock} cx={rig.eyeCenter.x - 6} cy={rig.eyeCenter.y - 26} />
+                ))}
+              </Group>
             </PartGroup>
             <PartGroup part={rig.armFront} rotation={armFront}>
               <Shapes shapes={rig.mainHand} />
