@@ -1,0 +1,41 @@
+// Prisma schema. Add models here, then run `npm run db:migrate`.
+// Docs: https://www.prisma.io/docs/orm/prisma-schema
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A player login. Auth comes later; for now only the dev test account exists.
+model Account {
+  id          String      @id @default(uuid()) @db.Uuid
+  email       String      @unique
+  displayName String
+  isDev       Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  characters  Character[]
+}
+
+/// A hero. Combat stats are derived from game data (and later equipment),
+/// so only progression lives here.
+model Character {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name      String
+  /// Key into @slightly-heroic/game-data hero templates.
+  template  String   @default("dev_hero")
+  level     Int      @default(1)
+  xp        Int      @default(0)
+  gold      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([accountId])
+}

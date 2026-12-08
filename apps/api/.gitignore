@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+build/
+*.tsbuildinfo
+
+# generated Prisma client (recreated by `npm install` / `npm run prisma:generate`)
+src/generated/
+
+# env files (commit .env.example only)
+.env
+.env.*
+!.env.example
+
+# logs
+logs/
+*.log
+npm-debug.log*
+
+# test coverage
+coverage/
+
+# editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
