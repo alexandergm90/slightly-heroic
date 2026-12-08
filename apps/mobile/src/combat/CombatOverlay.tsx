@@ -36,7 +36,10 @@ export function HealthBar({
       fill.value = withTiming(ratio, { duration: 250 });
       chip.value = withTiming(ratio, { duration: 250 });
     } else {
-      fill.value = withTiming(ratio, { duration: 120, easing: Easing.out(Easing.quad) });
+      fill.value = withTiming(ratio, {
+        duration: 120,
+        easing: Easing.out(Easing.quad),
+      });
       chip.value = withDelay(450, withTiming(ratio, { duration: 400, easing: Easing.inOut(Easing.quad) }));
     }
   }, [ratio, fill, chip]);
@@ -86,7 +89,10 @@ export function FloatingText({
   const punchy = kind === 'crit' || kind === 'warn' || kind === 'big';
 
   useEffect(() => {
-    p.value = withTiming(1, { duration: punchy ? 1200 : 950, easing: Easing.out(Easing.quad) });
+    p.value = withTiming(1, {
+      duration: punchy ? 1200 : 950,
+      easing: Easing.out(Easing.quad),
+    });
     const t = setTimeout(() => onDone(id), punchy ? 1250 : 1000);
     return () => clearTimeout(t);
   }, [p, id, onDone, punchy]);
@@ -116,10 +122,7 @@ export function FloatingText({
 export function OutcomeBanner({ outcome }: { outcome: 'victory' | 'defeat' | 'timeout' }) {
   const p = useSharedValue(0);
   useEffect(() => {
-    p.value = withSequence(
-      withTiming(1.15, { duration: 220, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 140 }),
-    );
+    p.value = withSequence(withTiming(1.15, { duration: 220, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 140 }));
   }, [p]);
   const style = useAnimatedStyle(() => ({
     opacity: Math.min(1, p.value * 1.5),
@@ -128,11 +131,7 @@ export function OutcomeBanner({ outcome }: { outcome: 'victory' | 'defeat' | 'ti
 
   const label = outcome === 'victory' ? 'VICTORY' : outcome === 'defeat' ? 'DEFEAT' : 'STALEMATE';
   const sub =
-    outcome === 'victory'
-      ? 'Management has been informed.'
-      : outcome === 'defeat'
-        ? 'Outmanaged by a goblin.'
-        : 'Everyone got bored.';
+    outcome === 'victory' ? 'Management has been informed.' : outcome === 'defeat' ? 'Outmanaged by a goblin.' : 'Everyone got bored.';
   const color = outcome === 'victory' ? colors.victory : colors.defeat;
 
   return (
@@ -154,7 +153,9 @@ export function CastBar({ cast, battleTime, width }: { cast: Cast; battleTime: S
   const fill = useAnimatedStyle(() => ({
     width: Math.max(0, Math.min(1, (battleTime.value - cast.start) / (cast.impactAt - cast.start))) * (width - 4),
   }));
-  const glow = useAnimatedStyle(() => ({ borderColor: pulse.value > 0.5 ? '#ff6b5a' : '#7a1f17' }));
+  const glow = useAnimatedStyle(() => ({
+    borderColor: pulse.value > 0.5 ? '#ff6b5a' : '#7a1f17',
+  }));
   return (
     <View pointerEvents="none" style={{ width, alignItems: 'center' }}>
       <Text style={styles.castName} numberOfLines={1}>
@@ -164,6 +165,76 @@ export function CastBar({ cast, battleTime, width }: { cast: Cast; battleTime: S
         <Animated.View style={[styles.castFill, fill]} />
       </Animated.View>
     </View>
+  );
+}
+
+/**
+ * The "you can do something about this" warning, right above the ability buttons:
+ * who is charging what, how long is left, and whether Shield Bash can stop it.
+ */
+export function CastWarning({
+  cast,
+  caster,
+  battleTime,
+  canInterrupt,
+}: {
+  cast: Cast;
+  caster: string;
+  battleTime: SharedValue<number>;
+  canInterrupt: boolean;
+}) {
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    pulse.value = withRepeat(withSequence(withTiming(1, { duration: 260 }), withTiming(0, { duration: 260 })), -1);
+  }, [pulse]);
+  const fill = useAnimatedStyle(() => ({
+    width: `${Math.max(0, Math.min(1, (battleTime.value - cast.start) / (cast.impactAt - cast.start))) * 100}%`,
+  }));
+  const frame = useAnimatedStyle(() => ({
+    borderColor: pulse.value > 0.5 ? '#ff6b5a' : '#a3281d',
+    transform: [{ scale: 1 + pulse.value * 0.015 }],
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.warn, frame]}>
+      <Animated.View style={[styles.warnFill, fill]} />
+      <View style={styles.warnRow}>
+        <Text style={styles.warnText} numberOfLines={1}>
+          ⚠ {caster}: {cast.name.toUpperCase()}
+        </Text>
+        <Text style={[styles.warnHint, canInterrupt && styles.warnHintGo]} numberOfLines={1}>
+          {canInterrupt ? 'Bash to interrupt!' : 'Brace yourself'}
+        </Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+/** Comic speech bubble that pops in over a character's head. */
+export function SpeechBubble({
+  text,
+  tone = 'shout',
+  tail = 'down',
+}: {
+  text: string;
+  tone?: 'shout' | 'meek';
+  /** Which way the tail points: down at a head, or right towards a speaker beside it. */
+  tail?: 'down' | 'right';
+}) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withSequence(withTiming(1.15, { duration: 160, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 120 }));
+  }, [p, text]);
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.min(1, p.value * 2),
+    transform: [{ scale: p.value }],
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.bubbleWrap, style]}>
+      <View style={[styles.bubble, tone === 'meek' && styles.bubbleMeek]}>
+        <Text style={[styles.bubbleText, tone === 'meek' && styles.bubbleTextMeek]}>{text}</Text>
+      </View>
+      <View style={[styles.bubbleTail, tone === 'meek' && styles.bubbleTailMeek, tail === 'right' && styles.bubbleTailRight]} />
+    </Animated.View>
   );
 }
 
@@ -202,7 +273,8 @@ export function AbilityButton({
   const ready = remaining <= 0;
   const pulse = useSharedValue(0);
   useEffect(() => {
-    pulse.value = urgent && ready ? withRepeat(withSequence(withTiming(1, { duration: 220 }), withTiming(0, { duration: 220 })), -1) : withTiming(0);
+    pulse.value =
+      urgent && ready ? withRepeat(withSequence(withTiming(1, { duration: 220 }), withTiming(0, { duration: 220 })), -1) : withTiming(0);
   }, [urgent, ready, pulse]);
 
   const curtain = useAnimatedStyle(() => {
@@ -229,7 +301,81 @@ export function AbilityButton({
 }
 
 const styles = StyleSheet.create({
-  barOuter: { backgroundColor: colors.hpBack, borderColor: '#000', borderWidth: 1, overflow: 'hidden' },
+  warn: {
+    flex: 1,
+    height: 34,
+    borderRadius: 8,
+    borderWidth: 2,
+    backgroundColor: '#2a0d0a',
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
+  warnFill: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: '#8f2219',
+  },
+  warnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    gap: 8,
+  },
+  warnText: {
+    color: '#fff',
+    fontWeight: '900',
+    fontSize: 13,
+    flexShrink: 1,
+    letterSpacing: 0.5,
+  },
+  warnHint: { color: '#ffb0a6', fontWeight: '700', fontSize: 11 },
+  warnHintGo: { color: '#ffe27a', fontWeight: '900' },
+  bubbleWrap: {
+    position: 'absolute',
+    left: -90,
+    width: 180,
+    bottom: 0,
+    alignItems: 'center',
+  },
+  bubble: {
+    backgroundColor: '#fffdf2',
+    borderColor: '#2b1d14',
+    borderWidth: 2.5,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  bubbleMeek: { backgroundColor: '#f1efe6', borderRadius: 18 },
+  bubbleText: {
+    color: '#2b1d14',
+    fontWeight: '900',
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  bubbleTextMeek: { fontSize: 12, fontWeight: '700', fontStyle: 'italic' },
+  bubbleTail: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderTopWidth: 11,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#2b1d14',
+    marginTop: -1,
+    marginLeft: -24,
+  },
+  bubbleTailMeek: { borderTopColor: '#2b1d14' },
+  bubbleTailRight: { marginLeft: 70, transform: [{ rotate: '-35deg' }] },
+  barOuter: {
+    backgroundColor: colors.hpBack,
+    borderColor: '#000',
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
   barAbs: { position: 'absolute', left: 0, top: 0 },
   floater: { position: 'absolute', width: 140, alignItems: 'center' },
   floaterText: {
@@ -238,7 +384,12 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 2, height: 2 },
     textShadowRadius: 1,
   },
-  bannerWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'flex-start', paddingTop: '6%' },
+  bannerWrap: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: '6%',
+  },
   banner: {
     backgroundColor: 'rgba(20,12,20,0.85)',
     borderWidth: 3,
@@ -248,7 +399,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   bannerText: { fontSize: 38, fontWeight: '900', letterSpacing: 4 },
-  bannerSub: { color: colors.text, fontSize: 13, marginTop: 2, fontStyle: 'italic' },
+  bannerSub: {
+    color: colors.text,
+    fontSize: 13,
+    marginTop: 2,
+    fontStyle: 'italic',
+  },
   castName: {
     color: '#ffb0a6',
     fontSize: 11,
@@ -257,7 +413,13 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 1,
   },
-  castOuter: { height: 8, borderRadius: 4, borderWidth: 2, backgroundColor: '#2a0d0a', overflow: 'hidden' },
+  castOuter: {
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 2,
+    backgroundColor: '#2a0d0a',
+    overflow: 'hidden',
+  },
   castFill: { height: '100%', backgroundColor: '#ff6b5a' },
   bossWrap: { alignItems: 'center', gap: 2 },
   bossName: {
@@ -279,8 +441,19 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   abilityIcon: { fontSize: 26 },
-  abilityName: { color: colors.text, fontSize: 12, fontWeight: '800', marginTop: 2 },
-  curtain: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
+  abilityName: {
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  curtain: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
   cooldown: {
     position: 'absolute',
     color: '#fff',

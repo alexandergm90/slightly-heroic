@@ -51,6 +51,8 @@ export interface PuppetRig {
   eyeCenter: { x: number; y: number };
   /** Draw-the-bow pose for ranged attackers instead of a melee swing. */
   ranged?: boolean;
+  /** Charges specials as a stomping royal tantrum; the crown slips over the eyes when stunned. */
+  tantrums?: boolean;
 }
 
 const OUTLINE = '#2b1d14';
@@ -314,6 +316,7 @@ export const KING_GRUBBERT_RIG: PuppetRig = {
     ],
   }),
   height: 120,
+  tantrums: true,
 };
 
 export const RIGS: Record<string, PuppetRig> = {

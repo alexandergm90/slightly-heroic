@@ -16,44 +16,100 @@ export interface SceneLayout {
   sceneScale: number;
   hero: Slot;
   enemies: Slot[];
+  /** What the encounter is framed as. */
+  framing: Framing;
 }
+
+export type Framing = 'duel' | 'pair' | 'group' | 'boss';
+
+/** On-screen height of a character, in px. */
+export function screenHeight(rig: PuppetRig, size: number, sceneScale: number): number {
+  return rig.height * rig.scale * size * sceneScale;
+}
+
+/**
+ * Camera framing per encounter. Characters are sized relative to the battlefield
+ * height so equipment reads clearly:
+ *  - duel:  hero ≈ 52% of the scene height
+ *  - pair:  hero ≈ 46%
+ *  - group: hero ≈ 40%, enemies staggered on two depths
+ *  - boss:  the boss ≈ 72%, hero ≈ 40%
+ * Narrow/wide screens are also limited by width so nobody gets cut off.
+ */
+const FRAMES: Record<
+  Framing,
+  {
+    heroFrac: number;
+    widthUnits: number;
+    ground: number;
+    heroX: number;
+    spots: [number, number][];
+  }
+> = {
+  // spots: [x as fraction of width, y offset as fraction of height]
+  duel: {
+    heroFrac: 0.52,
+    widthUnits: 225,
+    ground: 0.86,
+    heroX: 0.27,
+    spots: [[0.72, 0]],
+  },
+  pair: {
+    heroFrac: 0.46,
+    widthUnits: 250,
+    ground: 0.86,
+    heroX: 0.2,
+    spots: [
+      [0.6, 0.015],
+      [0.85, -0.045],
+    ],
+  },
+  group: {
+    heroFrac: 0.4,
+    widthUnits: 280,
+    ground: 0.87,
+    heroX: 0.16,
+    spots: [
+      [0.55, 0.02],
+      [0.74, -0.06],
+      [0.88, 0.03],
+    ],
+  },
+  boss: {
+    heroFrac: 0,
+    widthUnits: 250,
+    ground: 0.88,
+    heroX: 0.2,
+    spots: [[0.7, 0]],
+  },
+};
 
 /**
  * Where everyone stands. Hero on the left, enemies on the right; with more
  * enemies they spread out and step up/down the cave floor so nobody hides
- * behind anybody, and everything scales down a little to fit.
+ * behind anybody.
  */
-export function layoutScene(
-  w: number,
-  h: number,
-  enemies: { id: string; rig: string; size?: number }[],
-): SceneLayout {
-  const groundY = h * 0.8;
+export function layoutScene(w: number, h: number, enemies: { id: string; rig: string; size?: number }[]): SceneLayout {
   const biggest = Math.max(...enemies.map((e) => e.size ?? 1));
-  const crowd = enemies.length >= 3 ? 0.8 : enemies.length === 2 ? 0.9 : 1;
-  const bossShrink = biggest > 1.3 ? 0.82 : 1;
-  const sceneScale = Math.min((h * 0.4) / HERO_RIG.height, w / 330) * crowd * bossShrink;
+  const framing: Framing = biggest > 1.3 ? 'boss' : enemies.length >= 3 ? 'group' : enemies.length === 2 ? 'pair' : 'duel';
+  const f = FRAMES[framing];
+  const groundY = h * f.ground;
 
-  // [x as fraction of width, y offset as fraction of height]
-  const spots: Record<number, [number, number][]> = {
-    1: [[biggest > 1.3 ? 0.72 : 0.68, 0]],
-    2: [
-      [0.6, 0.02],
-      [0.86, -0.05],
-    ],
-    3: [
-      [0.56, 0.035],
-      [0.74, -0.045],
-      [0.9, 0.05],
-    ],
-  };
-  const chosen = spots[Math.min(enemies.length, 3)]!;
+  let byHeight: number;
+  if (framing === 'boss') {
+    const bossEntry = enemies.find((e) => (e.size ?? 1) === biggest)!;
+    const rig = RIGS[bossEntry.rig] ?? RIGS.goblin!;
+    byHeight = (h * 0.72) / (rig.height * rig.scale * biggest);
+  } else {
+    byHeight = (h * f.heroFrac) / HERO_RIG.height;
+  }
+  const sceneScale = Math.min(byHeight, w / f.widthUnits);
 
   const hero: Slot = {
     id: 'hero',
     rig: HERO_RIG,
     size: 1,
-    x: w * (biggest > 1.3 ? 0.18 : 0.2),
+    x: w * f.heroX,
     y: groundY,
     reach: 0,
   };
@@ -61,9 +117,10 @@ export function layoutScene(
   return {
     groundY,
     sceneScale,
+    framing,
     hero,
     enemies: enemies.map((e, i) => {
-      const [fx, fy] = chosen[i] ?? chosen[chosen.length - 1]!;
+      const [fx, fy] = f.spots[i] ?? f.spots[f.spots.length - 1]!;
       const size = e.size ?? 1;
       return {
         id: e.id,
@@ -71,7 +128,7 @@ export function layoutScene(
         size,
         x: w * fx,
         y: groundY + h * fy,
-        reach: (52 + 30 * size) * sceneScale,
+        reach: (50 + 28 * size) * sceneScale,
       };
     }),
   };

@@ -118,7 +118,11 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
     const shove = anim.nudge.value - anim.hit.value * 14 - anim.dodge.value * 34;
     return [
       { translateX: anim.posX.value + facing * shove * sceneScale + tremble },
-      { translateY: anim.posY.value - (anim.hop.value + anim.dodge.value * 10) * sceneScale },
+      {
+        translateY:
+          anim.posY.value -
+          (anim.hop.value + anim.dodge.value * 10 + Math.abs(Math.sin(clock.value / 105)) * 13 * anim.tantrum.value) * sceneScale,
+      },
       { scaleX: facing * s },
       { scaleY: s },
     ];
@@ -173,7 +177,8 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
         anim.arm.value -
         anim.cheer.value * 2.3 -
         anim.dead.value * 1.2 -
-        anim.charge.value * (2.7 + Math.sin(clock.value / 30) * 0.06),
+        anim.charge.value * (2.7 + Math.sin(clock.value / 30) * 0.06) +
+        anim.tantrum.value * Math.sin(clock.value / 80) * 0.9,
     },
   ]);
   const armBack = useDerivedValue(() => [
@@ -184,7 +189,8 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
         anim.hit.value * -0.9 -
         anim.dead.value * 2 +
         anim.cheer.value * 0.4 -
-        anim.charge.value * 0.6,
+        anim.charge.value * 0.6 -
+        anim.tantrum.value * (1.4 + Math.sin(clock.value / 80 + 2) * 1.1),
     },
   ]);
 
@@ -194,7 +200,8 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
         Math.sin(t() * 1.3 + phase) * 0.05 * alive() +
         anim.hit.value * -0.35 -
         anim.cheer.value * 0.15 +
-        anim.stun.value * Math.sin(t() * 7) * 0.18,
+        anim.stun.value * Math.sin(t() * 7) * 0.18 +
+        anim.tantrum.value * Math.sin(clock.value / 62) * 0.16,
     },
   ]);
 
@@ -202,11 +209,20 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
   const eyesOpacity = useDerivedValue(() => (anim.dead.value > 0.25 ? 0 : 1));
   const deadEyesOpacity = useDerivedValue(() => (anim.dead.value > 0.25 ? 1 : 0));
 
-  // Headgear spins off on death and lands behind the body.
+  // Headgear spins off on death and lands behind the body. Crowns also bounce
+  // during a tantrum and slide down over the eyes when the tantrum is interrupted.
   const headgear = useDerivedValue(() => {
     const d = Math.max(0, (anim.dead.value - 0.12) / 0.88);
     const arc = Math.sin(Math.min(d * 1.4, 1) * Math.PI);
-    return [{ translateX: -d * 50 }, { translateY: -arc * 60 + d * 4 }, { rotate: -d * Math.PI * 3 }];
+    const bounce = Math.abs(Math.sin(clock.value / 105 + 0.9)) * 9 * anim.tantrum.value;
+    const wobble = Math.sin(clock.value / 70) * 0.18 * anim.tantrum.value;
+    const slip = anim.crownSlip.value;
+    return [
+      { translateX: -d * 50 + slip * 2 },
+      { translateY: -arc * 60 + d * 4 - bounce + slip * 21 },
+      { rotate: -d * Math.PI * 3 + wobble + slip * 0.14 },
+      { scale: 1 + slip * 0.12 },
+    ];
   });
 
   // The tooth: up, spinning, then down to the floor.

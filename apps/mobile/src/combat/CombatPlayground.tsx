@@ -25,6 +25,9 @@ import {
   playBlock,
   playBowDraw,
   playCharge,
+  playCrownSlip,
+  playTantrum,
+  restoreCrown,
   playDeath,
   playDodge,
   playEyesWiden,
@@ -44,13 +47,21 @@ import {
   type PuppetAnim,
 } from './animations';
 import { CaveBackground, CaveForeground } from './CaveBackground';
-import { AbilityButton, BossBar, CastBar, FloatingText, HealthBar, OutcomeBanner } from './CombatOverlay';
+import { AbilityButton, BossBar, CastWarning, FloatingText, HealthBar, OutcomeBanner, SpeechBubble } from './CombatOverlay';
+import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
 import { Arrow } from './Projectile';
 import { Puppet } from './Puppet';
 
-const ABILITY_ICONS: Record<string, string> = { heavy_swing: '⚔️', shield_bash: '🛡️', second_wind: '💪' };
+const ABILITY_ICONS: Record<string, string> = {
+  heavy_swing: '⚔️',
+  shield_bash: '🛡️',
+  second_wind: '💪',
+};
 const SPEEDS: Speed[] = [1, 2, 3];
+/** Scene-space y below which overhead UI must stay (the boss bar lives above it). */
+const BOSS_BAR_CLEARANCE = 62;
+const TANTRUM_LINES = ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', 'MY CAVE! MY RULES!'];
 
 export function CombatPlayground() {
   const insets = useSafeAreaInsets();
@@ -86,8 +97,7 @@ export function CombatPlayground() {
   const hero = useDevCharacter();
 
   const [scene, setScene] = useState({ w: 0, h: 0 });
-  const onSceneLayout = (e: LayoutChangeEvent) =>
-    setScene({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
+  const onSceneLayout = (e: LayoutChangeEvent) => setScene({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
 
   const clock = useClock();
   const battleTime = useSharedValue(0);
@@ -102,6 +112,8 @@ export function CombatPlayground() {
   const p0 = useProjectileAnim();
   const p1 = useProjectileAnim();
   const p2 = useProjectileAnim();
+  const fxPool = useFxPool();
+  const cam = useCamera();
 
   const anims = useMemo(() => {
     const m: Record<string, PuppetAnim> = { hero: heroAnim };
@@ -124,7 +136,11 @@ export function CombatPlayground() {
         ? layoutScene(
             scene.w,
             scene.h,
-            enemyIds.map((id) => ({ id, rig: fighters[id]!.rig, size: fighters[id]!.size })),
+            enemyIds.map((id) => ({
+              id,
+              rig: fighters[id]!.rig,
+              size: fighters[id]!.size,
+            })),
           )
         : null,
     // Fighters' rig/size only change with the enemy list.
@@ -160,7 +176,10 @@ export function CombatPlayground() {
     const away = new Set<string>(); // enemies that ran over to the hero
     const sp = () => speedRef.current;
     const heroPos = () => ({ x: heroAnim.posX.value, y: heroAnim.posY.value });
-    const frontOf = (id: string) => ({ x: slots[id]!.x - slots[id]!.reach, y: slots[id]!.y });
+    const frontOf = (id: string) => ({
+      x: slots[id]!.x - slots[id]!.reach,
+      y: slots[id]!.y,
+    });
 
     const engage = (id: string, windupMs: number) => {
       if (engagedWith === id) return;
@@ -168,6 +187,21 @@ export function CombatPlayground() {
       const spot = frontOf(id);
       const dist = Math.hypot(spot.x - heroAnim.posX.value, spot.y - heroAnim.posY.value);
       walkTo(heroAnim, spot.x, spot.y, Math.min(windupMs * 0.6, 150 + dist * 1.6), sp());
+    };
+    camera.reset(cam);
+    let pauseUntil = 0; // wall clock: crit hit-pause holds the battle clock
+
+    /** Where a hit lands on someone: the front of their body, about chest height. */
+    const impactPoint = (id: string) => {
+      const s = slots[id]!;
+      const a = anims[id]!;
+      const scale = layout.sceneScale * s.size * s.rig.scale;
+      const facing = id === 'hero' ? 1 : -1;
+      return {
+        x: a.posX.value + facing * 14 * scale,
+        y: a.posY.value - s.rig.height * scale * 0.55,
+        scale: layout.sceneScale * s.size,
+      };
     };
     const bump = (px: number) => {
       shake.value = withSequence(
@@ -204,7 +238,10 @@ export function CombatPlayground() {
             fireArrow(
               arrows[e.sourceId]!,
               { x: s.x - 22 * scale, y: s.y - 58 * scale },
-              { x: hp.x + 6 * layout.sceneScale, y: hp.y - 60 * layout.sceneScale },
+              {
+                x: hp.x + 6 * layout.sceneScale,
+                y: hp.y - 60 * layout.sceneScale,
+              },
               dur - ARROW_FLIGHT_MS,
               sp(),
             );
@@ -221,7 +258,14 @@ export function CombatPlayground() {
         }
         case 'CHARGE': {
           const a = anims[e.sourceId];
-          if (a) playCharge(a, e.impactAt - e.timestamp, sp());
+          const s = slots[e.sourceId];
+          if (!a || !s) break;
+          if (s.rig.tantrums) {
+            playTantrum(a, e.impactAt - e.timestamp, sp());
+            // Lean the camera in on the drama.
+            const hp = heroPos();
+            camera.pushIn(cam, (hp.x + s.x) / 2, s.y - layout.sceneScale * 70, 1.07, 900, sp());
+          } else playCharge(a, e.impactAt - e.timestamp, sp());
           break;
         }
         case 'ATTACK': {
@@ -234,28 +278,60 @@ export function CombatPlayground() {
             }
             releaseCharge(src, sp());
           }
+          const heavy = e.actionId === 'heavy_swing';
+          const bash = e.actionId === 'shield_bash';
+          const slam = e.kind === 'special' && !!slots[e.sourceId]?.rig.tantrums;
           if (tgt) {
             if (e.dodged) playDodge(tgt, sp());
             else if (e.blocked) playBlock(tgt, sp());
-            else playHit(tgt, sp(), e.kind === 'special' ? 2.2 : e.critical ? 1.7 : e.kind === 'ability' ? 1.4 : 1);
+            else
+              playHit(tgt, sp(), e.kind === 'special' ? 2.4 : heavy ? 2.1 : e.critical ? 1.7 : bash ? 1.3 : 1, e.critical || slam ? 80 : 0);
           }
-          if (!e.dodged) bump(e.kind === 'special' ? 12 : e.critical ? 8 : e.kind === 'ability' ? 5 : e.blocked ? 1.5 : 3);
+          if (!e.dodged && tgt) {
+            const at = impactPoint(e.targetId);
+            const facing = e.sourceId === 'hero' ? 1 : -1;
+            if (slam) {
+              const s = slots[e.sourceId]!;
+              fx.quake(fxPool, anims[e.sourceId]!.posX.value - 30 * layout.sceneScale, s.y, layout.sceneScale * 1.4, sp());
+              fx.spark(fxPool, at.x, at.y, at.scale * 2, sp());
+            } else if (heavy) fx.slash(fxPool, at.x, at.y, at.scale * 1.3, facing, sp());
+            else if (bash) fx.burst(fxPool, at.x, at.y - 10 * at.scale, at.scale, sp());
+            else if (e.kind === 'special') fx.burst(fxPool, at.x, at.y, at.scale * 1.3, sp());
+            if (!slam && !bash) fx.spark(fxPool, at.x, at.y, at.scale * (e.blocked ? 0.6 : e.critical ? 1.6 : heavy ? 1.3 : 1), sp());
+            if (e.critical || slam) {
+              // Hit-pause: hold the battle clock for a beat and punch the camera in.
+              pauseUntil = performance.now() + 90;
+              camera.punch(cam, at.x, at.y, slam ? 0.08 : 0.045, sp());
+            }
+          }
+          if (!e.dodged) bump(slam ? 16 : e.kind === 'special' ? 12 : e.critical ? 9 : heavy ? 6 : bash ? 5 : e.blocked ? 1.5 : 2.5);
           break;
         }
         case 'HEAL': {
           const a = anims[e.targetId];
-          if (a) playHeal(a, sp());
+          if (a) {
+            playHeal(a, sp());
+            const s = slots[e.targetId]!;
+            fx.heal(fxPool, a.posX.value, a.posY.value - 20 * layout.sceneScale, layout.sceneScale * s.size, sp());
+          }
           break;
         }
         case 'INTERRUPTED': {
           const a = anims[e.sourceId];
           if (a) cancelAttack(a, sp());
+          if (e.kind === 'special' && slots[e.sourceId]?.rig.tantrums) camera.relax(cam, sp());
           break;
         }
         case 'STUNNED':
         case 'STUN_END': {
           const a = anims[e.targetId];
-          if (a) setStunned(a, e.type === 'STUNNED', sp());
+          if (!a) break;
+          setStunned(a, e.type === 'STUNNED', sp());
+          // Kings take interruptions personally: the crown drops over his eyes.
+          if (slots[e.targetId]?.rig.tantrums) {
+            if (e.type === 'STUNNED') playCrownSlip(a, sp());
+            else restoreCrown(a, sp());
+          }
           break;
         }
         case 'TARGET_CHANGED': {
@@ -269,6 +345,7 @@ export function CombatPlayground() {
         case 'DEATH': {
           const a = anims[e.targetId];
           if (a) playDeath(a, sp());
+          if (slots[e.targetId]?.rig.tantrums) camera.relax(cam, sp());
           if (engagedWith === e.targetId) engagedWith = null;
           break;
         }
@@ -277,7 +354,8 @@ export function CombatPlayground() {
           setTimeout(() => {
             if (outcomeNow === 'victory') playVictory(heroAnim);
             else if (outcomeNow === 'defeat') {
-              for (const id of Object.keys(anims)) if (id !== 'hero' && (useCombatStore.getState().fighters[id]?.hp ?? 0) > 0) playVictory(anims[id]!);
+              for (const id of Object.keys(anims))
+                if (id !== 'hero' && (useCombatStore.getState().fighters[id]?.hp ?? 0) > 0) playVictory(anims[id]!);
             }
             finish(outcomeNow);
           }, 900 / sp());
@@ -295,7 +373,7 @@ export function CombatPlayground() {
     const tick = () => {
       const wall = performance.now();
       // Clamp big gaps (backgrounded tab) so a fight doesn't resolve in one frame.
-      t += Math.min(100, wall - last) * speedRef.current;
+      if (wall >= pauseUntil) t += Math.min(100, wall - last) * speedRef.current;
       last = wall;
       battleTime.value = t;
       for (const e of battle.advanceTo(t)) handle(e);
@@ -309,13 +387,26 @@ export function CombatPlayground() {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // Restart on a new battle or when the scene is laid out again.
-  }, [runId, layout, slots, anims, arrows, heroAnim, battleTime, shake, applyEvent, setNow, finish]);
+  }, [runId, layout, slots, anims, arrows, heroAnim, battleTime, shake, fxPool, cam, applyEvent, setNow, finish]);
+
+  // HUD overlays follow the same camera zoom as the Skia scene.
+  const camStyle = useAnimatedStyle(() => {
+    const z = cam.zoom.value;
+    return {
+      transform: [
+        { translateX: (cam.fx.value - scene.w / 2) * (1 - z) },
+        { translateY: (cam.fy.value - scene.h / 2) * (1 - z) },
+        { scale: z },
+      ],
+    };
+  });
 
   // ── Derived UI state ─────────────────────────────────────────────────────
   const heroState = fighters.hero!;
   const aliveEnemies = enemyIds.filter((id) => (fighters[id]?.hp ?? 0) > 0);
   const boss = enemyIds.length === 1 && (fighters[enemyIds[0]!]?.size ?? 1) > 1.3 ? fighters[enemyIds[0]!] : undefined;
-  const anyCharging = Object.keys(casts).length > 0;
+  const chargingId = Object.keys(casts)[0];
+  const anyCharging = !!chargingId;
   const fighting = !outcome;
 
   // ── Render ──────────────────────────────────────────────────────────────
@@ -363,60 +454,81 @@ export function CombatPlayground() {
               arrows={arrows}
               clock={clock}
               shakeTransform={shakeTransform}
+              fxPool={fxPool}
+              cam={cam}
               w={scene.w}
               h={scene.h}
             />
 
-            {/* Tap an enemy to focus it */}
-            {layout.enemies.map((s) => (
-              <Follow key={`tap-${s.id}`} anim={anims[s.id]!} dy={0}>
-                <Pressable
-                  onPress={() => store.setTarget(s.id)}
-                  disabled={!fighting || (fighters[s.id]?.hp ?? 0) <= 0}
-                  style={{
-                    position: 'absolute',
-                    left: -34 * layout.sceneScale * s.size,
-                    top: headTop(s, layout.sceneScale, 0),
-                    width: 68 * layout.sceneScale * s.size,
-                    height: -headTop(s, layout.sceneScale, 0),
-                  }}
-                />
-              </Follow>
-            ))}
-
-            {/* Overhead: enemy HP bars, target marker, cast bars */}
-            {layout.enemies.map((s) => {
-              const f = fighters[s.id]!;
-              const top = headTop(s, layout.sceneScale, 0) - 14;
-              const isTarget = targetId === s.id && aliveEnemies.length > 1 && f.hp > 0;
-              return (
-                <Follow key={`hud-${s.id}`} anim={anims[s.id]!} dy={top} passThrough>
-                  {casts[s.id] && (
-                    <View style={{ position: 'absolute', left: -50, top: -30 }}>
-                      <CastBar cast={casts[s.id]!} battleTime={battleTime} width={100} />
-                    </View>
-                  )}
-                  {!boss && f.hp > 0 && (
-                    <View style={{ position: 'absolute', left: -26 }}>
-                      <HealthBar hp={f.hp} maxHp={f.maxHp} width={52} height={5} />
-                    </View>
-                  )}
-                  {isTarget && <Text style={[styles.targetMarker, { top: casts[s.id] ? -44 : -18 }]}>▼</Text>}
-                  {stunned[s.id] && f.hp > 0 && <Text style={styles.stunTag}>STUNNED</Text>}
+            <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, camStyle]}>
+              {/* Tap an enemy to focus it */}
+              {layout.enemies.map((s) => (
+                <Follow key={`tap-${s.id}`} anim={anims[s.id]!} dy={0}>
+                  <Pressable
+                    onPress={() => store.setTarget(s.id)}
+                    disabled={!fighting || (fighters[s.id]?.hp ?? 0) <= 0}
+                    style={{
+                      position: 'absolute',
+                      left: -34 * layout.sceneScale * s.size,
+                      top: headTop(s, layout.sceneScale, 0),
+                      width: 68 * layout.sceneScale * s.size,
+                      height: -headTop(s, layout.sceneScale, 0),
+                    }}
+                  />
                 </Follow>
-              );
-            })}
+              ))}
 
-            {floaters.map((fl) => {
-              const s = slots[fl.targetId];
-              const a = anims[fl.targetId];
-              if (!s || !a) return null;
-              return (
-                <Follow key={fl.id} anim={a} dy={headTop(s, layout.sceneScale, 0) - 40} passThrough>
-                  <FloatingText id={fl.id} x={0} y={0} text={fl.text} kind={fl.kind} onDone={store.removeFloater} />
-                </Follow>
-              );
-            })}
+              {/* Overhead: enemy HP bars, target marker, cast bars */}
+              {layout.enemies.map((s) => {
+                const f = fighters[s.id]!;
+                // Keep overhead bits below the boss bar when a big head reaches the top of the scene.
+                const top = Math.max(headTop(s, layout.sceneScale, 0) - 14, BOSS_BAR_CLEARANCE - s.y);
+                // Big characters shout from beside their head (towards the hero), not above it.
+                const charH = -headTop(s, layout.sceneScale, 0);
+                const bubbleAt = boss ? { left: -charH * 0.42, top: -charH * 0.7 - top } : { left: 0, top: -6 };
+                const isTarget = targetId === s.id && aliveEnemies.length > 1 && f.hp > 0;
+                return (
+                  <Follow key={`hud-${s.id}`} anim={anims[s.id]!} dy={top} passThrough>
+                    {s.rig.tantrums && f.hp > 0 && casts[s.id] && (
+                      <View style={{ position: 'absolute', ...bubbleAt }}>
+                        <SpeechBubble
+                          text={TANTRUM_LINES[Math.floor(casts[s.id]!.start / 1000) % TANTRUM_LINES.length]!}
+                          tail={boss ? 'right' : 'down'}
+                        />
+                      </View>
+                    )}
+                    {s.rig.tantrums && f.hp > 0 && stunned[s.id] && (
+                      <View style={{ position: 'absolute', ...bubbleAt }}>
+                        <SpeechBubble text="Who turned off the lights?!" tone="meek" tail={boss ? 'right' : 'down'} />
+                      </View>
+                    )}
+                    {!boss && f.hp > 0 && (
+                      <View style={{ position: 'absolute', left: -26 }}>
+                        <HealthBar hp={f.hp} maxHp={f.maxHp} width={52} height={5} />
+                      </View>
+                    )}
+                    {isTarget && <Text style={[styles.targetMarker, { top: -18 }]}>▼</Text>}
+                    {stunned[s.id] && f.hp > 0 && <Text style={styles.stunTag}>STUNNED</Text>}
+                  </Follow>
+                );
+              })}
+
+              {floaters.map((fl) => {
+                const s = slots[fl.targetId];
+                const a = anims[fl.targetId];
+                if (!s || !a) return null;
+                return (
+                  <Follow
+                    key={fl.id}
+                    anim={a}
+                    dy={Math.max(headTop(s, layout.sceneScale, 0) - 40, BOSS_BAR_CLEARANCE + 10 - s.y)}
+                    passThrough
+                  >
+                    <FloatingText id={fl.id} x={0} y={0} text={fl.text} kind={fl.kind} onDone={store.removeFloater} />
+                  </Follow>
+                );
+              })}
+            </Animated.View>
 
             {boss && (
               <View style={styles.bossBar} pointerEvents="none">
@@ -438,11 +550,21 @@ export function CombatPlayground() {
           </Text>
         </View>
         <HealthBar hp={heroState.hp} maxHp={heroState.maxHp} width={Math.max(100, scene.w - 24)} height={12} />
-        <View style={styles.effects}>
-          {stunned.hero && <Text style={styles.effect}>Stunned</Text>}
-          {anyCharging && <Text style={[styles.effect, styles.effectWarn]}>Incoming special!</Text>}
-          {!stunned.hero && !anyCharging && <Text style={styles.dim}>No active effects</Text>}
-        </View>
+        {chargingId ? (
+          <View style={styles.effects}>
+            <LiveCastWarning
+              cast={casts[chargingId]!}
+              caster={fighters[chargingId]?.name.split(' the ')[0] ?? 'Enemy'}
+              battleTime={battleTime}
+              heroStunned={!!stunned.hero}
+            />
+          </View>
+        ) : (
+          <View style={styles.effects}>
+            {stunned.hero && <Text style={styles.effect}>Stunned</Text>}
+            {!stunned.hero && <Text style={styles.dim}>No active effects</Text>}
+          </View>
+        )}
       </View>
 
       {/* Abilities */}
@@ -492,6 +614,8 @@ const SceneCanvas = memo(function SceneCanvas({
   arrows,
   clock,
   shakeTransform,
+  fxPool,
+  cam,
   w,
   h,
 }: {
@@ -501,37 +625,65 @@ const SceneCanvas = memo(function SceneCanvas({
   arrows: Record<string, ProjectileAnim>;
   clock: SharedValue<number>;
   shakeTransform: ShakeTransform;
+  fxPool: FxPool;
+  cam: Camera;
   w: number;
   h: number;
 }) {
   const everyone = [layout.hero, ...layout.enemies];
+  const camTransform = useDerivedValue(() => {
+    const z = cam.zoom.value;
+    return [{ translateX: cam.fx.value * (1 - z) }, { translateY: cam.fy.value * (1 - z) }, { scale: z }];
+  });
   return (
     <Canvas style={StyleSheet.absoluteFill}>
-      <Group transform={shakeTransform as never}>
-        <CaveBackground width={w} height={h} groundY={layout.groundY} clock={clock} />
-        {everyone.map((s) => (
-          <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
-        ))}
-        {/* Back-to-front by floor depth. */}
-        {[...everyone]
-          .sort((a, b) => a.y - b.y)
-          .map((s) => (
-            <Puppet
-              key={`${runId}-${s.id}`}
-              rig={s.rig}
-              anim={anims[s.id]!}
-              clock={clock}
-              facing={s.id === 'hero' ? 1 : -1}
-              sceneScale={layout.sceneScale}
-              size={s.size}
-            />
+      <Group transform={camTransform}>
+        <Group transform={shakeTransform as never}>
+          <CaveBackground width={w} height={h} groundY={layout.groundY} clock={clock} />
+          {everyone.map((s) => (
+            <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
           ))}
-        {layout.enemies.map((s) => (arrows[s.id] ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null))}
-        <CaveForeground width={w} height={h} clock={clock} />
+          {/* Back-to-front by floor depth. */}
+          {[...everyone]
+            .sort((a, b) => a.y - b.y)
+            .map((s) => (
+              <Puppet
+                key={`${runId}-${s.id}`}
+                rig={s.rig}
+                anim={anims[s.id]!}
+                clock={clock}
+                facing={s.id === 'hero' ? 1 : -1}
+                sceneScale={layout.sceneScale}
+                size={s.size}
+              />
+            ))}
+          {layout.enemies.map((s) => (arrows[s.id] ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null))}
+          <EffectsLayer pool={fxPool} />
+          <CaveForeground width={w} height={h} clock={clock} />
+        </Group>
       </Group>
     </Canvas>
   );
 });
+
+/** The cast warning needs to know whether Shield Bash is off cooldown, so it reads the cooldown clock. */
+function LiveCastWarning({
+  cast,
+  caster,
+  battleTime,
+  heroStunned,
+}: {
+  cast: Parameters<typeof CastWarning>[0]['cast'];
+  caster: string;
+  battleTime: SharedValue<number>;
+  heroStunned: boolean;
+}) {
+  const bashReady = useCombatStore((s) => {
+    const bash = s.abilities.find((a) => a.id === 'shield_bash');
+    return !!bash && bash.readyAt <= s.now;
+  });
+  return <CastWarning cast={cast} caster={caster} battleTime={battleTime} canInterrupt={bashReady && !heroStunned} />;
+}
 
 /** Ability button that subscribes to the cooldown clock itself, so only the buttons re-render on it. */
 function LiveAbilityButton(props: Omit<Parameters<typeof AbilityButton>[0], 'now'>) {
@@ -587,15 +739,37 @@ const styles = StyleSheet.create({
   heroName: { color: colors.text, fontWeight: '800', fontSize: 16 },
   gold: { color: colors.gold, fontWeight: '800', fontSize: 15 },
   dim: { color: colors.textDim, fontSize: 12 },
-  header: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#22192a', gap: 6 },
-  dungeon: { color: colors.text, fontSize: 16, fontWeight: '800', letterSpacing: 0.5 },
+  header: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#22192a',
+    gap: 6,
+  },
+  dungeon: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
   chips: { flexDirection: 'row', gap: 6 },
-  chip: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   chipOn: { backgroundColor: colors.gold, borderColor: colors.gold },
   chipText: { color: colors.textDim, fontWeight: '700', fontSize: 12 },
   chipTextOn: { color: '#2a1a08' },
   follow: { position: 'absolute', left: 0, top: 0 },
-  targetMarker: { position: 'absolute', left: -7, color: colors.gold, fontSize: 14, fontWeight: '900' },
+  targetMarker: {
+    position: 'absolute',
+    left: -7,
+    color: colors.gold,
+    fontSize: 14,
+    fontWeight: '900',
+  },
   stunTag: {
     position: 'absolute',
     left: -30,
@@ -606,7 +780,13 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '900',
   },
-  bossBar: { position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center' },
+  bossBar: {
+    position: 'absolute',
+    top: 10,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
   status: {
     paddingHorizontal: 12,
     justifyContent: 'center',
@@ -615,9 +795,13 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: colors.border,
   },
-  statusTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  statusTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
   statusName: { color: colors.text, fontWeight: '800', fontSize: 14 },
-  effects: { flexDirection: 'row', gap: 6, minHeight: 16 },
+  effects: { flexDirection: 'row', gap: 6, minHeight: 34, alignItems: 'center' },
   effect: {
     color: colors.text,
     fontSize: 11,
@@ -627,9 +811,25 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   effectWarn: { backgroundColor: '#7a1f17', color: '#ffd2cc' },
-  abilities: { flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
-  controls: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, alignItems: 'center' },
-  btn: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.panelLight, alignItems: 'center' },
+  abilities: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  controls: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+  },
+  btn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: colors.panelLight,
+    alignItems: 'center',
+  },
   btnOn: { backgroundColor: '#3f6b3a' },
   btnOnText: { color: '#e4ffd9' },
   btnPrimary: { backgroundColor: colors.gold },

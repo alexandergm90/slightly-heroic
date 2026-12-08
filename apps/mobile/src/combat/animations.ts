@@ -50,6 +50,10 @@ export interface PuppetAnim {
   hop: SharedValue<number>;
   /** 0..1 arm raised in celebration. */
   cheer: SharedValue<number>;
+  /** 0..1 royal tantrum: stomping, flailing, crown bouncing. */
+  tantrum: SharedValue<number>;
+  /** 0..1 crown slid down over the eyes (interrupted mid-tantrum). */
+  crownSlip: SharedValue<number>;
 }
 
 const CHANNELS = [
@@ -68,6 +72,8 @@ const CHANNELS = [
   'dead',
   'hop',
   'cheer',
+  'tantrum',
+  'crownSlip',
 ] as const;
 
 export function usePuppetAnim(): PuppetAnim {
@@ -88,10 +94,32 @@ export function usePuppetAnim(): PuppetAnim {
   const dead = useSharedValue(0);
   const hop = useSharedValue(0);
   const cheer = useSharedValue(0);
+  const tantrum = useSharedValue(0);
+  const crownSlip = useSharedValue(0);
   // Stable identity, so effects that depend on it don't restart every render.
   return useMemo(
-    () => ({ posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer }),
-    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer],
+    () => ({
+      posX,
+      posY,
+      moving,
+      lean,
+      arm,
+      offArm,
+      nudge,
+      hit,
+      flash,
+      glow,
+      eyes,
+      charge,
+      stun,
+      dodge,
+      dead,
+      hop,
+      cheer,
+      tantrum,
+      crownSlip,
+    }),
+    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer, tantrum, crownSlip],
   );
 }
 
@@ -111,8 +139,14 @@ const t = (ms: number, speed: number) => Math.max(16, ms / speed);
 /** Walk to a spot. Returns nothing; legs scissor while moving. */
 export function walkTo(a: PuppetAnim, x: number, y: number, ms: number, speed: number): void {
   const d = t(ms, speed);
-  a.posX.value = withTiming(x, { duration: d, easing: Easing.inOut(Easing.quad) });
-  a.posY.value = withTiming(y, { duration: d, easing: Easing.inOut(Easing.quad) });
+  a.posX.value = withTiming(x, {
+    duration: d,
+    easing: Easing.inOut(Easing.quad),
+  });
+  a.posY.value = withTiming(y, {
+    duration: d,
+    easing: Easing.inOut(Easing.quad),
+  });
   a.moving.value = withSequence(withTiming(1, { duration: 40 }), withDelay(Math.max(0, d - 80), withTiming(0, { duration: 80 })));
 }
 
@@ -127,17 +161,32 @@ export function playMeleeSwing(a: PuppetAnim, windupMs: number, speed: number, p
   const hold = t(110 * power, speed);
   const settle = t(320, speed);
   a.lean.value = withSequence(
-    withTiming(-0.9 * power, { duration: back, easing: Easing.out(Easing.quad) }),
-    withTiming(0.55 * power, { duration: snap, easing: Easing.in(Easing.cubic) }),
+    withTiming(-0.9 * power, {
+      duration: back,
+      easing: Easing.out(Easing.quad),
+    }),
+    withTiming(0.55 * power, {
+      duration: snap,
+      easing: Easing.in(Easing.cubic),
+    }),
     withDelay(hold, withTiming(0, { duration: settle, easing: Easing.inOut(Easing.quad) })),
   );
   a.arm.value = withSequence(
-    withTiming(-2.4 - 0.4 * (power - 1), { duration: back, easing: Easing.out(Easing.quad) }),
+    withTiming(-2.4 - 0.4 * (power - 1), {
+      duration: back,
+      easing: Easing.out(Easing.quad),
+    }),
     withTiming(-0.3, { duration: snap, easing: Easing.in(Easing.cubic) }),
     withDelay(hold, withTiming(0, { duration: settle })),
   );
   a.nudge.value = withSequence(
-    withDelay(back, withTiming(10 * power, { duration: snap, easing: Easing.in(Easing.quad) })),
+    withDelay(
+      back,
+      withTiming(10 * power, {
+        duration: snap,
+        easing: Easing.in(Easing.quad),
+      }),
+    ),
     withDelay(hold, withTiming(0, { duration: settle })),
   );
 }
@@ -174,7 +223,10 @@ export function playSecondWind(a: PuppetAnim, windupMs: number, speed: number): 
 export function playBowDraw(a: PuppetAnim, windupMs: number, flightMs: number, speed: number): void {
   const draw = t(windupMs - flightMs, speed);
   a.arm.value = withSequence(
-    withTiming(-1.45, { duration: draw * 0.4, easing: Easing.out(Easing.quad) }),
+    withTiming(-1.45, {
+      duration: draw * 0.4,
+      easing: Easing.out(Easing.quad),
+    }),
     withTiming(-1.55, { duration: draw * 0.6 }),
     withTiming(-1.2, { duration: t(60, speed) }),
     withDelay(t(200, speed), withTiming(0, { duration: t(300, speed) })),
@@ -188,13 +240,19 @@ export function playBowDraw(a: PuppetAnim, windupMs: number, flightMs: number, s
 
 /** Telegraphed special: weapon up, trembling, for the whole charge. */
 export function playCharge(a: PuppetAnim, chargeMs: number, speed: number): void {
-  a.charge.value = withTiming(1, { duration: t(chargeMs, speed), easing: Easing.out(Easing.quad) });
+  a.charge.value = withTiming(1, {
+    duration: t(chargeMs, speed),
+    easing: Easing.out(Easing.quad),
+  });
   a.eyes.value = withTiming(1, { duration: t(400, speed) });
 }
 
 /** The special lands: the charge releases into an exaggerated swing. */
 export function releaseCharge(a: PuppetAnim, speed: number): void {
-  a.charge.value = withTiming(0, { duration: t(120, speed), easing: Easing.in(Easing.cubic) });
+  a.charge.value = withTiming(0, {
+    duration: t(120, speed),
+    easing: Easing.in(Easing.cubic),
+  });
   a.eyes.value = withTiming(0, { duration: t(300, speed) });
   a.lean.value = withSequence(
     withTiming(1, { duration: t(90, speed), easing: Easing.in(Easing.cubic) }),
@@ -206,8 +264,54 @@ export function releaseCharge(a: PuppetAnim, speed: number): void {
   );
 }
 
+/**
+ * A royal tantrum: stomping and flailing for the whole charge, then one big
+ * jump that lands exactly on the impact (the ground slam).
+ */
+export function playTantrum(a: PuppetAnim, chargeMs: number, speed: number): void {
+  const total = t(chargeMs, speed);
+  const jump = Math.min(total * 0.45, t(520, speed));
+  a.charge.value = withTiming(0.55, { duration: t(400, speed) });
+  a.eyes.value = withTiming(1, { duration: t(300, speed) });
+  a.tantrum.value = withSequence(
+    withTiming(1, { duration: t(200, speed) }),
+    withDelay(Math.max(0, total - jump - t(200, speed)), withTiming(0, { duration: t(120, speed) })),
+  );
+  a.hop.value = withSequence(
+    withDelay(
+      total - jump,
+      withTiming(46, {
+        duration: jump * 0.62,
+        easing: Easing.out(Easing.quad),
+      }),
+    ),
+    withTiming(0, { duration: jump * 0.38, easing: Easing.in(Easing.cubic) }),
+  );
+}
+
+/** Interrupted mid-tantrum: the crown drops over the eyes until the stun wears off. */
+export function playCrownSlip(a: PuppetAnim, speed: number): void {
+  a.tantrum.value = withTiming(0, { duration: t(120, speed) });
+  cancelAnimation(a.hop);
+  a.hop.value = withTiming(0, {
+    duration: t(160, speed),
+    easing: Easing.in(Easing.quad),
+  });
+  a.crownSlip.value = withTiming(1, {
+    duration: t(260, speed),
+    easing: Easing.bounce,
+  });
+}
+
+export function restoreCrown(a: PuppetAnim, speed: number): void {
+  a.crownSlip.value = withTiming(0, {
+    duration: t(300, speed),
+    easing: Easing.out(Easing.back(2)),
+  });
+}
+
 export function cancelAttack(a: PuppetAnim, speed: number): void {
-  for (const ch of [a.lean, a.arm, a.offArm, a.nudge, a.charge, a.eyes]) {
+  for (const ch of [a.lean, a.arm, a.offArm, a.nudge, a.charge, a.eyes, a.tantrum]) {
     cancelAnimation(ch);
     ch.value = withTiming(0, { duration: t(220, speed) });
   }
@@ -220,23 +324,46 @@ export function playEyesWiden(a: PuppetAnim, windupMs: number, speed: number): v
   );
 }
 
-export function playHit(a: PuppetAnim, speed: number, strength = 1): void {
-  a.hit.value = withSequence(
-    withTiming(strength, { duration: t(60, speed), easing: Easing.out(Easing.quad) }),
-    withTiming(0, { duration: t(320, speed), easing: Easing.out(Easing.back(2)) }),
+/** Recoil. `pauseMs` holds the impact frame first (hit-pause on crits and slams). */
+export function playHit(a: PuppetAnim, speed: number, strength = 1, pauseMs = 0): void {
+  a.hit.value = withDelay(
+    t(pauseMs, speed) * (pauseMs > 0 ? 1 : 0),
+    withSequence(
+      withTiming(strength, {
+        duration: t(60, speed),
+        easing: Easing.out(Easing.quad),
+      }),
+      withTiming(0, {
+        duration: t(320, speed),
+        easing: Easing.out(Easing.back(2)),
+      }),
+    ),
   );
-  a.flash.value = withSequence(withTiming(0.85, { duration: t(40, speed) }), withTiming(0, { duration: t(220, speed) }));
+  // A soft, short tint rather than a full-body white-out.
+  a.flash.value = withSequence(
+    withTiming(0.4 + 0.1 * Math.min(strength, 2), { duration: t(30, speed) }),
+    withTiming(0, { duration: t(130, speed) }),
+  );
 }
 
 export function playBlock(a: PuppetAnim, speed: number): void {
-  a.offArm.value = withSequence(withTiming(-1.3, { duration: t(70, speed) }), withDelay(t(220, speed), withTiming(0, { duration: t(250, speed) })));
+  a.offArm.value = withSequence(
+    withTiming(-1.3, { duration: t(70, speed) }),
+    withDelay(t(220, speed), withTiming(0, { duration: t(250, speed) })),
+  );
   a.hit.value = withSequence(withTiming(0.35, { duration: t(60, speed) }), withTiming(0, { duration: t(250, speed) }));
 }
 
 export function playDodge(a: PuppetAnim, speed: number): void {
   a.dodge.value = withSequence(
     withTiming(1, { duration: t(110, speed), easing: Easing.out(Easing.quad) }),
-    withDelay(t(160, speed), withTiming(0, { duration: t(300, speed), easing: Easing.inOut(Easing.quad) })),
+    withDelay(
+      t(160, speed),
+      withTiming(0, {
+        duration: t(300, speed),
+        easing: Easing.inOut(Easing.quad),
+      }),
+    ),
   );
 }
 
@@ -245,11 +372,13 @@ export function playHeal(a: PuppetAnim, speed: number): void {
 }
 
 export function setStunned(a: PuppetAnim, stunned: boolean, speed: number): void {
-  a.stun.value = withTiming(stunned ? 1 : 0, { duration: t(stunned ? 120 : 250, speed) });
+  a.stun.value = withTiming(stunned ? 1 : 0, {
+    duration: t(stunned ? 120 : 250, speed),
+  });
 }
 
 export function playDeath(a: PuppetAnim, speed: number): void {
-  for (const ch of [a.arm, a.offArm, a.lean, a.nudge, a.charge, a.stun, a.moving]) {
+  for (const ch of [a.arm, a.offArm, a.lean, a.nudge, a.charge, a.stun, a.moving, a.tantrum, a.crownSlip, a.hop]) {
     cancelAnimation(ch);
     ch.value = withTiming(0, { duration: t(200, speed) });
   }
@@ -263,7 +392,10 @@ export function playDeath(a: PuppetAnim, speed: number): void {
 }
 
 export function playVictory(a: PuppetAnim): void {
-  a.cheer.value = withTiming(1, { duration: 300, easing: Easing.out(Easing.back(2)) });
+  a.cheer.value = withTiming(1, {
+    duration: 300,
+    easing: Easing.out(Easing.back(2)),
+  });
   a.hop.value = withDelay(
     200,
     withRepeat(
@@ -333,7 +465,13 @@ export function fireArrow(
   cancelAnimation(p.progress);
   p.progress.value = 0;
   p.progress.value = withSequence(
-    withDelay(t(releaseInMs, speed), withTiming(1, { duration: t(ARROW_FLIGHT_MS, speed), easing: Easing.linear })),
+    withDelay(
+      t(releaseInMs, speed),
+      withTiming(1, {
+        duration: t(ARROW_FLIGHT_MS, speed),
+        easing: Easing.linear,
+      }),
+    ),
     withTiming(0, { duration: 0 }),
   );
 }
