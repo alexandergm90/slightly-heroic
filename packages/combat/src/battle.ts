@@ -8,6 +8,9 @@ import type {
   CombatEvent,
   CombatantSpec,
   PlayerAction,
+  StatusId,
+  StatusSpec,
+  SummonSpec,
   Team,
 } from './types.js';
 
@@ -18,6 +21,10 @@ const DEFAULT_MELEE_WINDUP_MS = 380;
 const DEFAULT_RANGED_WINDUP_MS = 650;
 /** Basic attacks resume this long after an ability or special lands. */
 const RECOVERY_MS = 250;
+const DEFAULT_HIT_INTERVAL_MS = 160;
+const DEFAULT_PIERCE_MULTIPLIER = 0.7;
+const BLIND_MISS_CHANCE = 0.7;
+const CHILL_SLOW = 1.5;
 
 type EventInput = CombatEvent extends infer E ? (E extends CombatEvent ? Omit<E, 'seq'> : never) : never;
 
@@ -29,6 +36,18 @@ interface Pending {
   critical: boolean;
   /** Damage multiplier, stun, heal (abilities / specials). */
   ability?: AbilitySpec | CombatantSpec['special'];
+  /** Multi-hit: which strike this is, and how many more follow. */
+  hitIndex: number;
+  hitsLeft: number;
+}
+
+interface Status {
+  until: number;
+  sourceId: string;
+  nextTick?: number;
+  tickDamage?: number;
+  tickMs?: number;
+  absorb?: number;
 }
 
 interface Fighter {
@@ -43,6 +62,10 @@ interface Fighter {
   abilityReadyAt: Map<string, number>;
   queuedAbility: string | null;
   specialNextAt: number;
+  statuses: Map<StatusId, Status>;
+  /** Summons leave at this time. */
+  expiresAt: number;
+  taunt: boolean;
 }
 
 interface Candidate {
@@ -96,6 +119,9 @@ export class Battle {
       abilityReadyAt: new Map((spec.abilities ?? []).map((a) => [a.id, a.initialCooldownMs ?? 0])),
       queuedAbility: null,
       specialNextAt: spec.special ? opening + spec.special.firstAtMs : Infinity,
+      statuses: new Map(),
+      expiresAt: Infinity,
+      taunt: false,
     }));
 
     this.heroTargetId = this.firstAlive('enemy')?.spec.id ?? null;
@@ -205,6 +231,14 @@ export class Battle {
 
     for (const f of this.fighters) {
       if (!f.alive) continue;
+      for (const [id, st] of f.statuses) {
+        if (st.nextTick !== undefined && st.nextTick <= st.until) {
+          candidates.push({ at: st.nextTick, prio: 1, index: f.index, run: () => this.tickStatus(f, id) });
+        } else {
+          candidates.push({ at: st.until, prio: 1, index: f.index, run: () => this.endStatus(f, id, 'expired') });
+        }
+      }
+      if (f.expiresAt !== Infinity) candidates.push({ at: f.expiresAt, prio: 1, index: f.index, run: () => this.despawn(f) });
       if (f.stunnedUntil > 0) {
         candidates.push({ at: f.stunnedUntil, prio: 1, index: f.index, run: () => this.endStun(f) });
         continue;
@@ -218,7 +252,7 @@ export class Battle {
         candidates.push({ at: this.now, prio: 3, index: f.index, run: () => this.startAbility(f, id, false) });
         continue;
       }
-      if (f.spec.team === 'hero' && this.auto) {
+      if (f.spec.team === 'hero' && !f.spec.summon && this.auto) {
         const auto = this.autoChoice(f);
         if (auto) {
           candidates.push({ at: auto.at, prio: 3, index: f.index, run: () => this.startAbility(f, auto.id, true) });
@@ -252,7 +286,8 @@ export class Battle {
   private autoChoice(hero: Fighter): { id: string; at: number } | null {
     let best: { id: string; at: number } | null = null;
     for (const a of hero.spec.abilities ?? []) {
-      if (a.healPercent && hero.hp > hero.spec.maxHp * 0.5) continue;
+      const below = a.autoBelowHp ?? (a.healPercent ? 0.5 : undefined);
+      if (below !== undefined && hero.hp > hero.spec.maxHp * below) continue;
       const at = Math.max(this.now, hero.abilityReadyAt.get(a.id) ?? 0);
       if (!best || at < best.at) best = { id: a.id, at };
     }
@@ -310,8 +345,12 @@ export class Battle {
       impactAt: this.now + ability.windupMs,
       critical,
       ability,
+      hitIndex: 0,
+      hitsLeft: (ability.hits ?? 1) - 1,
     };
-    f.nextAttackAt = Math.max(f.nextAttackAt, f.pending.impactAt + RECOVERY_MS);
+    const hitInterval = ability.hitIntervalMs ?? DEFAULT_HIT_INTERVAL_MS;
+    const lastHitAt = f.pending.impactAt + f.pending.hitsLeft * hitInterval;
+    f.nextAttackAt = Math.max(f.nextAttackAt, lastHitAt + RECOVERY_MS);
     this.emit({
       type: 'WINDUP',
       timestamp: this.now,
@@ -321,6 +360,8 @@ export class Battle {
       actionId: ability.id,
       impactAt: f.pending.impactAt,
       critical,
+      ...(ability.hits && ability.hits > 1 ? { hits: ability.hits, hitIntervalMs: hitInterval } : {}),
+      ...(ability.area ? { area: true } : {}),
     });
   }
 
@@ -336,8 +377,10 @@ export class Battle {
       targetId: target.spec.id,
       impactAt: this.now + windupOf(f.spec),
       critical,
+      hitIndex: 0,
+      hitsLeft: 0,
     };
-    f.nextAttackAt = this.now + f.spec.attackIntervalMs;
+    f.nextAttackAt = this.now + f.spec.attackIntervalMs * (f.statuses.has('chill') ? CHILL_SLOW : 1);
     this.emit({
       type: 'WINDUP',
       timestamp: this.now,
@@ -363,6 +406,8 @@ export class Battle {
       impactAt: this.now + special.chargeMs,
       critical: false,
       ability: special,
+      hitIndex: 0,
+      hitsLeft: 0,
     };
     f.specialNextAt = f.pending.impactAt + special.cooldownMs;
     f.nextAttackAt = Math.max(f.nextAttackAt, f.pending.impactAt + RECOVERY_MS * 2);
@@ -380,38 +425,74 @@ export class Battle {
   private resolve(f: Fighter): void {
     const p = f.pending!;
     f.pending = null;
-    const target = this.byId(p.targetId);
-    if (!target || !target.alive) return; // Someone else got there first; the swing whiffs.
-
     const effect = p.ability;
-    if (effect?.healPercent) {
-      const amount = Math.min(target.spec.maxHp - target.hp, Math.round(target.spec.maxHp * effect.healPercent));
-      target.hp += amount;
-      this.emit({
-        type: 'HEAL',
-        timestamp: this.now,
-        sourceId: f.spec.id,
-        targetId: target.spec.id,
-        actionId: p.actionId,
-        amount,
-        targetHp: target.hp,
-      });
+
+    // Self-cast: heals, buffs, summons. No attack roll.
+    if (effect && 'targetSelf' in effect && effect.targetSelf) {
+      this.selfCast(f, p);
       return;
     }
 
-    const multiplier = p.kind === 'basic' ? 1 : (effect?.damageMultiplier ?? 0);
+    const target = this.byId(p.targetId);
+    if (!target || !target.alive) return; // Someone else got there first; the swing whiffs.
+
+    const victims = [target];
+    if (effect?.area) {
+      victims.push(...this.fighters.filter((o) => o.alive && o !== target && o.spec.team === target.spec.team));
+    } else if (effect?.pierce) {
+      victims.push(
+        ...this.fighters.filter((o) => o.alive && o !== target && o.spec.team === target.spec.team && o.index > target.index).slice(0, effect.pierce),
+      );
+    }
+    victims.forEach((v, i) => {
+      const scale = i > 0 && !effect?.area ? (effect?.pierceMultiplier ?? DEFAULT_PIERCE_MULTIPLIER) : 1;
+      this.strike(f, v, p, scale);
+    });
+
+    // Next strike of a multi-hit ability, unless the user was stunned or died meanwhile.
+    if (p.hitsLeft > 0 && f.alive && f.stunnedUntil === 0) {
+      const interval = (effect && 'hitIntervalMs' in effect ? effect.hitIntervalMs : undefined) ?? DEFAULT_HIT_INTERVAL_MS;
+      const next = this.byId(p.targetId)?.alive ? p.targetId : this.pickTarget(f)?.spec.id;
+      if (next) {
+        f.pending = {
+          ...p,
+          targetId: next,
+          impactAt: this.now + interval,
+          critical: this.rng.chance(f.spec.critChance ?? 0),
+          hitIndex: p.hitIndex + 1,
+          hitsLeft: p.hitsLeft - 1,
+        };
+      }
+    }
+  }
+
+  /** One hit landing on one target: dodge/block/barrier, damage, death, stun and status. */
+  private strike(f: Fighter, target: Fighter, p: Pending, scale: number): void {
+    const effect = p.ability;
+    const multiplier = (p.kind === 'basic' ? 1 : (effect?.damageMultiplier ?? 0)) * scale;
     let damage = 0;
     let dodged = false;
     let blocked = false;
+    let absorbed = 0;
     if (multiplier > 0) {
       const rolled = this.rng.int(f.spec.damageMin, f.spec.damageMax) * multiplier;
       damage = Math.round(p.critical ? rolled * (f.spec.critMultiplier ?? DEFAULT_CRIT_MULTIPLIER) : rolled);
-      // Only basic attacks can be dodged or blocked: abilities and specials are the big moments.
-      if (p.kind === 'basic') {
+      if (target.statuses.has('evasive')) {
+        dodged = true;
+      } else if ((p.kind === 'basic' || p.kind === 'special') && f.statuses.has('blind') && this.rng.chance(BLIND_MISS_CHANCE)) {
+        dodged = true;
+      } else if (p.kind === 'basic') {
+        // Only basic attacks can be dodged or blocked normally: abilities and specials are the big moments.
         dodged = this.rng.chance(target.spec.dodgeChance ?? 0);
         blocked = !dodged && this.rng.chance(target.spec.blockChance ?? 0);
-        if (dodged) damage = 0;
-        else if (blocked) damage = Math.round(damage / 2);
+      }
+      if (dodged) damage = 0;
+      else if (blocked) damage = Math.round(damage / 2);
+      const barrier = target.statuses.get('barrier');
+      if (barrier && damage > 0) {
+        absorbed = Math.min(barrier.absorb ?? 0, damage);
+        damage -= absorbed;
+        barrier.absorb = (barrier.absorb ?? 0) - absorbed;
       }
     }
 
@@ -428,13 +509,143 @@ export class Battle {
       dodged,
       blocked,
       targetHp: target.hp,
+      ...(p.hitIndex > 0 || p.hitsLeft > 0 ? { hitIndex: p.hitIndex } : {}),
+      ...(absorbed > 0 ? { absorbed } : {}),
     });
+    const barrier = target.statuses.get('barrier');
+    if (barrier && (barrier.absorb ?? 0) <= 0) this.endStatus(target, 'barrier', 'broken');
 
     if (target.hp === 0) {
       this.kill(target, f);
       return;
     }
-    if (effect?.stunMs && !dodged) this.stun(target, f, effect.stunMs);
+    if (dodged) return;
+    if (effect?.stunMs) this.stun(target, f, effect.stunMs);
+    if (effect && 'status' in effect && effect.status) this.applyStatus(target, f, effect.status);
+  }
+
+  private selfCast(f: Fighter, p: Pending): void {
+    const effect = p.ability as AbilitySpec;
+    if (effect.healPercent) {
+      const amount = Math.min(f.spec.maxHp - f.hp, Math.round(f.spec.maxHp * effect.healPercent));
+      f.hp += amount;
+      this.emit({ type: 'HEAL', timestamp: this.now, sourceId: f.spec.id, targetId: f.spec.id, actionId: p.actionId, amount, targetHp: f.hp });
+    }
+    if (effect.selfStatus) this.applyStatus(f, f, effect.selfStatus);
+    if (effect.summon) this.spawn(f, effect.summon);
+  }
+
+  // ── Statuses & summons ─────────────────────────────────────────────────
+
+  private applyStatus(target: Fighter, source: Fighter, spec: StatusSpec): void {
+    const until = this.now + spec.durationMs;
+    const existing = target.statuses.get(spec.id);
+    const st: Status = existing ?? { until, sourceId: source.spec.id };
+    st.until = until;
+    st.sourceId = source.spec.id;
+    let amount: number | undefined;
+    if (spec.id === 'burn') {
+      st.tickDamage = spec.tickDamage ?? 1;
+      st.tickMs = spec.tickMs ?? 1000;
+      st.nextTick ??= this.now + st.tickMs;
+      amount = st.tickDamage;
+    }
+    if (spec.id === 'barrier') {
+      st.absorb = Math.round(target.spec.maxHp * (spec.absorbPercent ?? 0.25));
+      amount = st.absorb;
+    }
+    target.statuses.set(spec.id, st);
+    this.emit({
+      type: 'STATUS_APPLIED',
+      timestamp: this.now,
+      targetId: target.spec.id,
+      sourceId: source.spec.id,
+      status: spec.id,
+      until,
+      ...(amount !== undefined ? { amount } : {}),
+    });
+  }
+
+  private tickStatus(f: Fighter, id: StatusId): void {
+    const st = f.statuses.get(id)!;
+    st.nextTick = this.now + (st.tickMs ?? 1000);
+    const damage = st.tickDamage ?? 0;
+    f.hp = Math.max(0, f.hp - damage);
+    this.emit({
+      type: 'ATTACK',
+      timestamp: this.now,
+      sourceId: st.sourceId,
+      targetId: f.spec.id,
+      kind: 'dot',
+      actionId: id,
+      damage,
+      critical: false,
+      dodged: false,
+      blocked: false,
+      targetHp: f.hp,
+    });
+    if (f.hp === 0) this.kill(f, this.byId(st.sourceId) ?? f);
+  }
+
+  private endStatus(f: Fighter, id: StatusId, reason: 'expired' | 'broken'): void {
+    if (!f.statuses.delete(id)) return;
+    this.emit({ type: 'STATUS_ENDED', timestamp: this.now, targetId: f.spec.id, status: id, reason });
+  }
+
+  private spawn(owner: Fighter, summon: SummonSpec): void {
+    // One of each summon at a time: a fresh cast replaces the old one.
+    for (const o of this.fighters) if (o.alive && o.spec.summon && o.spec.id.startsWith(summon.id + '_')) this.despawn(o);
+    const n = this.fighters.filter((o) => o.spec.summon).length + 1;
+    const spec: CombatantSpec = {
+      id: `${summon.id}_${n}`,
+      name: summon.name,
+      team: owner.spec.team,
+      maxHp: summon.maxHp,
+      damageMin: summon.damageMin,
+      damageMax: summon.damageMax,
+      attackIntervalMs: summon.attackIntervalMs,
+      windupMs: summon.windupMs,
+      summon: true,
+    };
+    const f: Fighter = {
+      spec,
+      index: this.fighters.length,
+      hp: spec.maxHp,
+      alive: true,
+      nextAttackAt: this.now + 400,
+      pending: null,
+      stunnedUntil: 0,
+      abilityReadyAt: new Map(),
+      queuedAbility: null,
+      specialNextAt: Infinity,
+      statuses: new Map(),
+      expiresAt: this.now + summon.durationMs,
+      taunt: !!summon.taunt,
+    };
+    this.fighters.push(f);
+    this.emit({
+      type: 'SUMMONED',
+      timestamp: this.now,
+      sourceId: owner.spec.id,
+      summon: { id: spec.id, name: spec.name, hp: f.hp, maxHp: spec.maxHp, team: spec.team, style: 'melee' },
+      until: f.expiresAt,
+      taunt: f.taunt,
+    });
+    // A taunt also pulls charged specials that are already on their way.
+    if (f.taunt) {
+      for (const e of this.fighters) {
+        if (e.alive && e.spec.team !== f.spec.team && e.pending?.kind === 'special') e.pending.targetId = f.spec.id;
+      }
+    }
+  }
+
+  private despawn(f: Fighter): void {
+    if (!f.alive) return;
+    f.alive = false;
+    f.pending = null;
+    f.statuses.clear();
+    f.expiresAt = Infinity;
+    this.emit({ type: 'DESPAWNED', timestamp: this.now, targetId: f.spec.id });
   }
 
   private stun(target: Fighter, source: Fighter, ms: number): void {
@@ -462,6 +673,8 @@ export class Battle {
     target.alive = false;
     target.pending = null;
     target.stunnedUntil = 0;
+    target.statuses.clear();
+    target.expiresAt = Infinity;
     this.emit({ type: 'DEATH', timestamp: this.now, targetId: target.spec.id, killerId: killer.spec.id });
     if (target.spec.id === this.heroTargetId) {
       const next = this.firstAlive('enemy');
@@ -473,7 +686,7 @@ export class Battle {
   // ── Helpers ────────────────────────────────────────────────────────────
 
   private hero(): Fighter | undefined {
-    return this.fighters.find((f) => f.spec.team === 'hero');
+    return this.fighters.find((f) => f.spec.team === 'hero' && !f.spec.summon);
   }
 
   private byId(id: string): Fighter | undefined {
@@ -490,7 +703,9 @@ export class Battle {
       if (t?.alive) return t;
       return this.firstAlive('enemy');
     }
-    return this.firstAlive('hero');
+    // A taunting summon draws every attack while it's around.
+    const hero = this.hero();
+    return this.fighters.find((f) => f.alive && f.taunt && f.spec.team === 'hero') ?? (hero?.alive ? hero : undefined);
   }
 
   /** Stuns go to whoever is charging a special (that's what they're for); everything else to the target. */
@@ -508,7 +723,7 @@ export class Battle {
 
   private checkEnd(): void {
     if (this.outcome) return;
-    if (!this.teamAlive('hero')) this.end('defeat');
+    if (!this.hero()?.alive) this.end('defeat');
     else if (!this.teamAlive('enemy')) this.end('victory');
   }
 

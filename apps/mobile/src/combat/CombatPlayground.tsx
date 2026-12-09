@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import type { CombatEvent } from '@slightly-heroic/combat';
-import { ABILITY_RARITY, SCENARIOS, type AbilityRarity } from '@slightly-heroic/game-data';
+import { ABILITY_RARITY, HERO_CLASSES, SCENARIOS, type AbilityRarity, type HeroClass } from '@slightly-heroic/game-data';
 import { getBattle, useCombatStore, type Speed } from '../stores/combatStore';
 import { useDevCharacter } from '../stores/devCharacterStore';
 import { colors } from '../theme';
@@ -33,24 +33,31 @@ import {
   playEyesWiden,
   playHeal,
   playHit,
+  playCast,
   playMeleeSwing,
+  playOffSwing,
   playSecondWind,
+  playThrow,
+  setStatusFx,
   playShieldBash,
   playVictory,
   releaseCharge,
+  resetProjectile,
   resetPuppet,
   setStunned,
   usePuppetAnim,
   useProjectileAnim,
   walkTo,
   type ProjectileAnim,
+  type ProjectileLook,
   type PuppetAnim,
 } from './animations';
+import { Chicken } from './Chicken';
 import { CaveBackground, CaveForeground } from './CaveBackground';
 import { AbilityButton, FloatingText, HealthBar, OutcomeBanner, SpeechBubble } from './CombatOverlay';
 import { BattleLog, BossPanel, CastPanel, FramedButton, PauseMenu, PlayerPanel, RoomTrack } from './CombatHud';
 import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
-import { dress, HERO_LOADOUTS } from './equipment';
+import { CLASS_KITS, classLoadout, dress, HERO_LOADOUTS } from './equipment';
 import { HERO_RIG, type PuppetRig } from './rigs';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
 import { Arrow } from './Projectile';
@@ -65,7 +72,21 @@ const ABILITY_ICONS: Record<string, number> = {
   heavy_swing: require('../../assets/art/heavy_swing.png'),
   shield_bash: require('../../assets/art/shield_bash.png'),
   second_wind: require('../../assets/art/second_wind.png'),
+  twin_strike: require('../../assets/art/icons/twin_strike.png'),
+  dirty_trick: require('../../assets/art/icons/dirty_trick.png'),
+  evasion: require('../../assets/art/icons/evasion.png'),
+  fireball: require('../../assets/art/icons/fireball.png'),
+  frost_nova: require('../../assets/art/icons/frost_nova.png'),
+  arcane_barrier: require('../../assets/art/icons/arcane_barrier.png'),
+  piercing_shot: require('../../assets/art/icons/piercing_shot.png'),
+  arrow_volley: require('../../assets/art/icons/arrow_volley.png'),
+  distracting_chicken: require('../../assets/art/icons/distracting_chicken.png'),
 };
+const CLASS_ORDER: HeroClass[] = ['warrior', 'rogue', 'wizard', 'ranger'];
+/** Abilities that interrupt a charging special: highlighted while an enemy charges (manual play). */
+const INTERRUPTS = new Set(['shield_bash', 'frost_nova']);
+/** Status → the puppet channel that shows it. */
+const STATUS_FX = { burn: 'burn', chill: 'chill', blind: 'blind', evasive: 'ghost', barrier: 'barrier' } as const;
 const SPEEDS: Speed[] = [1, 2, 3];
 const ENEMY_PORTRAITS: Record<string, number> = {
   king_grubbert: ui.king_grubbert, goblin: ui.goblin, goblin_archer: ui.goblin_archer,
@@ -84,6 +105,11 @@ const LINES = {
   heroHeal: ['Second wind... or third?', 'Walk it off, walk it off.'],
   heroKill: ['Next!', 'Who\'s next?', 'Slightly heroic!'],
   heroWin: ['Slightly heroic!', 'Put that on my CV.', 'Easy. Mostly.'],
+  heroChicken: ["Go get 'em, Clucky!", 'Release the chicken!', 'Chicken: deployed.'],
+  heroFire: ['Fire solves most things.', 'Bit toasty, sorry!'],
+  heroFrost: ['Chill out.', 'Ice to meet you!'],
+  enemyChicken: ['Is that... a CHICKEN?!', 'Get the bird!', 'I hate birds!'],
+  enemyBlind: ['My eyes!', 'Sand?! Who brings sand?!'],
   enemyOuch: ['Ow! My everything!', 'That\'s going in my report!', 'Not the face!'],
   enemyDodge: ['Nyeh nyeh!', 'Missed!', 'Ha! Blind as a mole.'],
   enemyDeath: ['Tell my manager...', 'I quit!', 'Worth it.', 'Ugh, Mondays.'],
@@ -140,6 +166,9 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       outcome: s.outcome,
       paused: s.paused,
       cleared: s.cleared,
+      statuses: s.statuses,
+      heroClass: s.heroClass,
+      summonIds: s.summonIds,
       setPaused: s.setPaused,
       start: s.start,
       setSpeed: s.setSpeed,
@@ -152,8 +181,30 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       finish: s.finish,
     })),
   );
-  const { runId, scenario, seed, speed, auto, fighters, enemyIds, targetId, abilities, casts, stunned, floaters, outcome, paused, cleared } =
-    store;
+  const {
+    runId,
+    scenario,
+    seed,
+    speed,
+    auto,
+    fighters,
+    enemyIds,
+    targetId,
+    abilities,
+    casts,
+    stunned,
+    floaters,
+    outcome,
+    paused,
+    cleared,
+    heroClass,
+    summonIds,
+    statuses,
+  } = store;
+  const switchClass = () => {
+    store.setPaused(false);
+    store.start({ heroClass: CLASS_ORDER[(CLASS_ORDER.indexOf(heroClass) + 1) % CLASS_ORDER.length] });
+  };
   const [logOpen, setLogOpen] = useState(false);
   // Dev preview: show every hero ability with rare/epic effects.
   const [tierPreview, setTierPreview] = useState(0);
@@ -196,6 +247,13 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
   const p0 = useProjectileAnim();
   const p1 = useProjectileAnim();
   const p2 = useProjectileAnim();
+  // The summoned chicken (one at a time) and the hero's own arrows and spells.
+  const chickenAnim = usePuppetAnim();
+  const h0 = useProjectileAnim();
+  const h1 = useProjectileAnim();
+  const h2 = useProjectileAnim();
+  const h3 = useProjectileAnim();
+  const heroShots = useMemo(() => [h0, h1, h2, h3], [h0, h1, h2, h3]);
   const fxPool = useFxPool();
   const cam = useCamera();
 
@@ -233,7 +291,11 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
   );
   // Cosmetic only: swapping gear restyles the hero without restarting the fight.
   const [gear, setGear] = useState(0);
-  const heroRig = useMemo(() => dress(HERO_RIG, 'hero', HERO_LOADOUTS[gear]!.loadout), [gear]);
+  const loadout = useMemo(() => classLoadout(heroClass, gear), [heroClass, gear]);
+  const heroRig = useMemo(
+    () => dress({ ...HERO_RIG, ranged: CLASS_KITS[heroClass].ranged }, 'hero', loadout),
+    [heroClass, loadout],
+  );
   // Custom faces and colours still need a portrait assembled from the rig.
   const appearance = heroRig.appearance;
   const paintedPortrait =
@@ -241,7 +303,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     appearance?.hair === 'characters/hero/hair' &&
     appearance.beard === 'characters/hero/beard' &&
     appearance.face === 'characters/hero/face'
-      ? HERO_PORTRAITS[HERO_LOADOUTS[gear]!.loadout.head ?? '']
+      ? HERO_PORTRAITS[loadout.head ?? '']
       : undefined;
 
   const slots = useMemo(() => {
@@ -252,6 +314,23 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     }
     return m;
   }, [layout]);
+  /** Where the chicken stands: a third of the way from the hero to the enemy line. */
+  const chickenSlot: Slot | null = useMemo(() => {
+    if (!layout) return null;
+    const front = Math.min(...layout.enemies.map((e) => e.x - e.reach));
+    const sc = layout.sceneScale;
+    return {
+      id: 'chicken',
+      rig: { ...HERO_RIG, height: 44, scale: 1.15 },
+      size: 1,
+      x: layout.hero.x + (front - layout.hero.x) * 0.38,
+      y: layout.hero.y + 10 * sc,
+      reach: 30 * sc,
+    };
+  }, [layout]);
+  // Overhead UI and numbers need a slot and an anim for every id, summons included.
+  const slotOf = (id: string) => slots[id] ?? (fighters[id]?.summon ? chickenSlot : undefined) ?? undefined;
+  const animOf = (id: string) => anims[id] ?? (fighters[id]?.summon ? chickenAnim : undefined);
 
   const speedRef = useRef(speed);
   useEffect(() => {
@@ -268,6 +347,17 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       const s = slots[id];
       if (s) resetPuppet(a, s.x, s.y);
     }
+    resetPuppet(chickenAnim, 0, 0);
+    heroShots.forEach(resetProjectile);
+    const cls = useCombatStore.getState().heroClass;
+    let summonId: string | null = null;
+    /** Anim and slot for anyone, the chicken included. */
+    const A = (id: string) => anims[id] ?? (id === summonId ? chickenAnim : undefined);
+    const S = (id: string) => slots[id] ?? (id === summonId && chickenSlot ? chickenSlot : undefined);
+    const faces = (id: string) => (id === 'hero' || id === summonId ? 1 : -1);
+    const aliveEnemies = () => enemyIds.filter((id) => (useCombatStore.getState().fighters[id]?.hp ?? 0) > 0);
+    let offhandNext = false; // the Rogue alternates daggers on basic attacks
+    let twinInterval = 0; // Twin Strike: the off hand follows up on the first hit
 
     barkState.current.once.clear();
     barkState.current.next = 0;
@@ -278,8 +368,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     /** Worried face below 30% HP, plus a one-time "uh oh" line. */
     const checkLow = (id: string, hp: number) => {
       const f = useCombatStore.getState().fighters[id];
-      const a = anims[id];
-      if (!f || !a) return;
+      const a = A(id);
+      if (!f || !a || f.summon) return;
       const low = hp > 0 && hp / f.maxHp < 0.3;
       a.lowHp.value = low ? 1 : 0;
       if (!low) return;
@@ -291,6 +381,10 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     const away = new Set<string>(); // enemies that ran over to the hero
     const sp = () => speedRef.current;
     const heroPos = () => ({ x: heroAnim.posX.value, y: heroAnim.posY.value });
+    const posOf = (id: string) => {
+      const a = A(id);
+      return a ? { x: a.posX.value, y: a.posY.value } : heroPos();
+    };
     const frontOf = (id: string) => ({
       x: slots[id]!.x - slots[id]!.reach,
       y: slots[id]!.y,
@@ -317,15 +411,23 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
 
     /** Where a hit lands on someone: the front of their body, about chest height. */
     const impactPoint = (id: string) => {
-      const s = slots[id]!;
-      const a = anims[id]!;
+      const s = S(id) ?? layout.hero;
+      const a = A(id) ?? heroAnim;
       const scale = layout.sceneScale * s.size * s.rig.scale;
-      const facing = id === 'hero' ? 1 : -1;
+      const facing = faces(id);
       return {
         x: a.posX.value + facing * 14 * scale,
         y: a.posY.value - s.rig.height * scale * 0.55,
         scale: layout.sceneScale * s.size,
       };
+    };
+    /** The hero's arrows and spells, from the bow or staff to the target. */
+    let shot = 0;
+    const shoot = (targetId: string, look: ProjectileLook, releaseInMs: number, flightMs: number) => {
+      const p = heroShots[shot++ % heroShots.length]!;
+      const sc = layout.sceneScale;
+      const at = impactPoint(targetId);
+      fireArrow(p, { x: heroAnim.posX.value + 28 * sc, y: heroAnim.posY.value - 64 * sc }, at, releaseInMs, sp(), look, flightMs);
     };
     const bump = (px: number) => {
       shake.value = withSequence(
@@ -339,20 +441,73 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     const handle = (e: CombatEvent) => {
       switch (e.type) {
         case 'WINDUP': {
-          const a = anims[e.sourceId];
+          const a = A(e.sourceId);
           if (!a) break;
           const dur = e.impactAt - e.timestamp;
           if (e.sourceId === 'hero') {
-            const tier = e.actionId ? tierOf(e.actionId) : 'common';
+            const id = e.actionId;
+            const tier = id ? tierOf(id) : 'common';
             if (tier !== 'common') fx.aura(fxPool, a.posX.value, a.posY.value, layout.sceneScale, tier, dur, sp());
-            if (e.actionId === 'second_wind') {
+            if (id === 'second_wind') {
               playSecondWind(a, dur, sp());
               break;
             }
+            if (id === 'evasion') {
+              playDodge(a, sp());
+              break;
+            }
+            if (id === 'arcane_barrier') {
+              playCast(a, dur, dur * 0.7, sp());
+              break;
+            }
+            if (id === 'distracting_chicken') {
+              playThrow(a, dur, sp());
+              break;
+            }
+            if (e.critical || id === 'heavy_swing' || id === 'fireball') playEyesWiden(a, dur, sp());
+            if (cls === 'wizard') {
+              // Frost Nova bursts on every enemy at once; bolts and fireballs fly.
+              if (e.area) {
+                playCast(a, dur, dur, sp(), true);
+                break;
+              }
+              const fire = id === 'fireball';
+              const flight = fire ? 380 : 300;
+              playCast(a, dur, dur - flight, sp(), fire);
+              shoot(e.targetId, fire ? 'fireball' : 'bolt', dur - flight, flight);
+              break;
+            }
+            if (cls === 'ranger') {
+              playBowDraw(a, dur, ARROW_FLIGHT_MS, sp());
+              let victims = [e.targetId];
+              if (e.area) victims = aliveEnemies();
+              else if (id === 'piercing_shot') {
+                const rest = aliveEnemies();
+                const next = rest[rest.indexOf(e.targetId) + 1];
+                if (next) victims.push(next);
+              }
+              for (const v of victims) shoot(v, 'arrow', dur - ARROW_FLIGHT_MS, ARROW_FLIGHT_MS);
+              break;
+            }
             engage(e.targetId, dur);
-            if (e.actionId === 'shield_bash') playShieldBash(a, dur, sp());
-            else playMeleeSwing(a, dur, sp(), e.actionId === 'heavy_swing' ? 1.6 : 1);
-            if (e.critical || e.actionId === 'heavy_swing') playEyesWiden(a, dur, sp());
+            if (cls === 'rogue') {
+              if (id === 'dirty_trick') playThrow(a, dur, sp());
+              else if (id || !offhandNext) playMeleeSwing(a, dur, sp(), id ? 1.2 : 0.85);
+              else playOffSwing(a, dur, sp());
+              if (!id) offhandNext = !offhandNext;
+              twinInterval = (e.hits ?? 1) > 1 ? (e.hitIntervalMs ?? 160) : 0;
+              break;
+            }
+            if (id === 'shield_bash') playShieldBash(a, dur, sp());
+            else playMeleeSwing(a, dur, sp(), id === 'heavy_swing' ? 1.6 : 1);
+            break;
+          }
+          // The chicken: hop over and peck.
+          if (e.sourceId === summonId && chickenSlot) {
+            const tp = posOf(e.targetId);
+            const reach = (S(e.targetId)?.reach ?? 40) * 0.55;
+            lungeAndReturn(a, { x: tp.x - reach, y: tp.y + 4 * layout.sceneScale }, chickenSlot, dur, 160, sp());
+            playMeleeSwing(a, dur, sp(), 1);
             break;
           }
           if (e.critical) playEyesWiden(a, dur, sp());
@@ -360,24 +515,13 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             playBowDraw(a, dur, ARROW_FLIGHT_MS, sp());
             const s = slots[e.sourceId]!;
             const scale = layout.sceneScale * s.size;
-            const hp = heroPos();
-            fireArrow(
-              arrows[e.sourceId]!,
-              { x: s.x - 22 * scale, y: s.y - 58 * scale },
-              {
-                x: hp.x + 6 * layout.sceneScale,
-                y: hp.y - 60 * layout.sceneScale,
-              },
-              dur - ARROW_FLIGHT_MS,
-              sp(),
-            );
+            fireArrow(arrows[e.sourceId]!, { x: s.x - 22 * scale, y: s.y - 58 * scale }, impactPoint(e.targetId), dur - ARROW_FLIGHT_MS, sp());
             break;
           }
           // Melee enemy: swing in place if the hero is toe-to-toe, otherwise run over and back.
-          if (engagedWith !== e.sourceId) {
-            const hp = heroPos();
+          if (engagedWith !== e.sourceId || e.targetId !== 'hero') {
             away.add(e.sourceId);
-            lungeAndReturn(a, approachSpot(e.sourceId, hp), slots[e.sourceId]!, dur, 260, sp());
+            lungeAndReturn(a, approachSpot(e.sourceId, posOf(e.targetId)), slots[e.sourceId]!, dur, 260, sp());
           }
           playMeleeSwing(a, dur, sp(), (slots[e.sourceId]?.size ?? 1) > 1.3 ? 1.3 : 1);
           break;
@@ -395,14 +539,27 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           break;
         }
         case 'ATTACK': {
-          const src = anims[e.sourceId];
-          const tgt = anims[e.targetId];
+          const src = A(e.sourceId);
+          const tgt = A(e.targetId);
+          if (e.kind === 'dot') {
+            // Burn tick: a little flame puff, no shake.
+            if (tgt) {
+              const at = impactPoint(e.targetId);
+              fx.element(fxPool, at.x, at.y - 10 * at.scale, at.scale * 0.45, 'fire', sp());
+            }
+            checkLow(e.targetId, e.targetHp);
+            break;
+          }
           if (e.kind === 'special' && src) {
-            if (engagedWith !== e.sourceId && e.sourceId !== 'hero') {
-              const hp = heroPos();
-              lungeAndReturn(src, approachSpot(e.sourceId, hp), slots[e.sourceId]!, 160, 300, sp());
+            if ((engagedWith !== e.sourceId || e.targetId !== 'hero') && e.sourceId !== 'hero') {
+              lungeAndReturn(src, approachSpot(e.sourceId, posOf(e.targetId)), slots[e.sourceId]!, 160, 300, sp());
             }
             releaseCharge(src, sp());
+          }
+          // Twin Strike: the off-hand dagger follows the first hit.
+          if (e.sourceId === 'hero' && twinInterval && !e.hitIndex && src) {
+            playOffSwing(src, twinInterval, sp());
+            twinInterval = 0;
           }
           const heavy = e.actionId === 'heavy_swing';
           const bash = e.actionId === 'shield_bash';
@@ -427,6 +584,18 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             const tier = e.sourceId === 'hero' && e.kind === 'ability' ? tierOf(e.actionId) : 'common';
             if (tier !== 'common') fx.rare(fxPool, at.x, at.y, layout.sceneScale, tier, sp());
             if (e.critical) fx.crit(fxPool, at.x, at.y, at.scale, sp());
+            const elem =
+              e.actionId === 'fireball'
+                ? 'fire'
+                : e.actionId === 'frost_nova'
+                  ? 'frost'
+                  : e.actionId === 'dirty_trick'
+                    ? 'dust'
+                    : e.sourceId === 'hero' && cls === 'wizard'
+                      ? 'arcane'
+                      : null;
+            if (elem) fx.element(fxPool, at.x, at.y, at.scale * (elem === 'fire' ? 1.3 : elem === 'arcane' ? 0.7 : 1), elem, sp());
+            if (e.absorbed) fx.element(fxPool, at.x, at.y, at.scale * 0.8, 'arcane', sp());
             if (e.critical || slam) {
               // Hit-pause: hold the battle clock for a beat and punch the camera in.
               pauseUntil = performance.now() + (e.critical ? 150 : 90);
@@ -438,11 +607,12 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           // Reactions.
           if (e.dodged) {
             if (e.targetId === 'hero') say('hero', 'heroDodge', 0.35);
-            else if (!isBoss(e.targetId)) say(e.targetId, 'enemyDodge', 0.35);
+            else if (!isBoss(e.targetId) && e.targetId !== summonId) say(e.targetId, 'enemyDodge', 0.35);
           } else if (e.critical && e.targetHp > 0) {
             if (e.sourceId === 'hero') {
               if (Math.random() < 0.55) say('hero', 'heroCrit', 0.8);
-              else if (!isBoss(e.targetId)) say(e.targetId, rigOf(e.targetId) === 'goblin_intern' ? 'internOuch' : 'enemyOuch', 0.8);
+              else if (!isBoss(e.targetId) && e.targetId !== summonId)
+                say(e.targetId, rigOf(e.targetId) === 'goblin_intern' ? 'internOuch' : 'enemyOuch', 0.8);
             }
           }
           break;
@@ -468,7 +638,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
         }
         case 'STUNNED':
         case 'STUN_END': {
-          const a = anims[e.targetId];
+          const a = A(e.targetId);
           if (!a) break;
           setStunned(a, e.type === 'STUNNED', sp());
           // Kings take interruptions personally: the crown drops over his eyes.
@@ -486,9 +656,54 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           }
           break;
         }
+        case 'STATUS_APPLIED':
+        case 'STATUS_ENDED': {
+          const a = A(e.targetId);
+          if (!a) break;
+          const on = e.type === 'STATUS_APPLIED';
+          setStatusFx(a, STATUS_FX[e.status], on, sp());
+          const at = impactPoint(e.targetId);
+          if (on && e.status === 'barrier') fx.element(fxPool, at.x, at.y, at.scale * 1.3, 'arcane', sp());
+          if (on && e.status === 'evasive') fx.element(fxPool, at.x, at.y, at.scale * 0.9, 'poof', sp());
+          if (on && e.status === 'blind' && !isBoss(e.targetId)) say(e.targetId, 'enemyBlind', 0.5);
+          if (on && e.status === 'burn') say('hero', 'heroFire', 0.25);
+          if (on && e.status === 'chill') say('hero', 'heroFrost', 0.25);
+          if (!on && e.type === 'STATUS_ENDED' && e.reason === 'broken') fx.element(fxPool, at.x, at.y, at.scale, 'arcane', sp());
+          break;
+        }
+        case 'SUMMONED': {
+          if (!chickenSlot) break;
+          summonId = e.summon.id;
+          resetPuppet(chickenAnim, chickenSlot.x, chickenSlot.y);
+          const sc = layout.sceneScale;
+          fx.element(fxPool, chickenSlot.x, chickenSlot.y - 22 * sc, sc * 1.3, 'poof', sp());
+          chickenAnim.hop.value = withSequence(withTiming(34, { duration: 160 / sp() }), withTiming(0, { duration: 220 / sp() }));
+          if (Math.random() < 0.5) say('hero', 'heroChicken', 0.8);
+          else {
+            const first = aliveEnemies().find((id) => !isBoss(id));
+            if (first) say(first, 'enemyChicken', 0.8);
+          }
+          break;
+        }
+        case 'DESPAWNED': {
+          if (e.targetId !== summonId) break;
+          const sc = layout.sceneScale;
+          fx.element(fxPool, chickenAnim.posX.value, chickenAnim.posY.value - 22 * sc, sc * 1.1, 'poof', sp());
+          chickenAnim.dead.value = 1;
+          break;
+        }
         case 'DEATH': {
-          const a = anims[e.targetId];
-          if (a) playDeath(a, sp());
+          const a = A(e.targetId);
+          if (e.targetId === summonId) {
+            const sc = layout.sceneScale;
+            fx.element(fxPool, chickenAnim.posX.value, chickenAnim.posY.value - 22 * sc, sc * 1.3, 'poof', sp());
+            chickenAnim.dead.value = withTiming(1, { duration: 200 / sp() });
+            break;
+          }
+          if (a) {
+            playDeath(a, sp());
+            for (const k of Object.values(STATUS_FX)) setStatusFx(a, k, false, sp());
+          }
           if (slots[e.targetId]?.rig.tantrums) camera.relax(cam, sp());
           if (a) a.lowHp.value = 0;
           if (isBoss(e.targetId)) say(e.targetId, 'bossDeath', 1, { force: true, meek: true });
@@ -541,7 +756,9 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // Restart on a new battle or when the scene is laid out again.
-  }, [runId, layout, slots, anims, arrows, heroAnim, battleTime, shake, fxPool, cam, applyEvent, setNow, finish, say]);
+    // enemyIds only changes together with runId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId, layout, slots, anims, arrows, heroAnim, chickenAnim, chickenSlot, heroShots, battleTime, shake, fxPool, cam, applyEvent, setNow, finish, say]);
 
   // HUD overlays follow the same camera zoom as the Skia scene.
   const camStyle = useAnimatedStyle(() => {
@@ -600,6 +817,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               layout={layout}
               anims={anims}
               arrows={arrows}
+              heroShots={heroShots}
+              chickenAnim={chickenAnim}
               clock={clock}
               shakeTransform={shakeTransform}
               fxPool={fxPool}
@@ -689,9 +908,22 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                 </Follow>
               )}
 
+              {/* The chicken's health */}
+              {summonIds.map((id) => {
+                const f = fighters[id];
+                if (!f || f.gone || f.hp <= 0 || !chickenSlot) return null;
+                return (
+                  <Follow key={`hud-${id}`} anim={chickenAnim} dy={headTop(chickenSlot, layout.sceneScale, 0) - 10} passThrough>
+                    <View style={{ position: 'absolute', left: -20 }}>
+                      <HealthBar hp={f.hp} maxHp={f.maxHp} width={40} height={4} />
+                    </View>
+                  </Follow>
+                );
+              })}
+
               {floaters.map((fl) => {
-                const s = slots[fl.targetId];
-                const a = anims[fl.targetId];
+                const s = slotOf(fl.targetId);
+                const a = animOf(fl.targetId);
                 if (!s || !a) return null;
                 return (
                   <Follow
@@ -718,6 +950,11 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               </View>
             )}
 
+            {/* Dev: switch class instantly (restarts the room). */}
+            <Pressable accessibilityLabel="Switch class" onPress={switchClass} style={styles.classChip}>
+              <Text style={styles.classChipText}>{HERO_CLASSES[heroClass].label} ▸</Text>
+            </Pressable>
+
             {chargingId && casts[chargingId] && (
               <View style={styles.castDock} pointerEvents="none">
                 <CastPanel
@@ -741,7 +978,10 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           hp={heroState.hp}
           maxHp={heroState.maxHp}
           portrait={paintedPortrait ?? (images ? <HeroPortrait rig={heroRig} images={images} /> : ui.hero)}
-          effects={stunned.hero ? ['Stunned'] : []}
+          effects={[
+            ...(stunned.hero ? ['Stunned'] : []),
+            ...Object.keys(statuses.hero ?? {}).map((k) => k[0]!.toUpperCase() + k.slice(1)),
+          ]}
           barWidth={Math.max(110, Math.min(scene.w, 570) - 224)}
         />
       </View>
@@ -754,7 +994,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             ability={a}
             battleTime={battleTime}
             icon={ABILITY_ICONS[a.id] ?? ABILITY_ICONS.heavy_swing!}
-            urgent={a.id === 'shield_bash' && anyCharging && !auto}
+            urgent={INTERRUPTS.has(a.id) && anyCharging && !auto}
             disabled={!fighting}
             onPress={() => store.castAbility(a.id)}
           />
@@ -796,6 +1036,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           onOutfit={() => setGear((g) => (g + 1) % HERO_LOADOUTS.length)}
           tier={TIERS[tierPreview]!}
           onTier={() => setTierPreview((t) => (t + 1) % TIERS.length)}
+          heroClass={HERO_CLASSES[heroClass].label}
+          onClass={switchClass}
           onLeave={() => {
             store.setPaused(false);
             router.back();
@@ -828,6 +1070,8 @@ const SceneCanvas = memo(function SceneCanvas({
   layout,
   anims,
   arrows,
+  heroShots,
+  chickenAnim,
   clock,
   shakeTransform,
   fxPool,
@@ -843,6 +1087,8 @@ const SceneCanvas = memo(function SceneCanvas({
   layout: SceneLayout;
   anims: Record<string, PuppetAnim>;
   arrows: Record<string, ProjectileAnim>;
+  heroShots: ProjectileAnim[];
+  chickenAnim: PuppetAnim;
   clock: SharedValue<number>;
   shakeTransform: ShakeTransform;
   fxPool: FxPool;
@@ -878,7 +1124,11 @@ const SceneCanvas = memo(function SceneCanvas({
                   size={s.size}
                 />
               ))}
+            <Chicken anim={chickenAnim} clock={clock} sceneScale={layout.sceneScale} />
             {layout.enemies.map((s) => (arrows[s.id] ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null))}
+            {heroShots.map((p, i) => (
+              <Arrow key={`hs-${i}`} p={p} scale={layout.sceneScale} />
+            ))}
             <EffectsLayer pool={fxPool} />
             <CaveForeground width={w} height={h} clock={clock} />
           </Group>
@@ -917,6 +1167,18 @@ function Shadow({ anim, scale, facing }: { anim: PuppetAnim; scale: number; faci
 }
 
 const styles = StyleSheet.create({
+  classChip: {
+    position: 'absolute',
+    left: 6,
+    bottom: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(23,15,20,0.72)',
+    borderWidth: 1,
+    borderColor: '#c99a4a',
+  },
+  classChipText: { color: '#f3e2b0', fontFamily: 'Bree', fontSize: 13, lineHeight: 16 },
   screen: { flex: 1, backgroundColor: '#07383c' },
   hud: {
     flexDirection: 'row',

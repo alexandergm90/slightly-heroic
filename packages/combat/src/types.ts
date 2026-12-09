@@ -1,6 +1,38 @@
 export type Team = 'hero' | 'enemy';
 export type AttackStyle = 'melee' | 'ranged';
 
+/**
+ * Timed effects on a fighter.
+ * - burn: takes `tickDamage` every `tickMs`.
+ * - chill: attacks 50% slower.
+ * - blind: 70% of its attacks (basic and specials) miss.
+ * - evasive: dodges every incoming hit, specials included.
+ * - barrier: absorbs damage up to `absorbPercent` of max HP.
+ */
+export type StatusId = 'burn' | 'chill' | 'blind' | 'evasive' | 'barrier';
+
+export interface StatusSpec {
+  id: StatusId;
+  durationMs: number;
+  tickDamage?: number;
+  /** Defaults to 1000. */
+  tickMs?: number;
+  absorbPercent?: number;
+}
+
+/** A temporary ally (the Ranger's chicken). Taunting summons draw every enemy's attacks. */
+export interface SummonSpec {
+  id: string;
+  name: string;
+  maxHp: number;
+  damageMin: number;
+  damageMax: number;
+  attackIntervalMs: number;
+  windupMs?: number;
+  durationMs: number;
+  taunt?: boolean;
+}
+
 /** What an ability (or an enemy special) does when it lands. */
 export interface AbilityEffect {
   /** Multiplier on a basic-attack damage roll. 0 or absent = no damage. */
@@ -9,6 +41,21 @@ export interface AbilityEffect {
   stunMs?: number;
   /** Heals the user for this fraction of max HP. */
   healPercent?: number;
+  /** Strikes this many times (defaults to 1), `hitIntervalMs` apart. Each hit rolls its own crit. */
+  hits?: number;
+  /** Defaults to 160. */
+  hitIntervalMs?: number;
+  /** Hits every living enemy instead of just the target. */
+  area?: boolean;
+  /** Also hits this many enemies standing behind the target. */
+  pierce?: number;
+  /** Damage multiplier on the pierced targets. Defaults to 0.7. */
+  pierceMultiplier?: number;
+  /** Applied to everyone the effect hits (unless they dodge). */
+  status?: StatusSpec;
+  /** Applied to the user (self-targeted abilities). */
+  selfStatus?: StatusSpec;
+  summon?: SummonSpec;
 }
 
 export interface AbilitySpec extends AbilityEffect {
@@ -21,6 +68,8 @@ export interface AbilitySpec extends AbilityEffect {
   targetSelf?: boolean;
   /** Ready this long after the battle starts (defaults to 0: ready at once). */
   initialCooldownMs?: number;
+  /** Auto only casts it below this fraction of max HP (heals default to 0.5). */
+  autoBelowHp?: number;
 }
 
 /**
@@ -62,6 +111,8 @@ export interface CombatantSpec {
   special?: SpecialSpec;
   /** Optional HP to start at (defaults to maxHp). */
   hp?: number;
+  /** Set by the engine for summoned allies. */
+  summon?: boolean;
 }
 
 /** Something the player did, at a battle time. Replaying the same actions reproduces the battle. */
@@ -84,7 +135,8 @@ export interface BattleSetup {
 }
 
 export type BattleOutcome = 'victory' | 'defeat' | 'timeout';
-export type AttackKind = 'basic' | 'ability' | 'special';
+/** `dot` = a damage-over-time tick (burn); it has no wind-up. */
+export type AttackKind = 'basic' | 'ability' | 'special' | 'dot';
 
 interface BaseEvent {
   /** Battle time in ms. */
@@ -119,6 +171,11 @@ export interface WindupEvent extends BaseEvent {
   impactAt: number;
   /** Already rolled, so the renderer can play "eyes widen" before a crit. */
   critical: boolean;
+  /** Multi-hit abilities: how many strikes follow, `hitIntervalMs` apart (first lands at impactAt). */
+  hits?: number;
+  hitIntervalMs?: number;
+  /** Hits every enemy. */
+  area?: boolean;
 }
 
 /** An enemy started charging a telegraphed special. */
@@ -142,6 +199,10 @@ export interface AttackEvent extends BaseEvent {
   dodged: boolean;
   blocked: boolean;
   targetHp: number;
+  /** Which strike of a multi-hit ability (0 = first). */
+  hitIndex?: number;
+  /** Damage soaked by a barrier (not included in `damage`). */
+  absorbed?: number;
 }
 
 export interface HealEvent extends BaseEvent {
@@ -191,6 +252,38 @@ export interface AutoEvent extends BaseEvent {
   enabled: boolean;
 }
 
+export interface StatusAppliedEvent extends BaseEvent {
+  type: 'STATUS_APPLIED';
+  targetId: string;
+  sourceId: string;
+  status: StatusId;
+  until: number;
+  /** Barrier: absorb amount. Burn: damage per tick. */
+  amount?: number;
+}
+
+export interface StatusEndedEvent extends BaseEvent {
+  type: 'STATUS_ENDED';
+  targetId: string;
+  status: StatusId;
+  /** `broken`: a barrier was used up. */
+  reason: 'expired' | 'broken';
+}
+
+export interface SummonedEvent extends BaseEvent {
+  type: 'SUMMONED';
+  sourceId: string;
+  summon: { id: string; name: string; hp: number; maxHp: number; team: Team; style: AttackStyle };
+  until: number;
+  taunt: boolean;
+}
+
+/** A summon's time ran out (it leaves; it didn't die). */
+export interface DespawnedEvent extends BaseEvent {
+  type: 'DESPAWNED';
+  targetId: string;
+}
+
 export interface DeathEvent extends BaseEvent {
   type: 'DEATH';
   targetId: string;
@@ -214,6 +307,10 @@ export type CombatEvent =
   | InterruptEvent
   | TargetEvent
   | AutoEvent
+  | StatusAppliedEvent
+  | StatusEndedEvent
+  | SummonedEvent
+  | DespawnedEvent
   | DeathEvent
   | BattleEndEvent;
 

@@ -254,6 +254,8 @@ export function PauseMenu({
   onOutfit,
   tier,
   onTier,
+  heroClass,
+  onClass,
   onLeave,
 }: {
   onResume: () => void;
@@ -264,6 +266,9 @@ export function PauseMenu({
   /** Dev preview of rare/epic ability effects. */
   tier: string;
   onTier: () => void;
+  /** Dev: switch class and restart the room. */
+  heroClass: string;
+  onClass: () => void;
   onLeave: () => void;
 }) {
   return (
@@ -271,6 +276,7 @@ export function PauseMenu({
       <MenuButton label="Resume" onPress={onResume} primary />
       <MenuButton label="↺ Restart fight" onPress={onRestart} />
       <MenuButton label="⚔ New fight" onPress={onNew} />
+      <MenuButton label={`Class: ${heroClass}`} onPress={onClass} />
       <MenuButton label={`Outfit: ${outfit}`} onPress={onOutfit} />
       <MenuButton label={`Ability FX: ${tier[0]!.toUpperCase() + tier.slice(1)}`} onPress={onTier} />
       <MenuButton label="Leave dungeon" onPress={onLeave} />

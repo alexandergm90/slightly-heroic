@@ -89,7 +89,7 @@ function ShapeView({ s }: { s: Shape }) {
   }
 }
 
-function Shapes({ shapes }: { shapes?: Shape[] }) {
+export function Shapes({ shapes }: { shapes?: Shape[] }) {
   if (!shapes) return null;
   return (
     <>
@@ -201,13 +201,14 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
   const tint = useDerivedValue(() => {
     const f = anim.flash.value;
     const g = anim.glow.value;
+    const c = anim.chill.value;
     const k = 1 - f;
     // prettier-ignore
     return [
-      k * (1 - 0.35 * g), 0, 0, 0, f,
-      0, k, 0, 0, f + 0.3 * g,
-      0, 0, k * (1 - 0.35 * g), 0, f,
-      0, 0, 0, 1, 0,
+      k * (1 - 0.35 * g) * (1 - 0.22 * c), 0, 0, 0, f,
+      0, k * (1 - 0.1 * c), 0, 0, f + 0.3 * g + 0.04 * c,
+      0, 0, k * (1 - 0.35 * g), 0, f + 0.14 * c,
+      0, 0, 0, 1 - 0.5 * anim.ghost.value, 0,
     ];
   });
 
@@ -410,8 +411,57 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
             )}
           </Group>
         )}
+        <StatusFx anim={anim} clock={clock} height={rig.height} />
       </Group>
     </Skin.Provider>
+  );
+}
+
+const FLAME = 'M0 0Q-7 -4 -5 -12Q-3 -9 -1 -10Q-2 -17 3 -22Q2 -14 6 -11Q8 -6 5 0Z';
+
+/** Status visuals drawn on the character: flames, a blinding dust swirl, a magic bubble. */
+function StatusFx({ anim, clock, height }: { anim: PuppetAnim; clock: SharedValue<number>; height: number }) {
+  const burnOpacity = useDerivedValue(() => anim.burn.value * (1 - anim.dead.value));
+  const blindOpacity = useDerivedValue(() => anim.blind.value * (1 - anim.dead.value));
+  const barrierOpacity = useDerivedValue(() => anim.barrier.value * (0.75 + Math.sin(clock.value / 160) * 0.15));
+  const swirl = useDerivedValue(() => [{ translateY: -height - 4 }, { rotate: clock.value / 260 }, { scaleY: 0.45 }]);
+  const bubble = useDerivedValue(() => [{ translateY: -height * 0.5 }, { scale: 0.9 + anim.barrier.value * 0.1 + Math.sin(clock.value / 300) * 0.015 }]);
+  return (
+    <>
+      <Group opacity={burnOpacity}>
+        {[
+          [-14, -18, 0],
+          [10, -34, 1.7],
+          [-4, -52, 3.1],
+        ].map(([x, y, ph], i) => (
+          <Flame key={i} clock={clock} x={x!} y={y!} phase={ph!} />
+        ))}
+      </Group>
+      <Group opacity={blindOpacity} transform={swirl}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Circle key={i} cx={Math.cos((i / 5) * Math.PI * 2) * 20} cy={Math.sin((i / 5) * Math.PI * 2) * 20} r={3 + (i % 2)} color="#e9cf8a" />
+        ))}
+      </Group>
+      <Group opacity={barrierOpacity} transform={bubble}>
+        <Oval x={-48} y={-height * 0.62} width={96} height={height * 1.24} color="#9b5cff33" />
+        <Oval x={-48} y={-height * 0.62} width={96} height={height * 1.24} color="#d9c2ff" style="stroke" strokeWidth={2.5} />
+        <Path path={`M-30 ${-height * 0.4}Q-20 ${-height * 0.55} 0 ${-height * 0.58}`} color="#ffffffaa" style="stroke" strokeWidth={3} />
+      </Group>
+    </>
+  );
+}
+
+function Flame({ clock, x, y, phase }: { clock: SharedValue<number>; x: number; y: number; phase: number }) {
+  const transform = useDerivedValue(() => {
+    const f = Math.sin(clock.value / 70 + phase);
+    return [{ translateX: x }, { translateY: y }, { scaleX: 1 + f * 0.15 }, { scaleY: 1.1 + Math.cos(clock.value / 55 + phase) * 0.25 }];
+  });
+  return (
+    <Group transform={transform}>
+      <Path path={FLAME} color="#3a0f08" style="stroke" strokeWidth={1.6} />
+      <Path path={FLAME} color="#ff7a1a" />
+      <Path path={FLAME} color="#ffd35a" transform={[{ translateY: -1 }, { scale: 0.55 }]} />
+    </Group>
   );
 }
 

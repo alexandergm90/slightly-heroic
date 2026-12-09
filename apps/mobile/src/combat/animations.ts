@@ -56,6 +56,12 @@ export interface PuppetAnim {
   crownSlip: SharedValue<number>;
   /** 1 while below 30% HP: worried face. */
   lowHp: SharedValue<number>;
+  /** Status visuals, 0..1: on fire, frosted (blue tint), blinded (dust swirl), evasive (see-through), shielded (bubble). */
+  burn: SharedValue<number>;
+  chill: SharedValue<number>;
+  blind: SharedValue<number>;
+  ghost: SharedValue<number>;
+  barrier: SharedValue<number>;
 }
 
 const CHANNELS = [
@@ -77,6 +83,11 @@ const CHANNELS = [
   'tantrum',
   'crownSlip',
   'lowHp',
+  'burn',
+  'chill',
+  'blind',
+  'ghost',
+  'barrier',
 ] as const;
 
 export function usePuppetAnim(): PuppetAnim {
@@ -100,6 +111,11 @@ export function usePuppetAnim(): PuppetAnim {
   const tantrum = useSharedValue(0);
   const crownSlip = useSharedValue(0);
   const lowHp = useSharedValue(0);
+  const burn = useSharedValue(0);
+  const chill = useSharedValue(0);
+  const blind = useSharedValue(0);
+  const ghost = useSharedValue(0);
+  const barrier = useSharedValue(0);
   // Stable identity, so effects that depend on it don't restart every render.
   return useMemo(
     () => ({
@@ -123,8 +139,15 @@ export function usePuppetAnim(): PuppetAnim {
       tantrum,
       lowHp,
       crownSlip,
+      burn,
+      chill,
+      blind,
+      ghost,
+      barrier,
     }),
-    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer, tantrum, crownSlip, lowHp],
+    // prettier-ignore
+    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer, tantrum, crownSlip, lowHp,
+      burn, chill, blind, ghost, barrier],
   );
 }
 
@@ -215,6 +238,67 @@ export function playShieldBash(a: PuppetAnim, windupMs: number, speed: number): 
     withDelay(back, withTiming(18, { duration: snap, easing: Easing.in(Easing.quad) })),
     withDelay(t(120, speed), withTiming(0, { duration: settle })),
   );
+}
+
+/** Off-hand stab (second dagger): the back arm winds up and jabs forward. */
+export function playOffSwing(a: PuppetAnim, windupMs: number, speed: number): void {
+  const back = t(windupMs * 0.65, speed);
+  const snap = t(Math.max(60, windupMs * 0.35), speed);
+  a.offArm.value = withSequence(
+    withTiming(0.7, { duration: back, easing: Easing.out(Easing.quad) }),
+    withTiming(-1.7, { duration: snap, easing: Easing.in(Easing.cubic) }),
+    withDelay(t(80, speed), withTiming(0, { duration: t(220, speed) })),
+  );
+  a.lean.value = withSequence(
+    withTiming(-0.25, { duration: back }),
+    withTiming(0.55, { duration: snap, easing: Easing.in(Easing.cubic) }),
+    withDelay(t(80, speed), withTiming(0, { duration: t(260, speed) })),
+  );
+  a.nudge.value = withSequence(
+    withDelay(back, withTiming(10, { duration: snap })),
+    withDelay(t(80, speed), withTiming(0, { duration: t(260, speed) })),
+  );
+}
+
+/** Dirty Trick: a quick underhand fling from the off hand. */
+export function playThrow(a: PuppetAnim, windupMs: number, speed: number): void {
+  const back = t(windupMs * 0.6, speed);
+  const snap = t(windupMs * 0.4, speed);
+  a.offArm.value = withSequence(
+    withTiming(1.2, { duration: back }),
+    withTiming(-1.9, { duration: snap, easing: Easing.out(Easing.cubic) }),
+    withDelay(t(160, speed), withTiming(0, { duration: t(260, speed) })),
+  );
+  a.lean.value = withSequence(withTiming(-0.3, { duration: back }), withTiming(0.4, { duration: snap }), withTiming(0, { duration: t(300, speed) }));
+}
+
+/**
+ * Spellcasting: staff raised, leaning back while the spell gathers, then thrust forward on release.
+ * `releaseMs` is when the spell leaves the staff (battle-ms after the windup starts).
+ */
+export function playCast(a: PuppetAnim, windupMs: number, releaseMs: number, speed: number, big = false): void {
+  const gather = t(Math.max(60, releaseMs), speed);
+  const hold = t(Math.max(0, windupMs - releaseMs), speed);
+  a.arm.value = withSequence(
+    withTiming(big ? -2.1 : -1.5, { duration: gather, easing: Easing.out(Easing.quad) }),
+    withTiming(-0.9, { duration: t(90, speed), easing: Easing.in(Easing.cubic) }),
+    withDelay(hold + t(120, speed), withTiming(0, { duration: t(320, speed) })),
+  );
+  a.lean.value = withSequence(
+    withTiming(big ? -0.55 : -0.3, { duration: gather }),
+    withTiming(0.4, { duration: t(90, speed) }),
+    withDelay(hold + t(120, speed), withTiming(0, { duration: t(320, speed) })),
+  );
+  a.offArm.value = withSequence(
+    withTiming(-0.9, { duration: gather }),
+    withDelay(hold + t(200, speed), withTiming(0, { duration: t(320, speed) })),
+  );
+  if (big) a.eyes.value = withSequence(withTiming(1, { duration: gather }), withTiming(0, { duration: t(300, speed) }));
+}
+
+/** Fade a status visual in or out. */
+export function setStatusFx(a: PuppetAnim, key: 'burn' | 'chill' | 'blind' | 'ghost' | 'barrier', on: boolean, speed: number): void {
+  a[key].value = withTiming(on ? 1 : 0, { duration: t(on ? 160 : 260, speed) });
 }
 
 /** Second Wind: a deep breath, a flex, a green glow. */
@@ -447,13 +531,19 @@ export interface ProjectileAnim {
   progress: SharedValue<number>;
   from: SharedValue<{ x: number; y: number }>;
   to: SharedValue<{ x: number; y: number }>;
+  /** What is flying: 0 arrow, 1 magic bolt, 2 fireball. */
+  look: SharedValue<number>;
 }
+
+export type ProjectileLook = 'arrow' | 'bolt' | 'fireball';
+const LOOKS: Record<ProjectileLook, number> = { arrow: 0, bolt: 1, fireball: 2 };
 
 export function useProjectileAnim(): ProjectileAnim {
   const progress = useSharedValue(0);
   const from = useSharedValue({ x: 0, y: 0 });
   const to = useSharedValue({ x: 0, y: 0 });
-  return useMemo(() => ({ progress, from, to }), [progress, from, to]);
+  const look = useSharedValue(0);
+  return useMemo(() => ({ progress, from, to, look }), [progress, from, to, look]);
 }
 
 export const ARROW_FLIGHT_MS = 280;
@@ -464,19 +554,27 @@ export function fireArrow(
   to: { x: number; y: number },
   releaseInMs: number,
   speed: number,
+  look: ProjectileLook = 'arrow',
+  flightMs = ARROW_FLIGHT_MS,
 ): void {
   p.from.value = from;
   p.to.value = to;
+  p.look.value = LOOKS[look];
   cancelAnimation(p.progress);
   p.progress.value = 0;
   p.progress.value = withSequence(
     withDelay(
       t(releaseInMs, speed),
       withTiming(1, {
-        duration: t(ARROW_FLIGHT_MS, speed),
+        duration: t(flightMs, speed),
         easing: Easing.linear,
       }),
     ),
     withTiming(0, { duration: 0 }),
   );
+}
+
+export function resetProjectile(p: ProjectileAnim): void {
+  cancelAnimation(p.progress);
+  p.progress.value = 0;
 }

@@ -36,6 +36,102 @@ export const ABILITIES = {
     targetSelf: true,
     initialCooldownMs: 4000,
   },
+
+  // Rogue: fast, crit-heavy, dodges the big moments rather than stopping them.
+  twin_strike: {
+    id: 'twin_strike',
+    name: 'Twin Strike',
+    cooldownMs: 5000,
+    windupMs: 280,
+    damageMultiplier: 1.3,
+    hits: 2,
+    hitIntervalMs: 170,
+  },
+  dirty_trick: {
+    id: 'dirty_trick',
+    name: 'Dirty Trick',
+    cooldownMs: 9000,
+    windupMs: 240,
+    damageMultiplier: 0.5,
+    status: { id: 'blind', durationMs: 4500 },
+  },
+  evasion: {
+    id: 'evasion',
+    name: 'Evasion',
+    cooldownMs: 12000,
+    windupMs: 150,
+    targetSelf: true,
+    selfStatus: { id: 'evasive', durationMs: 3500 },
+    autoBelowHp: 0.9,
+    initialCooldownMs: 2000,
+  },
+
+  // Wizard: ranged burst, crowd control, and a shield instead of armour.
+  fireball: {
+    id: 'fireball',
+    name: 'Fireball',
+    cooldownMs: 6000,
+    windupMs: 700,
+    damageMultiplier: 2.1,
+    status: { id: 'burn', durationMs: 4000, tickDamage: 6, tickMs: 1000 },
+  },
+  frost_nova: {
+    id: 'frost_nova',
+    name: 'Frost Nova',
+    cooldownMs: 12000,
+    windupMs: 450,
+    damageMultiplier: 0.6,
+    area: true,
+    stunMs: 1500,
+    status: { id: 'chill', durationMs: 5000 },
+  },
+  arcane_barrier: {
+    id: 'arcane_barrier',
+    name: 'Arcane Barrier',
+    cooldownMs: 13000,
+    windupMs: 300,
+    targetSelf: true,
+    selfStatus: { id: 'barrier', durationMs: 8000, absorbPercent: 0.35 },
+    autoBelowHp: 0.95,
+    initialCooldownMs: 3000,
+  },
+
+  // Ranger: steady ranged damage, volleys for groups, and poultry-based crowd management.
+  piercing_shot: {
+    id: 'piercing_shot',
+    name: 'Piercing Shot',
+    cooldownMs: 6000,
+    windupMs: 650,
+    damageMultiplier: 2,
+    pierce: 1,
+  },
+  arrow_volley: {
+    id: 'arrow_volley',
+    name: 'Arrow Volley',
+    cooldownMs: 10000,
+    windupMs: 600,
+    damageMultiplier: 0.9,
+    area: true,
+  },
+  distracting_chicken: {
+    id: 'distracting_chicken',
+    name: 'Distracting Chicken',
+    cooldownMs: 13000,
+    windupMs: 400,
+    targetSelf: true,
+    initialCooldownMs: 2500,
+    summon: {
+      id: 'chicken',
+      name: 'Angry Chicken',
+      maxHp: 60,
+      damageMin: 2,
+      damageMax: 4,
+      attackIntervalMs: 1000,
+      windupMs: 300,
+      durationMs: 7000,
+      taunt: true,
+    },
+  },
 } satisfies Record<string, AbilitySpec>;
 
 export type AbilityKey = keyof typeof ABILITIES;
@@ -46,6 +142,15 @@ export const ABILITY_RARITY: Record<string, AbilityRarity> = {
   heavy_swing: 'common',
   shield_bash: 'common',
   second_wind: 'common',
+  twin_strike: 'common',
+  dirty_trick: 'common',
+  evasion: 'common',
+  fireball: 'common',
+  frost_nova: 'common',
+  arcane_barrier: 'common',
+  piercing_shot: 'common',
+  arrow_volley: 'common',
+  distracting_chicken: 'common',
 };
 
 // ─── Heroes ─────────────────────────────────────────────────────────────────
@@ -63,6 +168,61 @@ export const DEV_HERO: CombatantTemplate = {
   dodgeChance: 0.06,
   blockChance: 0.1,
   abilities: [ABILITIES.heavy_swing, ABILITIES.shield_bash, ABILITIES.second_wind],
+};
+
+export type HeroClass = 'warrior' | 'rogue' | 'wizard' | 'ranger';
+
+/** The four starter classes. Same dungeon, different ways of surviving it. */
+export const HERO_CLASSES: Record<HeroClass, CombatantTemplate & { label: string; blurb: string }> = {
+  warrior: { ...DEV_HERO, key: 'warrior', label: 'Warrior', blurb: 'Sword and shield. Blocks, stuns, outlasts.' },
+  rogue: {
+    key: 'rogue',
+    rig: 'hero',
+    label: 'Rogue',
+    blurb: 'Two daggers, fast hits, big crits. Dodges what it cannot stop.',
+    name: 'Sir Placeholder',
+    maxHp: 140,
+    damageMin: 8,
+    damageMax: 12,
+    attackIntervalMs: 1050,
+    windupMs: 260,
+    critChance: 0.25,
+    critMultiplier: 2,
+    dodgeChance: 0.15,
+    abilities: [ABILITIES.twin_strike, ABILITIES.dirty_trick, ABILITIES.evasion],
+  },
+  wizard: {
+    key: 'wizard',
+    rig: 'hero',
+    label: 'Wizard',
+    blurb: 'Fire, frost and a shiny shield. Fragile, but rarely touched.',
+    name: 'Sir Placeholder',
+    style: 'ranged',
+    maxHp: 130,
+    damageMin: 13,
+    damageMax: 18,
+    attackIntervalMs: 1900,
+    windupMs: 600,
+    critChance: 0.1,
+    dodgeChance: 0.04,
+    abilities: [ABILITIES.fireball, ABILITIES.frost_nova, ABILITIES.arcane_barrier],
+  },
+  ranger: {
+    key: 'ranger',
+    rig: 'hero',
+    label: 'Ranger',
+    blurb: 'Bow from a safe distance, volleys for crowds, and one very angry chicken.',
+    name: 'Sir Placeholder',
+    style: 'ranged',
+    maxHp: 140,
+    damageMin: 12,
+    damageMax: 17,
+    attackIntervalMs: 1600,
+    windupMs: 550,
+    critChance: 0.15,
+    dodgeChance: 0.1,
+    abilities: [ABILITIES.piercing_shot, ABILITIES.arrow_volley, ABILITIES.distracting_chicken],
+  },
 };
 
 // ─── Enemies ────────────────────────────────────────────────────────────────
@@ -149,7 +309,9 @@ export type EnemyKey = keyof typeof ENEMIES;
 // ─── Builders ───────────────────────────────────────────────────────────────
 
 function strip(t: CombatantTemplate): Omit<CombatantSpec, 'id' | 'team'> {
-  const { key: _key, rig: _rig, size: _size, ...stats } = t;
+  const { key: _key, rig: _rig, size: _size, ...stats } = t as CombatantTemplate & { label?: string; blurb?: string };
+  delete (stats as { label?: string }).label;
+  delete (stats as { blurb?: string }).blurb;
   return stats;
 }
 
@@ -197,6 +359,16 @@ export const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    key: 'mixed',
+    label: 'Mixed',
+    description: 'A guard holding the line while two archers take potshots.',
+    enemies: [
+      { key: 'goblin_brute', id: 'guard_1' },
+      { key: 'goblin_archer', id: 'archer_1' },
+      { key: 'goblin_archer', id: 'archer_2' },
+    ],
+  },
+  {
     key: 'boss',
     label: 'Boss',
     description: 'King Grubbert. Watch for the Royal Tantrum.',
@@ -207,11 +379,12 @@ export const SCENARIOS: Scenario[] = [
 export function scenarioSetup(
   scenario: Scenario,
   seed: number,
-  opts: Pick<BattleSetup, 'autoAbilities' | 'actions'> = {},
+  opts: Pick<BattleSetup, 'autoAbilities' | 'actions'> & { heroClass?: HeroClass } = {},
 ): BattleSetup {
+  const { heroClass = 'warrior', ...rest } = opts;
   return {
     seed,
-    ...opts,
-    combatants: [heroSpec(), ...scenario.enemies.map((e) => enemySpec(e.key, e.id))],
+    ...rest,
+    combatants: [heroSpec(HERO_CLASSES[heroClass]), ...scenario.enemies.map((e) => enemySpec(e.key, e.id))],
   };
 }

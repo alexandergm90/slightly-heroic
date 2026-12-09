@@ -37,6 +37,7 @@ export interface FxPool {
   crits: FxSlot[];
   auras: FxSlot[];
   rares: FxSlot[];
+  elements: FxSlot[];
 }
 
 export function useFxPool(): FxPool {
@@ -54,8 +55,13 @@ export function useFxPool(): FxPool {
   const a0 = useFxSlot();
   const r0 = useFxSlot();
   const r1 = useFxSlot();
+  const el0 = useFxSlot();
+  const el1 = useFxSlot();
+  const el2 = useFxSlot();
+  const el3 = useFxSlot();
   return useMemo(
     () => ({
+      elements: [el0, el1, el2, el3],
       crits: [c0],
       auras: [a0],
       rares: [r0, r1],
@@ -65,7 +71,7 @@ export function useFxPool(): FxPool {
       heals: [h0],
       quakes: [q0],
     }),
-    [s0, s1, s2, s3, sl0, sl1, b0, b1, h0, q0, c0, a0, r0, r1],
+    [s0, s1, s2, s3, sl0, sl1, b0, b1, h0, q0, c0, a0, r0, r1, el0, el1, el2, el3],
   );
 }
 
@@ -102,6 +108,20 @@ export const fx = {
   /** Rare/epic ability impact: a coloured star burst; epic adds a pillar of light. */
   rare: (pool: FxPool, x: number, y: number, s: number, tier: Tier, speed: number) =>
     play(pool.rares, x, y, s, TIER_CODE[tier], tier === 'epic' ? 760 : 560, speed),
+  /** Elemental impact: fire, frost shards, a cloud of sand, a feathery poof, arcane sparkle. */
+  element: (pool: FxPool, x: number, y: number, s: number, kind: Element, speed: number) =>
+    play(pool.elements, x, y, s, ELEMENT_CODE[kind], kind === 'poof' ? 620 : 520, speed),
+};
+
+export type Element = 'fire' | 'frost' | 'dust' | 'poof' | 'arcane';
+const ELEMENT_CODE: Record<Element, number> = { fire: 1, frost: 2, dust: 3, poof: 4, arcane: 5 };
+/** [outline, main, light] per element code. */
+const ELEMENT_COLORS: Record<number, [string, string, string]> = {
+  1: ['#3a0f08', '#ff6a1a', '#ffe27a'],
+  2: ['#0f2a4a', '#6cc8ff', '#eaf8ff'],
+  3: ['#3a2a12', '#c9a35a', '#f3e2b0'],
+  4: ['#3a3040', '#e8e0ee', '#ffffff'],
+  5: ['#2a1450', '#9b5cff', '#ecd4ff'],
 };
 
 export type Tier = 'rare' | 'epic';
@@ -376,9 +396,54 @@ function RareHit({ slot }: { slot: FxSlot }) {
 }
 
 /** All effect slots, drawn above the characters. */
+const PUFF = 'M-13 3Q-22 -8 -9 -9Q-3 -21 4 -11Q18 -13 13 0Q17 12 4 9Q-8 17 -13 3Z';
+const SHARDS = Array.from({ length: 7 }, (_, i) => (i / 7) * Math.PI * 2 + 0.3);
+
+function ElementBurst({ slot }: { slot: FxSlot }) {
+  const outline = useDerivedValue(() => (ELEMENT_COLORS[slot.at.value.f] ?? ELEMENT_COLORS[4]!)[0]);
+  const main = useDerivedValue(() => (ELEMENT_COLORS[slot.at.value.f] ?? ELEMENT_COLORS[4]!)[1]);
+  const light = useDerivedValue(() => (ELEMENT_COLORS[slot.at.value.f] ?? ELEMENT_COLORS[4]!)[2]);
+  const transform = useDerivedValue(() => {
+    const { x, y, s } = slot.at.value;
+    return [{ translateX: x }, { translateY: y }, { scale: s }];
+  });
+  const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : 1 - slot.p.value ** 2));
+  const puff = useDerivedValue(() => [{ scale: 1 + slot.p.value * 1.6 }]);
+  const ringR = useDerivedValue(() => 8 + slot.p.value * 34);
+  return (
+    <Group transform={transform} opacity={opacity}>
+      <Circle cx={0} cy={0} r={ringR} color={main} style="stroke" strokeWidth={3} />
+      <Group transform={puff}>
+        <Path path={PUFF} color={outline} style="stroke" strokeWidth={2.5} />
+        <Path path={PUFF} color={main} />
+        <Path path={PUFF} color={light} transform={[{ scale: 0.55 }]} />
+      </Group>
+      {SHARDS.map((a, i) => (
+        <Shard key={i} slot={slot} angle={a} color={i % 2 ? light : main} outline={outline} />
+      ))}
+    </Group>
+  );
+}
+
+function Shard({ slot, angle, color, outline }: { slot: FxSlot; angle: number; color: SharedValue<string>; outline: SharedValue<string> }) {
+  const transform = useDerivedValue(() => {
+    const d = 10 + slot.p.value * 38;
+    return [{ translateX: Math.cos(angle) * d }, { translateY: Math.sin(angle) * d - slot.p.value * 8 }, { rotate: angle + slot.p.value * 3 }];
+  });
+  return (
+    <Group transform={transform}>
+      <Path path="M-4 0L0 -5 4 0 0 5Z" color={outline} style="stroke" strokeWidth={1.5} />
+      <Path path="M-4 0L0 -5 4 0 0 5Z" color={color} />
+    </Group>
+  );
+}
+
 export function EffectsLayer({ pool }: { pool: FxPool }) {
   return (
     <Group>
+      {pool.elements.map((q, i) => (
+        <ElementBurst key={`el${i}`} slot={q} />
+      ))}
       {pool.auras.map((q, i) => (
         <Aura key={`a${i}`} slot={q} />
       ))}

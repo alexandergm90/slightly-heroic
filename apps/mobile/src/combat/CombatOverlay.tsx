@@ -112,6 +112,8 @@ const FLOATER_STYLE: Record<FloaterKind, { color: string; size: number; rise: nu
   block: { color: '#c9c9c9', size: 18, rise: 45 },
   info: { color: '#f3e9d2', size: 15, rise: 40 },
   warn: { color: '#ff6b5a', size: 32, rise: 60 },
+  dot: { color: '#ff9a3c', size: 18, rise: 40 },
+  status: { color: '#d7c6ff', size: 15, rise: 48 },
 };
 
 /** "-16" that pops, drifts up and fades. Crits are bigger, gold, and bounce harder. */

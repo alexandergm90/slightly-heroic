@@ -2,6 +2,7 @@
 import { useImage } from '@shopify/react-native-skia';
 
 export const parts = {
+  'characters/chicken/body': { image: require('../../../assets/art/characters/chicken/body.png'), x: -26, y: -45, w: 56, h: 50 },
   'characters/goblin/armBack': { image: require('../../../assets/art/characters/goblin/armBack.png'), x: 2, y: -73, w: 41, h: 36 },
   'characters/goblin/armFront': { image: require('../../../assets/art/characters/goblin/armFront.png'), x: -30, y: -73, w: 26, h: 40 },
   'characters/goblin/eyes_dead': { image: require('../../../assets/art/characters/goblin/eyes_dead.png'), x: 1, y: -100, w: 14, h: 14 },
@@ -43,6 +44,7 @@ export const parts = {
   'items/bucket_helmet': { image: require('../../../assets/art/items/bucket_helmet.png'), x: -23, y: -116, w: 46, h: 21 },
   'items/coffee_mug': { image: require('../../../assets/art/items/coffee_mug.png'), x: -12, y: -73, w: 44, h: 45 },
   'items/cooking_pot_helmet': { image: require('../../../assets/art/items/cooking_pot_helmet.png'), x: -44, y: -122, w: 68, h: 30 },
+  'items/crooked_staff': { image: require('../../../assets/art/items/crooked_staff.png'), x: -22, y: -128, w: 40, h: 112 },
   'items/goblin_club': { image: require('../../../assets/art/items/goblin_club.png'), x: -19, y: -70, w: 63, h: 39 },
   'items/goblin_supervisor_helmet': { image: require('../../../assets/art/items/goblin_supervisor_helmet.png'), x: -32, y: -130, w: 57, h: 36 },
   'items/green_hood': { image: require('../../../assets/art/items/green_hood.png'), x: -30, y: -114, w: 53, h: 42 },
@@ -56,6 +58,8 @@ export const parts = {
   'items/patched_leather_trousers/legFront': { image: require('../../../assets/art/items/patched_leather_trousers/legFront.png'), x: -12, y: -48, w: 51, h: 50 },
   'items/plank_shield': { image: require('../../../assets/art/items/plank_shield.png'), x: 18, y: -85, w: 34, h: 50 },
   'items/pot_lid_shield': { image: require('../../../assets/art/items/pot_lid_shield.png'), x: 16, y: -71, w: 30, h: 46 },
+  'items/rusty_dagger': { image: require('../../../assets/art/items/rusty_dagger.png'), x: -18, y: -59, w: 52, h: 20 },
+  'items/rusty_dagger_off': { image: require('../../../assets/art/items/rusty_dagger_off.png'), x: 19, y: -67, w: 54, h: 24 },
   'items/rusty_work_sword': { image: require('../../../assets/art/items/rusty_work_sword.png'), x: -23, y: -63, w: 77, h: 25 },
   'items/starter_boots/legBack': { image: require('../../../assets/art/items/starter_boots/legBack.png'), x: -37, y: -48, w: 45, h: 50 },
   'items/starter_boots/legFront': { image: require('../../../assets/art/items/starter_boots/legFront.png'), x: -12, y: -48, w: 51, h: 50 },
@@ -67,6 +71,7 @@ export const parts = {
   'items/tin_can_cuirass/torso': { image: require('../../../assets/art/items/tin_can_cuirass/torso.png'), x: -23, y: -81, w: 44, h: 54 },
   'items/tin_greaves/legBack': { image: require('../../../assets/art/items/tin_greaves/legBack.png'), x: -37, y: -48, w: 45, h: 50 },
   'items/tin_greaves/legFront': { image: require('../../../assets/art/items/tin_greaves/legFront.png'), x: -12, y: -48, w: 51, h: 50 },
+  'items/wizard_hat': { image: require('../../../assets/art/items/wizard_hat.png'), x: -40, y: -158, w: 66, h: 64 },
   'items/worn_bow': { image: require('../../../assets/art/items/worn_bow.png'), x: -17, y: -77, w: 42, h: 70 },
 } as const;
 
@@ -74,6 +79,7 @@ export type PartId = keyof typeof parts;
 
 export function usePartImages(onError: (error: Error) => void) {
   return {
+    'characters/chicken/body': useImage(parts['characters/chicken/body'].image, onError),
     'characters/goblin/armBack': useImage(parts['characters/goblin/armBack'].image, onError),
     'characters/goblin/armFront': useImage(parts['characters/goblin/armFront'].image, onError),
     'characters/goblin/eyes_dead': useImage(parts['characters/goblin/eyes_dead'].image, onError),
@@ -115,6 +121,7 @@ export function usePartImages(onError: (error: Error) => void) {
     'items/bucket_helmet': useImage(parts['items/bucket_helmet'].image, onError),
     'items/coffee_mug': useImage(parts['items/coffee_mug'].image, onError),
     'items/cooking_pot_helmet': useImage(parts['items/cooking_pot_helmet'].image, onError),
+    'items/crooked_staff': useImage(parts['items/crooked_staff'].image, onError),
     'items/goblin_club': useImage(parts['items/goblin_club'].image, onError),
     'items/goblin_supervisor_helmet': useImage(parts['items/goblin_supervisor_helmet'].image, onError),
     'items/green_hood': useImage(parts['items/green_hood'].image, onError),
@@ -128,6 +135,8 @@ export function usePartImages(onError: (error: Error) => void) {
     'items/patched_leather_trousers/legFront': useImage(parts['items/patched_leather_trousers/legFront'].image, onError),
     'items/plank_shield': useImage(parts['items/plank_shield'].image, onError),
     'items/pot_lid_shield': useImage(parts['items/pot_lid_shield'].image, onError),
+    'items/rusty_dagger': useImage(parts['items/rusty_dagger'].image, onError),
+    'items/rusty_dagger_off': useImage(parts['items/rusty_dagger_off'].image, onError),
     'items/rusty_work_sword': useImage(parts['items/rusty_work_sword'].image, onError),
     'items/starter_boots/legBack': useImage(parts['items/starter_boots/legBack'].image, onError),
     'items/starter_boots/legFront': useImage(parts['items/starter_boots/legFront'].image, onError),
@@ -139,6 +148,7 @@ export function usePartImages(onError: (error: Error) => void) {
     'items/tin_can_cuirass/torso': useImage(parts['items/tin_can_cuirass/torso'].image, onError),
     'items/tin_greaves/legBack': useImage(parts['items/tin_greaves/legBack'].image, onError),
     'items/tin_greaves/legFront': useImage(parts['items/tin_greaves/legFront'].image, onError),
+    'items/wizard_hat': useImage(parts['items/wizard_hat'].image, onError),
     'items/worn_bow': useImage(parts['items/worn_bow'].image, onError),
   };
 }

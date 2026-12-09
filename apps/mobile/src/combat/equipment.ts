@@ -118,6 +118,14 @@ export const ITEMS: Record<string, ItemArt> = {
   },
 
   // Drawn for goblins; the hero can wear them too (boss loot!)
+  // Class starter kits (placeholder art, see docs/class-art-prompt.md).
+  rusty_dagger: { id: 'rusty_dagger', name: 'Rusty Dagger', slot: 'mainHand', drawnFor: 'hero', art: 'items/rusty_dagger' },
+  rusty_dagger_off: { id: 'rusty_dagger_off', name: 'Spare Rusty Dagger', slot: 'offHand', drawnFor: 'hero', art: 'items/rusty_dagger_off' },
+  crooked_staff: { id: 'crooked_staff', name: 'Crooked Staff', slot: 'mainHand', drawnFor: 'hero', art: 'items/crooked_staff' },
+  wizard_hat: { id: 'wizard_hat', name: 'Slightly Pointy Hat', slot: 'head', drawnFor: 'hero', art: 'items/wizard_hat' },
+  worn_bow: { id: 'worn_bow', name: 'Worn Bow', slot: 'mainHand', drawnFor: 'goblin', art: 'items/worn_bow' },
+  green_hood: { id: 'green_hood', name: 'Green Hood', slot: 'head', drawnFor: 'goblin', art: 'items/green_hood' },
+
   pot_lid_shield: { id: 'pot_lid_shield', name: 'Pot Lid', slot: 'offHand', drawnFor: 'goblin', art: 'items/pot_lid_shield' },
   management_stick: {
     id: 'management_stick',
@@ -166,35 +174,29 @@ export function dress(rig: PuppetRig, body: Body, loadout: Loadout): PuppetRig {
   return out;
 }
 
-const starter: Loadout = {
-  head: 'cooking_pot_helmet',
-  chest: 'starter_tunic',
-  legs: 'starter_boots',
-  mainHand: 'rusty_work_sword',
-  offHand: 'plank_shield',
+export type HeroClassKey = 'warrior' | 'rogue' | 'wizard' | 'ranger';
+
+/** What each class carries no matter which outfit it wears, plus the hat its starter outfit comes with. */
+export const CLASS_KITS: Record<HeroClassKey, { weapons: Loadout; hat: string | null; ranged: boolean }> = {
+  warrior: { weapons: { mainHand: 'rusty_work_sword', offHand: 'plank_shield' }, hat: 'cooking_pot_helmet', ranged: false },
+  rogue: { weapons: { mainHand: 'rusty_dagger', offHand: 'rusty_dagger_off' }, hat: null, ranged: false },
+  wizard: { weapons: { mainHand: 'crooked_staff', offHand: null }, hat: 'wizard_hat', ranged: true },
+  ranger: { weapons: { mainHand: 'worn_bow', offHand: null }, hat: 'green_hood', ranged: true },
 };
 
-/** Test outfits for the playground's gear button. */
+/** Test outfits for the playground's outfit button: armour and headgear only, so they fit every class. */
 export const HERO_LOADOUTS: { name: string; loadout: Loadout }[] = [
-  { name: 'Starter', loadout: starter },
+  { name: 'Starter', loadout: { chest: 'starter_tunic', legs: 'starter_boots' } },
   {
     name: 'Leather',
-    loadout: {
-      ...starter,
-      head: 'goblin_supervisor_helmet',
-      chest: 'patched_leather_jerkin',
-      legs: 'patched_leather_trousers',
-      offHand: 'pot_lid_shield',
-    },
+    loadout: { head: 'goblin_supervisor_helmet', chest: 'patched_leather_jerkin', legs: 'patched_leather_trousers' },
   },
-  {
-    name: 'Royal loot',
-    loadout: {
-      ...starter,
-      head: 'grubbert_crown',
-      chest: 'tin_can_cuirass',
-      legs: 'tin_greaves',
-      mainHand: 'management_stick',
-    },
-  },
+  { name: 'Royal loot', loadout: { head: 'grubbert_crown', chest: 'tin_can_cuirass', legs: 'tin_greaves' } },
 ];
+
+/** The full loadout for a class wearing an outfit. The starter outfit wears the class's own hat. */
+export function classLoadout(cls: HeroClassKey, outfit: number): Loadout {
+  const kit = CLASS_KITS[cls];
+  const o = HERO_LOADOUTS[outfit]!.loadout;
+  return { head: kit.hat, ...o, ...kit.weapons };
+}
