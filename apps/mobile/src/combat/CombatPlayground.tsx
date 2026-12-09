@@ -648,7 +648,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                 // Big characters shout from beside their head (towards the hero), not above it.
                 const charH = -headTop(s, layout.sceneScale, 0);
                 // Side bubbles grow down from the cleared overhead position.
-                const bubbleAt = boss ? { left: -charH * 0.55, top: 0 } : { left: 0, top: -6 };
+                const bubbleAt = boss ? { left: -charH * 0.3, top: -charH * 0.04 } : { left: 0, top: -6 };
                 const isTarget = targetId === s.id && aliveEnemies.length > 1 && f.hp > 0;
                 return (
                   <Follow key={`hud-${s.id}`} anim={anims[s.id]!} dy={top} passThrough>
