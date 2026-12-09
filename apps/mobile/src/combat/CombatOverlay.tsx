@@ -387,7 +387,8 @@ export function AbilityButton({
         {urgent && ready && <Animated.View style={[styles.urgent, alert]} />}
         {ready && <Image source={ui.card_glow} style={fillImage} resizeMode="stretch" />}
         <View style={styles.iconWell}>
-          <Image source={icon} style={fillImage} resizeMode="stretch" />
+          {/* Square art in a wide slot: crop top and bottom rather than squash it. */}
+          <Image source={icon} style={fillImage} resizeMode="cover" />
           {ready && <Image source={ui.card_glow} style={[fillImage, { opacity: urgent ? 0.42 : 0.13 }]} resizeMode="stretch" />}
           <Animated.View pointerEvents="none" style={[styles.curtain, curtain]} />
           {!ready && <InkText text={Math.ceil(remaining / 1000) + 's'} weight={2.2} style={styles.cooldown} />}
