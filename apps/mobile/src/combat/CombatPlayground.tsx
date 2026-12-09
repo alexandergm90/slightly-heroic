@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import type { CombatEvent } from '@slightly-heroic/combat';
-import { SCENARIOS } from '@slightly-heroic/game-data';
+import { ABILITY_RARITY, SCENARIOS, type AbilityRarity } from '@slightly-heroic/game-data';
 import { getBattle, useCombatStore, type Speed } from '../stores/combatStore';
 import { useDevCharacter } from '../stores/devCharacterStore';
 import { colors } from '../theme';
@@ -76,6 +76,27 @@ const HERO_PORTRAITS: Record<string, number> = {
 };
 /** Scene-space y below which overhead UI must stay (the boss bar lives above it). */
 const BOSS_BAR_CLEARANCE = 96;
+/** One-liners, keyed by event. Enemy lines can be overridden per rig. */
+const LINES = {
+  heroCrit: ['Ha! Textbook.', 'Did you see that?!', 'I meant to do that.', 'Nailed it!'],
+  heroDodge: ['Missed me!', 'Too slow!', 'Whoa, close one.'],
+  heroLow: ['This is fine.', 'Just a flesh wound!', 'I had a plan for this...'],
+  heroHeal: ['Second wind... or third?', 'Walk it off, walk it off.'],
+  heroKill: ['Next!', 'Who\'s next?', 'Slightly heroic!'],
+  heroWin: ['Slightly heroic!', 'Put that on my CV.', 'Easy. Mostly.'],
+  enemyOuch: ['Ow! My everything!', 'That\'s going in my report!', 'Not the face!'],
+  enemyDodge: ['Nyeh nyeh!', 'Missed!', 'Ha! Blind as a mole.'],
+  enemyDeath: ['Tell my manager...', 'I quit!', 'Worth it.', 'Ugh, Mondays.'],
+  enemyWin: ['Promotion!', 'Who\'s the hero now?', 'Back to work, lads.'],
+  internDeath: ['My internship!', 'Do I still get the reference letter?'],
+  internOuch: ['Is this in my contract?!', 'I\'m just the intern!'],
+  bossLow: ['My royal knees!', 'Guards! GUARDS?!', 'This is treason!'],
+  bossDeath: ['This is... inconvenient.'],
+  bossWin: ['Long live ME!'],
+} as const;
+type LineKey = keyof typeof LINES;
+const pick = (lines: readonly string[]) => lines[Math.floor(Math.random() * lines.length)]!;
+const TIERS: AbilityRarity[] = ['common', 'rare', 'epic'];
 const TANTRUM_LINES = ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', 'MY CAVE! MY RULES!'];
 
 type Images = ReturnType<typeof usePartImages>;
@@ -134,6 +155,28 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
   const { runId, scenario, seed, speed, auto, fighters, enemyIds, targetId, abilities, casts, stunned, floaters, outcome, paused, cleared } =
     store;
   const [logOpen, setLogOpen] = useState(false);
+  // Dev preview: show every hero ability with rare/epic effects.
+  const [tierPreview, setTierPreview] = useState(0);
+  const tierRef = useRef(tierPreview);
+  useEffect(() => {
+    tierRef.current = tierPreview;
+  }, [tierPreview]);
+
+  // Barks: occasional one-liners in speech bubbles. One at a time, with a cooldown, so they stay special.
+  const [bark, setBark] = useState<{ id: number; who: string; text: string; tone: 'shout' | 'meek' } | null>(null);
+  const barkState = useRef({ until: 0, next: 0, id: 0, once: new Set<string>() });
+  const say = useCallback((who: string, key: LineKey, chance: number, opts: { force?: boolean; once?: string; meek?: boolean } = {}) => {
+    const b = barkState.current;
+    const now = performance.now();
+    if (opts.once && b.once.has(opts.once)) return;
+    if (!opts.force && (now < b.next || Math.random() > chance)) return;
+    if (opts.once) b.once.add(opts.once);
+    const id = ++b.id;
+    b.until = now + 1700;
+    b.next = now + 3800;
+    setBark({ id, who, text: pick(LINES[key]), tone: opts.meek ? 'meek' : 'shout' });
+    setTimeout(() => setBark((cur) => (cur?.id === id ? null : cur)), 1700);
+  }, []);
   const hero = useDevCharacter();
 
   const [scene, setScene] = useState({ w: 0, h: 0 });
@@ -226,6 +269,24 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       if (s) resetPuppet(a, s.x, s.y);
     }
 
+    barkState.current.once.clear();
+    barkState.current.next = 0;
+    const rigOf = (id: string) => useCombatStore.getState().fighters[id]?.rig ?? '';
+    const isBoss = (id: string) => !!slots[id]?.rig.tantrums;
+    const tierOf = (actionId?: string): AbilityRarity =>
+      tierRef.current ? TIERS[tierRef.current]! : ((actionId && ABILITY_RARITY[actionId]) || 'common');
+    /** Worried face below 30% HP, plus a one-time "uh oh" line. */
+    const checkLow = (id: string, hp: number) => {
+      const f = useCombatStore.getState().fighters[id];
+      const a = anims[id];
+      if (!f || !a) return;
+      const low = hp > 0 && hp / f.maxHp < 0.3;
+      a.lowHp.value = low ? 1 : 0;
+      if (!low) return;
+      if (id === 'hero') say('hero', 'heroLow', 1, { once: 'heroLow', meek: true });
+      else if (isBoss(id)) say(id, 'bossLow', 1, { once: 'bossLow' });
+    };
+
     let engagedWith: string | null = null; // the enemy the hero is standing in front of
     const away = new Set<string>(); // enemies that ran over to the hero
     const sp = () => speedRef.current;
@@ -282,6 +343,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           if (!a) break;
           const dur = e.impactAt - e.timestamp;
           if (e.sourceId === 'hero') {
+            const tier = e.actionId ? tierOf(e.actionId) : 'common';
+            if (tier !== 'common') fx.aura(fxPool, a.posX.value, a.posY.value, layout.sceneScale, tier, dur, sp());
             if (e.actionId === 'second_wind') {
               playSecondWind(a, dur, sp());
               break;
@@ -361,13 +424,27 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             else if (bash) fx.burst(fxPool, at.x, at.y - 10 * at.scale, at.scale, sp());
             else if (e.kind === 'special') fx.burst(fxPool, at.x, at.y, at.scale * 1.3, sp());
             if (!slam && !bash) fx.spark(fxPool, at.x, at.y, at.scale * (e.blocked ? 0.6 : e.critical ? 1.6 : heavy ? 1.3 : 1), sp());
+            const tier = e.sourceId === 'hero' && e.kind === 'ability' ? tierOf(e.actionId) : 'common';
+            if (tier !== 'common') fx.rare(fxPool, at.x, at.y, layout.sceneScale, tier, sp());
+            if (e.critical) fx.crit(fxPool, at.x, at.y, at.scale, sp());
             if (e.critical || slam) {
               // Hit-pause: hold the battle clock for a beat and punch the camera in.
-              pauseUntil = performance.now() + 90;
-              camera.punch(cam, at.x, at.y, slam ? 0.08 : 0.045, sp());
+              pauseUntil = performance.now() + (e.critical ? 150 : 90);
+              camera.punch(cam, at.x, at.y, slam ? 0.08 : 0.07, sp());
             }
           }
-          if (!e.dodged) bump(slam ? 16 : e.kind === 'special' ? 12 : e.critical ? 9 : heavy ? 6 : bash ? 5 : e.blocked ? 1.5 : 2.5);
+          if (!e.dodged) bump(slam ? 16 : e.kind === 'special' ? 12 : e.critical ? 12 : heavy ? 6 : bash ? 5 : e.blocked ? 1.5 : 2.5);
+          if (!e.dodged) checkLow(e.targetId, e.targetHp);
+          // Reactions.
+          if (e.dodged) {
+            if (e.targetId === 'hero') say('hero', 'heroDodge', 0.35);
+            else if (!isBoss(e.targetId)) say(e.targetId, 'enemyDodge', 0.35);
+          } else if (e.critical && e.targetHp > 0) {
+            if (e.sourceId === 'hero') {
+              if (Math.random() < 0.55) say('hero', 'heroCrit', 0.8);
+              else if (!isBoss(e.targetId)) say(e.targetId, rigOf(e.targetId) === 'goblin_intern' ? 'internOuch' : 'enemyOuch', 0.8);
+            }
+          }
           break;
         }
         case 'HEAL': {
@@ -376,6 +453,10 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             playHeal(a, sp());
             const s = slots[e.targetId]!;
             fx.heal(fxPool, a.posX.value, a.posY.value - 20 * layout.sceneScale, layout.sceneScale * s.size, sp());
+            const tier = e.targetId === 'hero' ? tierOf(e.actionId) : 'common';
+            if (tier !== 'common') fx.rare(fxPool, a.posX.value, a.posY.value - 55 * layout.sceneScale, layout.sceneScale, tier, sp());
+            checkLow(e.targetId, e.targetHp);
+            if (e.targetId === 'hero') say('hero', 'heroHeal', 0.4);
           }
           break;
         }
@@ -409,16 +490,26 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           const a = anims[e.targetId];
           if (a) playDeath(a, sp());
           if (slots[e.targetId]?.rig.tantrums) camera.relax(cam, sp());
+          if (a) a.lowHp.value = 0;
+          if (isBoss(e.targetId)) say(e.targetId, 'bossDeath', 1, { force: true, meek: true });
+          else if (e.targetId !== 'hero') {
+            const intern = rigOf(e.targetId) === 'goblin_intern';
+            if (Math.random() < 0.6) say(e.targetId, intern ? 'internDeath' : 'enemyDeath', 1, { meek: true });
+            else say('hero', 'heroKill', 0.6);
+          }
           if (engagedWith === e.targetId) engagedWith = null;
           break;
         }
         case 'BATTLE_END': {
           const outcomeNow = e.outcome;
           setTimeout(() => {
-            if (outcomeNow === 'victory') playVictory(heroAnim);
-            else if (outcomeNow === 'defeat') {
-              for (const id of Object.keys(anims))
-                if (id !== 'hero' && (useCombatStore.getState().fighters[id]?.hp ?? 0) > 0) playVictory(anims[id]!);
+            if (outcomeNow === 'victory') {
+              playVictory(heroAnim);
+              say('hero', 'heroWin', 1, { force: true });
+            } else if (outcomeNow === 'defeat') {
+              const alive = Object.keys(anims).filter((id) => id !== 'hero' && (useCombatStore.getState().fighters[id]?.hp ?? 0) > 0);
+              for (const id of alive) playVictory(anims[id]!);
+              if (alive[0]) say(alive[0], isBoss(alive[0]) ? 'bossWin' : 'enemyWin', 1, { force: true });
             }
             finish(outcomeNow);
           }, 900 / sp());
@@ -450,7 +541,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // Restart on a new battle or when the scene is laid out again.
-  }, [runId, layout, slots, anims, arrows, heroAnim, battleTime, shake, fxPool, cam, applyEvent, setNow, finish]);
+  }, [runId, layout, slots, anims, arrows, heroAnim, battleTime, shake, fxPool, cam, applyEvent, setNow, finish, say]);
 
   // HUD overlays follow the same camera zoom as the Skia scene.
   const camStyle = useAnimatedStyle(() => {
@@ -517,6 +608,20 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               h={scene.h}
             />
 
+            {/* Under the overlays, so the winner's one-liner and late numbers stay readable. */}
+            {outcome && (
+              <OutcomeBanner
+                key={runId}
+                outcome={outcome}
+                onReplay={() => store.start({ seed })}
+                onNext={() => {
+                  const i = SCENARIOS.findIndex((r) => r.key === scenario.key);
+                  store.start({ scenarioKey: SCENARIOS[outcome === 'victory' ? (i + 1) % SCENARIOS.length : i]!.key });
+                }}
+                nextLabel={outcome === 'victory' ? 'Next room' : 'New fight'}
+              />
+            )}
+
             <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, camStyle]}>
               {/* Tap an enemy to focus it */}
               {layout.enemies.map((s) => (
@@ -555,6 +660,11 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                         />
                       </View>
                     )}
+                    {bark?.who === s.id && !(s.rig.tantrums && (casts[s.id] || stunned[s.id])) && (
+                      <View key={bark.id} style={{ position: 'absolute', ...bubbleAt }}>
+                        <SpeechBubble text={bark.text} tone={bark.tone} tail={boss ? 'right' : 'down'} />
+                      </View>
+                    )}
                     {s.rig.tantrums && f.hp > 0 && stunned[s.id] && (
                       <View style={{ position: 'absolute', ...bubbleAt }}>
                         <SpeechBubble text="Who turned off the lights?!" tone="meek" tail={boss ? 'right' : 'down'} />
@@ -571,6 +681,14 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                 );
               })}
 
+              {bark?.who === 'hero' && (
+                <Follow anim={heroAnim} dy={Math.max(headTop(layout.hero, layout.sceneScale, 0) - 14, BOSS_BAR_CLEARANCE - layout.hero.y)} passThrough>
+                  <View key={bark.id} style={{ position: 'absolute', left: 0, top: -6 }}>
+                    <SpeechBubble text={bark.text} tone={bark.tone} />
+                  </View>
+                </Follow>
+              )}
+
               {floaters.map((fl) => {
                 const s = slots[fl.targetId];
                 const a = anims[fl.targetId];
@@ -582,7 +700,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                     dy={Math.max(headTop(s, layout.sceneScale, 0) - 40, BOSS_BAR_CLEARANCE + (boss && s.rig.tantrums ? 48 : 10) - s.y)}
                     passThrough
                   >
-                    <FloatingText id={fl.id} x={0} y={0} text={fl.text} kind={fl.kind} onDone={store.removeFloater} />
+                    <FloatingText id={fl.id} x={0} y={0} text={fl.text} kind={fl.kind} lane={fl.lane} onDone={store.removeFloater} />
                   </Follow>
                 );
               })}
@@ -610,18 +728,6 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               </View>
             )}
 
-            {outcome && (
-              <OutcomeBanner
-                key={runId}
-                outcome={outcome}
-                onReplay={() => store.start({ seed })}
-                onNext={() => {
-                  const i = SCENARIOS.findIndex((r) => r.key === scenario.key);
-                  store.start({ scenarioKey: SCENARIOS[outcome === 'victory' ? (i + 1) % SCENARIOS.length : i]!.key });
-                }}
-                nextLabel={outcome === 'victory' ? 'Next room' : 'New fight'}
-              />
-            )}
           </>
         )}
       </View>
@@ -688,6 +794,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           onNew={() => store.start()}
           outfit={HERO_LOADOUTS[gear]!.name}
           onOutfit={() => setGear((g) => (g + 1) % HERO_LOADOUTS.length)}
+          tier={TIERS[tierPreview]!}
+          onTier={() => setTierPreview((t) => (t + 1) % TIERS.length)}
           onLeave={() => {
             store.setPaused(false);
             router.back();

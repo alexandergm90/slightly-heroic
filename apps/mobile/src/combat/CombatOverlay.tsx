@@ -105,7 +105,7 @@ export function HealthBar({
 
 const FLOATER_STYLE: Record<FloaterKind, { color: string; size: number; rise: number }> = {
   damage: { color: '#ffffff', size: 22, rise: 55 },
-  crit: { color: colors.gold, size: 34, rise: 70 },
+  crit: { color: '#ffd22e', size: 42, rise: 70 },
   big: { color: '#ffb347', size: 30, rise: 65 },
   heal: { color: colors.heal, size: 24, rise: 55 },
   miss: { color: '#b8d8ff', size: 20, rise: 45 },
@@ -121,6 +121,7 @@ export function FloatingText({
   y,
   text,
   kind,
+  lane = 0,
   onDone,
 }: {
   id: number;
@@ -128,11 +129,15 @@ export function FloatingText({
   y: number;
   text: string;
   kind: FloaterKind;
+  /** Stacking slot: each lane sits higher and a little to one side. */
+  lane?: number;
   /** Must be stable. */
   onDone: (id: number) => void;
 }) {
   const p = useSharedValue(0);
-  const drift = ((id * 37) % 31) - 15;
+  const drift = ((id * 37) % 13) - 6;
+  const laneX = [0, -26, 26, -13, 13][lane % 5]!;
+  const laneY = -lane * 25;
   const look = FLOATER_STYLE[kind];
   const punchy = kind === 'crit' || kind === 'warn' || kind === 'big';
 
@@ -160,8 +165,15 @@ export function FloatingText({
   });
 
   return (
-    <Animated.View pointerEvents="none" style={[styles.floater, { left: x - 70, top: y }, style]}>
-      <InkText text={text} weight={look.size * 0.095} style={[styles.floaterText, { color: look.color, fontSize: look.size }]} />
+    <Animated.View pointerEvents="none" style={[styles.floater, { left: x + laneX - 70, top: y + laneY }, style]}>
+      {kind === 'crit' && (
+        <View style={styles.critLabelWrap}>
+          <InkText text="CRITICAL!" weight={1.4} style={[styles.floaterText, styles.critLabel]} />
+        </View>
+      )}
+      <View>
+        <InkText text={text} weight={look.size * 0.095} style={[styles.floaterText, { color: look.color, fontSize: look.size }]} />
+      </View>
     </Animated.View>
   );
 }
@@ -456,6 +468,8 @@ const styles = StyleSheet.create({
   bannerBtn: { paddingHorizontal: 17, paddingVertical: 10 },
   bannerBtnText: { color: '#170f14', fontFamily: 'Bree', fontSize: 15 },
   floater: { position: 'absolute', width: 140, alignItems: 'center' },
+  critLabel: { color: '#ff5a3c', fontSize: 14, letterSpacing: 1 },
+  critLabelWrap: { marginBottom: -8 },
   floaterText: {
     fontFamily: 'Bree',
     fontWeight: '900',

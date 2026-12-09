@@ -281,12 +281,16 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
     if (!illustrated) return 'open';
     if (anim.stun.value > 0.5) return 'dizzy';
     if (anim.hit.value > 0.3) return 'hurt';
-    return anim.eyes.value > 0.5 ? 'wide' : 'open';
+    if (anim.cheer.value > 0.3) return 'happy';
+    if (anim.eyes.value > 0.5) return 'wide';
+    return anim.lowHp.value > 0.5 ? 'worried' : 'open';
   });
   const eyesOpacity = useDerivedValue(() => Number(expression.value === 'open'));
   const wide = useDerivedValue(() => Number(expression.value === 'wide'));
   const hurt = useDerivedValue(() => Number(expression.value === 'hurt'));
   const dizzy = useDerivedValue(() => Number(expression.value === 'dizzy'));
+  const happy = useDerivedValue(() => Number(expression.value === 'happy'));
+  const worried = useDerivedValue(() => Number(expression.value === 'worried'));
   const rage = useDerivedValue(() => Number(anim.tantrum.value > 0.3 && anim.dead.value < 0.1));
   const attached = useDerivedValue(() => Number(anim.dead.value <= 0.14));
   const deadEyesOpacity = useDerivedValue(() => (anim.dead.value > 0.25 ? 1 : 0));
@@ -355,6 +359,12 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
                 </Group>
                 <Group opacity={dizzy}>
                   <Shapes shapes={rig.dizzy} />
+                </Group>
+                <Group opacity={happy}>
+                  <Shapes shapes={rig.happy} />
+                </Group>
+                <Group opacity={worried}>
+                  <Shapes shapes={rig.worried} />
                 </Group>
                 <Group origin={vec(rig.eyeCenter.x, rig.eyeCenter.y)} transform={eyeScale}>
                   <Group opacity={wide}>

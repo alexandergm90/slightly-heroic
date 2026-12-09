@@ -48,6 +48,10 @@ export interface PuppetRig {
   hurt?: Shape[];
   dizzy?: Shape[];
   wide?: Shape[];
+  /** Victory face. */
+  happy?: Shape[];
+  /** Low-HP face. */
+  worried?: Shape[];
   rage?: Shape[];
   /** Overall size multiplier (bosses get big numbers here). */
   scale: number;
@@ -393,6 +397,8 @@ function illustrated(
     hurt: img(`characters/${body}/eyes_hurt`),
     dizzy: img(`characters/${body}/eyes_dizzy`),
     wide: img(`characters/${body}/eyes_wide`),
+    happy: img(`characters/${body}/eyes_happy`),
+    worried: img(`characters/${body}/eyes_worried`),
     tooth: hero ? undefined : img('characters/goblin/tooth'),
     rage: base.tantrums ? img('characters/goblin/rage') : undefined,
   };

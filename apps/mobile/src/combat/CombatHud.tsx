@@ -252,6 +252,8 @@ export function PauseMenu({
   onNew,
   outfit,
   onOutfit,
+  tier,
+  onTier,
   onLeave,
 }: {
   onResume: () => void;
@@ -259,6 +261,9 @@ export function PauseMenu({
   onNew: () => void;
   outfit: string;
   onOutfit: () => void;
+  /** Dev preview of rare/epic ability effects. */
+  tier: string;
+  onTier: () => void;
   onLeave: () => void;
 }) {
   return (
@@ -267,6 +272,7 @@ export function PauseMenu({
       <MenuButton label="↺ Restart fight" onPress={onRestart} />
       <MenuButton label="⚔ New fight" onPress={onNew} />
       <MenuButton label={`Outfit: ${outfit}`} onPress={onOutfit} />
+      <MenuButton label={`Ability FX: ${tier[0]!.toUpperCase() + tier.slice(1)}`} onPress={onTier} />
       <MenuButton label="Leave dungeon" onPress={onLeave} />
     </Sheet>
   );

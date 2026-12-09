@@ -54,6 +54,8 @@ export interface PuppetAnim {
   tantrum: SharedValue<number>;
   /** 0..1 crown slid down over the eyes (interrupted mid-tantrum). */
   crownSlip: SharedValue<number>;
+  /** 1 while below 30% HP: worried face. */
+  lowHp: SharedValue<number>;
 }
 
 const CHANNELS = [
@@ -74,6 +76,7 @@ const CHANNELS = [
   'cheer',
   'tantrum',
   'crownSlip',
+  'lowHp',
 ] as const;
 
 export function usePuppetAnim(): PuppetAnim {
@@ -96,6 +99,7 @@ export function usePuppetAnim(): PuppetAnim {
   const cheer = useSharedValue(0);
   const tantrum = useSharedValue(0);
   const crownSlip = useSharedValue(0);
+  const lowHp = useSharedValue(0);
   // Stable identity, so effects that depend on it don't restart every render.
   return useMemo(
     () => ({
@@ -117,9 +121,10 @@ export function usePuppetAnim(): PuppetAnim {
       hop,
       cheer,
       tantrum,
+      lowHp,
       crownSlip,
     }),
-    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer, tantrum, crownSlip],
+    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer, tantrum, crownSlip, lowHp],
   );
 }
 

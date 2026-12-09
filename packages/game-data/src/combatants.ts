@@ -40,6 +40,14 @@ export const ABILITIES = {
 
 export type AbilityKey = keyof typeof ABILITIES;
 
+/** Presentation tier: rare and epic abilities get their own windup aura and impact effects. */
+export type AbilityRarity = 'common' | 'rare' | 'epic';
+export const ABILITY_RARITY: Record<string, AbilityRarity> = {
+  heavy_swing: 'common',
+  shield_bash: 'common',
+  second_wind: 'common',
+};
+
 // ─── Heroes ─────────────────────────────────────────────────────────────────
 
 /** Development hero: poorly equipped, mildly optimistic. */

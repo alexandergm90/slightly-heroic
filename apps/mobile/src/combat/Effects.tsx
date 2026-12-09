@@ -34,6 +34,9 @@ export interface FxPool {
   bursts: FxSlot[];
   heals: FxSlot[];
   quakes: FxSlot[];
+  crits: FxSlot[];
+  auras: FxSlot[];
+  rares: FxSlot[];
 }
 
 export function useFxPool(): FxPool {
@@ -47,15 +50,22 @@ export function useFxPool(): FxPool {
   const b1 = useFxSlot();
   const h0 = useFxSlot();
   const q0 = useFxSlot();
+  const c0 = useFxSlot();
+  const a0 = useFxSlot();
+  const r0 = useFxSlot();
+  const r1 = useFxSlot();
   return useMemo(
     () => ({
+      crits: [c0],
+      auras: [a0],
+      rares: [r0, r1],
       sparks: [s0, s1, s2, s3],
       slashes: [sl0, sl1],
       bursts: [b0, b1],
       heals: [h0],
       quakes: [q0],
     }),
-    [s0, s1, s2, s3, sl0, sl1, b0, b1, h0, q0],
+    [s0, s1, s2, s3, sl0, sl1, b0, b1, h0, q0, c0, a0, r0, r1],
   );
 }
 
@@ -84,7 +94,25 @@ export const fx = {
   heal: (pool: FxPool, x: number, y: number, s: number, speed: number) => play(pool.heals, x, y, s, 1, 1100, speed),
   /** Ground slam: a shockwave and dust along the floor. */
   quake: (pool: FxPool, x: number, y: number, s: number, speed: number) => play(pool.quakes, x, y, s, 1, 700, speed),
+  /** Critical hit: light rays, a shock ring and a quick screen flash. */
+  crit: (pool: FxPool, x: number, y: number, s: number, speed: number) => play(pool.crits, x, y, s, 1, 520, speed),
+  /** Rare/epic ability windup: a glowing ring and motes rising at the caster's feet. */
+  aura: (pool: FxPool, x: number, y: number, s: number, tier: Tier, ms: number, speed: number) =>
+    play(pool.auras, x, y, s, TIER_CODE[tier], Math.max(450, ms), speed),
+  /** Rare/epic ability impact: a coloured star burst; epic adds a pillar of light. */
+  rare: (pool: FxPool, x: number, y: number, s: number, tier: Tier, speed: number) =>
+    play(pool.rares, x, y, s, TIER_CODE[tier], tier === 'epic' ? 760 : 560, speed),
 };
+
+export type Tier = 'rare' | 'epic';
+const TIER_CODE: Record<Tier, number> = { rare: 1, epic: 2 };
+/** [main, light, dark] per tier code. */
+const TIER_COLORS: Record<number, [string, string, string]> = {
+  1: ['#b06bff', '#ecd4ff', '#3a1660'],
+  2: ['#ffb51f', '#fff4c2', '#5a2a08'],
+};
+const RAYS = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2 + (i % 2) * 0.12);
+const MOTES = [0, 1, 2, 3, 4, 5].map((i) => ({ dx: ((i * 23) % 48) - 24, delay: i * 0.1 }));
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
 
@@ -230,10 +258,130 @@ function Dust({ slot, dir, i }: { slot: FxSlot; dir: number; i: number }) {
   );
 }
 
+function CritBurst({ slot }: { slot: FxSlot }) {
+  const transform = useDerivedValue(() => {
+    const { x, y, s } = slot.at.value;
+    return [{ translateX: x }, { translateY: y }, { scale: s }];
+  });
+  const rays = useDerivedValue(() => {
+    const p = slot.p.value;
+    const r0 = 12 + p * 50;
+    const r1 = 30 + Math.min(1, p * 3) * 75;
+    return RAYS.map((a, i) => {
+      const len = i % 2 ? 0.7 : 1;
+      const w = 0.07 * (1 - p);
+      return `M${Math.cos(a - w) * r0} ${Math.sin(a - w) * r0}L${Math.cos(a) * r1 * len} ${Math.sin(a) * r1 * len}L${Math.cos(a + w) * r0} ${Math.sin(a + w) * r0}Z`;
+    }).join(' ');
+  });
+  const ringR = useDerivedValue(() => 10 + slot.p.value * 80);
+  const ringW = useDerivedValue(() => Math.max(0.3, 9 * (1 - slot.p.value)));
+  const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : 1 - slot.p.value ** 3));
+  const flash = useDerivedValue(() => Math.max(0, 0.45 - slot.p.value * 2.2));
+  return (
+    <Group>
+      <Group transform={transform} opacity={flash}>
+        <Circle cx={0} cy={0} r={900}>
+          <RadialGradient c={vec(0, 0)} r={900} colors={['#fff6d6', '#ffe08a99', '#ffd06000']} />
+        </Circle>
+      </Group>
+      <Group transform={transform} opacity={opacity}>
+        <Path path={rays} color="#ffe14a" />
+        <Path path={rays} color="#fffbe6" transform={[{ scale: 0.6 }]} />
+        <Circle cx={0} cy={0} r={ringR} color="#fff3b0" style="stroke" strokeWidth={ringW} />
+      </Group>
+    </Group>
+  );
+}
+
+function Aura({ slot }: { slot: FxSlot }) {
+  const ring = useDerivedValue(() => {
+    const { x, y, s } = slot.at.value;
+    const w = (70 + Math.sin(slot.p.value * Math.PI) * 30) * s;
+    return { x: x - w / 2, y: y - w * 0.13, width: w, height: w * 0.26 };
+  });
+  const rx = useDerivedValue(() => ring.value.x);
+  const ry = useDerivedValue(() => ring.value.y);
+  const rw = useDerivedValue(() => ring.value.width);
+  const rh = useDerivedValue(() => ring.value.height);
+  const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : Math.min(1, slot.p.value * 4) * (1 - slot.p.value ** 4)));
+  const main = useDerivedValue(() => TIER_COLORS[slot.at.value.f]?.[0] ?? '#fff');
+  const light = useDerivedValue(() => TIER_COLORS[slot.at.value.f]?.[1] ?? '#fff');
+  return (
+    <Group opacity={opacity}>
+      <Oval x={rx} y={ry} width={rw} height={rh} color={main} style="stroke" strokeWidth={5} />
+      <Oval x={rx} y={ry} width={rw} height={rh} color={light} style="stroke" strokeWidth={1.6} />
+      {MOTES.map((m, i) => (
+        <Mote key={i} slot={slot} dx={m.dx} delay={m.delay} color={light} />
+      ))}
+    </Group>
+  );
+}
+
+function Mote({ slot, dx, delay, color }: { slot: FxSlot; dx: number; delay: number; color: SharedValue<string> }) {
+  const transform = useDerivedValue(() => {
+    const { x, y, s } = slot.at.value;
+    const q = Math.max(0, Math.min(1, (slot.p.value - delay) / 0.5));
+    return [{ translateX: x + dx * s }, { translateY: y - q * 110 * s }, { scale: s * (1 - q * 0.5) }];
+  });
+  const opacity = useDerivedValue(() => {
+    const q = (slot.p.value - delay) / 0.5;
+    return q <= 0 || q >= 1 ? 0 : Math.sin(q * Math.PI);
+  });
+  return (
+    <Group transform={transform} opacity={opacity}>
+      <Path path="M0 -6L1.5 -1.5 6 0 1.5 1.5 0 6 -1.5 1.5 -6 0 -1.5 -1.5Z" color={color} />
+    </Group>
+  );
+}
+
+const STAR8 = Array.from({ length: 16 }, (_, i) => {
+  const a = (i / 16) * Math.PI * 2;
+  const r = i % 2 ? 14 : 40;
+  return `${i ? 'L' : 'M'}${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`;
+}).join('') + 'Z';
+
+function RareHit({ slot }: { slot: FxSlot }) {
+  const transform = useDerivedValue(() => {
+    const { x, y, s } = slot.at.value;
+    const p = slot.p.value;
+    return [{ translateX: x }, { translateY: y }, { scale: s * (0.25 + Math.min(1, p * 3) * (slot.at.value.f === 2 ? 0.6 : 0.45)) }, { rotate: p * 0.8 }];
+  });
+  const pillar = useDerivedValue(() => {
+    const { x, y, s, f } = slot.at.value;
+    const p = slot.p.value;
+    const w = (f === 2 ? 34 : 0) * s * (1 - p);
+    return [{ translateX: x - w / 2 }, { translateY: y - 1000 }, { scaleX: Math.max(0.001, w) }];
+  });
+  const ringR = useDerivedValue(() => (10 + slot.p.value * 46) * slot.at.value.s);
+  const ringW = useDerivedValue(() => Math.max(0.3, 6 * (1 - slot.p.value)) * slot.at.value.s);
+  const cx = useDerivedValue(() => slot.at.value.x);
+  const cy = useDerivedValue(() => slot.at.value.y);
+  const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : 1 - slot.p.value ** 2));
+  const main = useDerivedValue(() => TIER_COLORS[slot.at.value.f]?.[0] ?? '#fff');
+  const light = useDerivedValue(() => TIER_COLORS[slot.at.value.f]?.[1] ?? '#fff');
+  const dark = useDerivedValue(() => TIER_COLORS[slot.at.value.f]?.[2] ?? '#000');
+  return (
+    <Group opacity={opacity}>
+      <Group transform={pillar} opacity={0.75}>
+        <Path path="M0 0L1 0 1 1000 0 1000Z" color={light} />
+      </Group>
+      <Circle cx={cx} cy={cy} r={ringR} color={main} style="stroke" strokeWidth={ringW} />
+      <Group transform={transform}>
+        <Path path={STAR8} color={dark} style="stroke" strokeWidth={3} />
+        <Path path={STAR8} color={main} />
+        <Path path={STAR8} color={light} transform={[{ scale: 0.55 }]} />
+      </Group>
+    </Group>
+  );
+}
+
 /** All effect slots, drawn above the characters. */
 export function EffectsLayer({ pool }: { pool: FxPool }) {
   return (
     <Group>
+      {pool.auras.map((q, i) => (
+        <Aura key={`a${i}`} slot={q} />
+      ))}
       {pool.quakes.map((q, i) => (
         <Quake key={`q${i}`} slot={q} />
       ))}
@@ -245,6 +393,12 @@ export function EffectsLayer({ pool }: { pool: FxPool }) {
       ))}
       {pool.sparks.map((q, i) => (
         <Spark key={`s${i}`} slot={q} />
+      ))}
+      {pool.rares.map((q, i) => (
+        <RareHit key={`r${i}`} slot={q} />
+      ))}
+      {pool.crits.map((q, i) => (
+        <CritBurst key={`c${i}`} slot={q} />
       ))}
       {pool.heals.map((q, i) => HEAL_BITS.map((b, j) => <HealBit key={`h${i}-${j}`} slot={q} dx={b.dx} delay={b.delay} big={b.big} />))}
     </Group>

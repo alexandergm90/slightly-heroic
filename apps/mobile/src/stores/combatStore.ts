@@ -15,6 +15,8 @@ export interface Floater {
   targetId: string;
   text: string;
   kind: FloaterKind;
+  /** Stacking slot among this target's live numbers, so they never overlap. */
+  lane: number;
 }
 
 export interface FighterState {
@@ -94,7 +96,20 @@ let battle: Battle | null = null;
 export const getBattle = () => battle;
 
 let floaterId = 0;
-const floater = (targetId: string, text: string, kind: FloaterKind): Floater => ({ id: ++floaterId, targetId, text, kind });
+const floater = (targetId: string, text: string, kind: FloaterKind): Floater => ({ id: ++floaterId, targetId, text, kind, lane: 0 });
+export const FLOATER_LANES = 5;
+/** Give each new number the lowest lane its target isn't using yet. */
+function addFloaters(live: Floater[], added: Floater[]): Floater[] {
+  const out = [...live];
+  for (const f of added) {
+    const used = new Set(out.filter((o) => o.targetId === f.targetId).map((o) => o.lane));
+    let lane = 0;
+    while (used.has(lane) && lane < FLOATER_LANES) lane++;
+    if (lane === FLOATER_LANES) lane = (f.id % FLOATER_LANES);
+    out.push({ ...f, lane });
+  }
+  return out;
+}
 
 function fresh(scenario: Scenario, seed: number, auto: boolean) {
   battle = new Battle(scenarioSetup(scenario, seed, { autoAbilities: auto }));
@@ -231,22 +246,22 @@ function applyState(e: CombatEvent) {
           }
           const casts = { ...s.casts };
           if (e.kind === 'special') delete casts[e.sourceId];
-          return { ...hpUpdate(e.targetId, e.targetHp), casts, floaters: [...s.floaters, ...out] };
+          return { ...hpUpdate(e.targetId, e.targetHp), casts, floaters: addFloaters(s.floaters, out) };
         }
         case 'HEAL':
-          return { ...hpUpdate(e.targetId, e.targetHp), floaters: [...s.floaters, floater(e.targetId, `+${e.amount}`, 'heal')] };
+          return { ...hpUpdate(e.targetId, e.targetHp), floaters: addFloaters(s.floaters, [floater(e.targetId, `+${e.amount}`, 'heal')]) };
         case 'ABILITY_USED':
           return { abilities: s.abilities.map((a) => (a.id === e.abilityId ? { ...a, readyAt: e.readyAt } : a)) };
         case 'CHARGE':
           return {
             casts: { ...s.casts, [e.sourceId]: { name: e.name, start: e.timestamp, impactAt: e.impactAt } },
-            floaters: [...s.floaters, floater(e.sourceId, '!', 'warn')],
+            floaters: addFloaters(s.floaters, [floater(e.sourceId, '!', 'warn')]),
           };
         case 'INTERRUPTED': {
           if (e.kind !== 'special') return {};
           const casts = { ...s.casts };
           delete casts[e.sourceId];
-          return { casts, floaters: [...s.floaters, floater(e.sourceId, 'INTERRUPTED', 'info')] };
+          return { casts, floaters: addFloaters(s.floaters, [floater(e.sourceId, 'INTERRUPTED', 'info')]) };
         }
         case 'STUNNED':
           return { stunned: { ...s.stunned, [e.targetId]: true } };
