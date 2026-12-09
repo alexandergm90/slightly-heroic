@@ -202,7 +202,7 @@ The camera pushes in about 7% during Grubbert's charge and punches in on crits, 
 
 ## 7. Combat UI art
 
-The UI is React Native views in `CombatOverlay.tsx` and `CombatPlayground.tsx`, built from flex sections (roughly: top HUD 9%, dungeon header 9%, scene 52%, player status 9%, abilities 13%, controls 8%). Re-skin it, keeping the layout and the information shown:
+The UI is React Native views in `CombatHud.tsx`, `CombatOverlay.tsx` and `CombatPlayground.tsx`, built from flex sections (header 12, scene 52, player panel 10, abilities 13, controls 8). Its layout follows the concept mockup; **`docs/ui-assets-prompt.md` lists every UI asset to paint.** Re-skin it, keeping the layout and the information shown:
 
 - **Ability buttons (3):** illustrated **icons** to replace the emoji (⚔️🛡️💪). Export at 128×128 @3x: `heavy_swing.png`, `shield_bash.png`, `second_wind.png`. Keep the cooldown curtain and number, the gold "ready" border, and the red pulse when "urgent" (Shield Bash during an enemy charge).
 - **Health bars:** a framed bar (wood or iron frame, red fill, pale "chip" drain). Enemy bars sit over their heads, small. The **boss bar** at the top of the scene is large, with the boss's name and a little crown ornament.

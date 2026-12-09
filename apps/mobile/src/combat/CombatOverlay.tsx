@@ -20,12 +20,15 @@ export function HealthBar({
   width,
   height = 8,
   color = colors.hp,
+  label,
 }: {
   hp: number;
   maxHp: number;
   width: number;
   height?: number;
   color?: string;
+  /** Text centred on the bar, e.g. "134 / 150". */
+  label?: string;
 }) {
   const ratio = Math.max(0, Math.min(1, hp / maxHp));
   const fill = useSharedValue(ratio);
@@ -53,6 +56,11 @@ export function HealthBar({
       <Animated.View style={[styles.barAbs, { height, borderRadius: 1, backgroundColor: color }, fillStyle]}>
         <View style={{ height: '32%', backgroundColor: '#ffffff40' }} />
       </Animated.View>
+      {label !== undefined && (
+        <Text style={[styles.barLabel, { lineHeight: height + 2, fontSize: Math.max(10, height - 2) }]} numberOfLines={1}>
+          {label}
+        </Text>
+      )}
     </View>
   );
 }
@@ -140,7 +148,17 @@ export function FloatingText({
 }
 
 /** Victory / defeat stamp that slams in. */
-export function OutcomeBanner({ outcome }: { outcome: 'victory' | 'defeat' | 'timeout' }) {
+export function OutcomeBanner({
+  outcome,
+  onReplay,
+  onNext,
+  nextLabel = 'Next fight',
+}: {
+  outcome: 'victory' | 'defeat' | 'timeout';
+  onReplay?: () => void;
+  onNext?: () => void;
+  nextLabel?: string;
+}) {
   const p = useSharedValue(0);
   useEffect(() => {
     p.value = withSequence(withTiming(1.15, { duration: 220, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 140 }));
@@ -156,10 +174,24 @@ export function OutcomeBanner({ outcome }: { outcome: 'victory' | 'defeat' | 'ti
   const color = outcome === 'victory' ? colors.victory : colors.defeat;
 
   return (
-    <View pointerEvents="none" style={styles.bannerWrap}>
+    <View pointerEvents="box-none" style={styles.bannerWrap}>
       <Animated.View style={[styles.banner, { borderColor: color }, style]}>
         <Text style={[styles.bannerText, { color }]}>{label}</Text>
         <Text style={styles.bannerSub}>{sub}</Text>
+        {(onReplay || onNext) && (
+          <View style={styles.bannerButtons}>
+            {onReplay && (
+              <Pressable onPress={onReplay} style={styles.bannerBtn}>
+                <Text style={styles.bannerBtnText}>↺ Replay</Text>
+              </Pressable>
+            )}
+            {onNext && (
+              <Pressable onPress={onNext} style={[styles.bannerBtn, styles.bannerBtnPrimary]}>
+                <Text style={styles.bannerBtnText}>{nextLabel} ›</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </Animated.View>
     </View>
   );
@@ -406,6 +438,29 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   barAbs: { position: 'absolute', left: 0, top: 0 },
+  barLabel: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    textAlign: 'center',
+    color: '#fff',
+    fontFamily: 'Bree',
+    textShadowColor: '#000',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 1,
+  },
+  bannerButtons: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  bannerBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#ffdfa5',
+    borderWidth: 2,
+    borderColor: '#170f14',
+  },
+  bannerBtnPrimary: { backgroundColor: colors.gold },
+  bannerBtnText: { color: '#170f14', fontFamily: 'Bree', fontSize: 15 },
   floater: { position: 'absolute', width: 140, alignItems: 'center' },
   floaterText: {
     fontFamily: 'Bree',

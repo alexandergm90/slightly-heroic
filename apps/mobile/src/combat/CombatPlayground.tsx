@@ -47,7 +47,8 @@ import {
   type PuppetAnim,
 } from './animations';
 import { CaveBackground, CaveForeground } from './CaveBackground';
-import { AbilityButton, BossBar, CastWarning, FloatingText, HealthBar, OutcomeBanner, SpeechBubble } from './CombatOverlay';
+import { AbilityButton, FloatingText, HealthBar, OutcomeBanner, SpeechBubble } from './CombatOverlay';
+import { BattleLog, BossPanel, CastPanel, FramedButton, PauseMenu, PlayerPanel, RoomTrack } from './CombatHud';
 import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
 import { dress, HERO_LOADOUTS } from './equipment';
 import { HERO_RIG, type PuppetRig } from './rigs';
@@ -64,8 +65,18 @@ const ABILITY_ICONS: Record<string, number> = {
   second_wind: require('../../assets/art/second_wind.png'),
 };
 const SPEEDS: Speed[] = [1, 2, 3];
+const HERO_PORTRAIT = require('../../assets/art/portrait.png');
+const ENEMY_PORTRAITS: Record<string, number> = {
+  king_grubbert: require('../../assets/art/portraits/king_grubbert.png'),
+  goblin: require('../../assets/art/portraits/goblin.png'),
+};
+/** Icon shown next to a telegraphed special in the cast panel. */
+const SPECIAL_ICONS: Record<string, number> = {
+  tantrums: require('../../assets/art/items/grubbert_crown.png'),
+  default: require('../../assets/art/items/goblin_club.png'),
+};
 /** Scene-space y below which overhead UI must stay (the boss bar lives above it). */
-const BOSS_BAR_CLEARANCE = 62;
+const BOSS_BAR_CLEARANCE = 96;
 const TANTRUM_LINES = ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', 'MY CAVE! MY RULES!'];
 
 type Images = ReturnType<typeof usePartImages>;
@@ -107,6 +118,9 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       stunned: s.stunned,
       floaters: s.floaters,
       outcome: s.outcome,
+      paused: s.paused,
+      cleared: s.cleared,
+      setPaused: s.setPaused,
       start: s.start,
       setSpeed: s.setSpeed,
       setAuto: s.setAuto,
@@ -118,7 +132,9 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       finish: s.finish,
     })),
   );
-  const { runId, scenario, seed, speed, auto, fighters, enemyIds, targetId, abilities, casts, stunned, floaters, outcome } = store;
+  const { runId, scenario, seed, speed, auto, fighters, enemyIds, targetId, abilities, casts, stunned, floaters, outcome, paused, cleared } =
+    store;
+  const [logOpen, setLogOpen] = useState(false);
   const hero = useDevCharacter();
 
   const [scene, setScene] = useState({ w: 0, h: 0 });
@@ -412,7 +428,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     const tick = () => {
       const wall = performance.now();
       // Clamp big gaps (backgrounded tab) so a fight doesn't resolve in one frame.
-      if (wall >= pauseUntil) t += Math.min(100, wall - last) * speedRef.current;
+      if (wall >= pauseUntil && !useCombatStore.getState().paused) t += Math.min(100, wall - last) * speedRef.current;
       last = wall;
       battleTime.value = t;
       for (const e of battle.advanceTo(t)) handle(e);
@@ -451,45 +467,25 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
   // ── Render ──────────────────────────────────────────────────────────────
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      {/* Top HUD */}
-      <View style={[styles.hud, { flex: 9 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <View style={styles.portrait}>
-          <Image source={require('../../assets/art/portrait.png')} style={{ width: 49, height: 49 }} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.heroName}>{hero.name}</Text>
-          <Text style={styles.dim}>Level {hero.level}</Text>
-        </View>
-        <Text style={styles.gold}>{hero.gold} gold</Text>
-      </View>
-
-      {/* Dungeon header + scenario picker */}
-      <View style={[styles.header, { flex: 9 }]}>
-        <View style={styles.plaque}>
-          <Image
-            source={require('../../assets/art/title.png')}
-            resizeMode="stretch"
-            style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }}
+      {/* Header: back · title + room track · pause */}
+      <View style={[styles.header, { flex: 12 }]}>
+        <FramedButton label="‹" onPress={() => router.back()} size={compact ? 40 : 46} />
+        <View style={styles.headerMid}>
+          <Text style={[styles.dungeon, compact && { fontSize: 18 }]} numberOfLines={1}>
+            The Questionable Caverns
+          </Text>
+          <RoomTrack
+            rooms={SCENARIOS.map((r, i) => ({
+              key: r.key,
+              label: r.label,
+              done: cleared.includes(r.key),
+              current: r.key === scenario.key,
+              boss: i === SCENARIOS.length - 1,
+            }))}
+            onPick={(key) => store.start({ scenarioKey: key })}
           />
-          <Text style={[styles.dungeon, compact && { fontSize: 18 }]}>The Questionable Caverns</Text>
         </View>
-        <View style={styles.chips}>
-          {SCENARIOS.map((s) => (
-            <Pressable
-              key={s.key}
-              onPress={() => store.start({ scenarioKey: s.key })}
-              style={[styles.chip, s.key === scenario.key && styles.chipOn]}
-            >
-              <Text style={[styles.chipText, s.key === scenario.key && styles.chipTextOn]}>{s.label}</Text>
-            </Pressable>
-          ))}
-          <Pressable onPress={() => setGear((g) => (g + 1) % HERO_LOADOUTS.length)} style={styles.chip}>
-            <Text style={styles.chipText}>⚙ {HERO_LOADOUTS[gear]!.name}</Text>
-          </Pressable>
-        </View>
+        <FramedButton label="Ⅱ" onPress={() => store.setPaused(true)} size={compact ? 40 : 46} />
       </View>
 
       {/* Combat scene */}
@@ -582,41 +578,55 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               })}
             </Animated.View>
 
-            {boss && (
+            {boss && !outcome && (
               <View style={styles.bossBar} pointerEvents="none">
-                <BossBar name={boss.name} hp={boss.hp} maxHp={boss.maxHp} width={scene.w * 0.86} />
+                <BossPanel
+                  name={boss.name}
+                  hp={boss.hp}
+                  maxHp={boss.maxHp}
+                  portrait={ENEMY_PORTRAITS.king_grubbert!}
+                  width={Math.min(scene.w - 20, 480)}
+                />
               </View>
             )}
 
-            {outcome && <OutcomeBanner key={runId} outcome={outcome} />}
+            {chargingId && casts[chargingId] && (
+              <View style={styles.castDock} pointerEvents="none">
+                <CastPanel
+                  cast={casts[chargingId]!}
+                  icon={slots[chargingId]?.rig.tantrums ? SPECIAL_ICONS.tantrums! : SPECIAL_ICONS.default!}
+                  battleTime={battleTime}
+                />
+              </View>
+            )}
+
+            {outcome && (
+              <OutcomeBanner
+                key={runId}
+                outcome={outcome}
+                onReplay={() => store.start({ seed })}
+                onNext={() => {
+                  const i = SCENARIOS.findIndex((r) => r.key === scenario.key);
+                  store.start({ scenarioKey: SCENARIOS[outcome === 'victory' ? (i + 1) % SCENARIOS.length : i]!.key });
+                }}
+                nextLabel={outcome === 'victory' ? 'Next room' : 'New fight'}
+              />
+            )}
           </>
         )}
       </View>
 
-      {/* Player status */}
-      <View style={[styles.status, { flex: 9 }]}>
-        <View style={styles.statusTop}>
-          <Text style={styles.statusName}>{heroState.name}</Text>
-          <Text style={styles.dim}>
-            {heroState.hp} / {heroState.maxHp}
-          </Text>
-        </View>
-        <HealthBar hp={heroState.hp} maxHp={heroState.maxHp} width={Math.max(100, scene.w - 24)} height={12} color="#7ab835" />
-        {chargingId ? (
-          <View style={styles.effects}>
-            <LiveCastWarning
-              cast={casts[chargingId]!}
-              caster={fighters[chargingId]?.name.split(' the ')[0] ?? 'Enemy'}
-              battleTime={battleTime}
-              heroStunned={!!stunned.hero}
-            />
-          </View>
-        ) : (
-          <View style={styles.effects}>
-            {stunned.hero && <Text style={styles.effect}>Stunned</Text>}
-            {!stunned.hero && <Text style={styles.dim}>No active effects</Text>}
-          </View>
-        )}
+      {/* Player panel */}
+      <View style={[styles.status, { flex: 10 }]}>
+        <PlayerPanel
+          name={hero.name}
+          level={hero.level}
+          hp={heroState.hp}
+          maxHp={heroState.maxHp}
+          portrait={HERO_PORTRAIT}
+          effects={stunned.hero ? ['Stunned'] : []}
+          barWidth={Math.max(110, Math.min(scene.w, 570) - 224)}
+        />
       </View>
 
       {/* Abilities */}
@@ -638,21 +648,45 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       <View style={[styles.controls, { flex: 8 }]}>
         <Pressable style={[styles.btn, auto && styles.btnOn]} onPress={() => store.setAuto(!auto)}>
           <ButtonTrim />
-          <Text style={[styles.btnText, compact && styles.compact, auto && styles.btnOnText]}>Auto {auto ? 'ON' : 'OFF'}</Text>
+          <Text style={[styles.btnText, compact && styles.compact, auto && styles.btnOnText]}>{auto ? '☑' : '☐'} Auto</Text>
         </Pressable>
         <Pressable style={styles.btn} onPress={() => store.setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}>
           <ButtonTrim />
-          <Text style={[styles.btnText, compact && styles.compact]}>{speed}× speed</Text>
+          <Text style={[styles.btnText, compact && styles.compact]}>{speed}× Speed</Text>
         </Pressable>
-        <Pressable style={styles.btn} onPress={() => store.start({ seed })}>
+        <Pressable
+          style={styles.btn}
+          onPress={() => {
+            setLogOpen(true);
+            store.setPaused(true);
+          }}
+        >
           <ButtonTrim />
-          <Text style={[styles.btnText, compact && styles.compact]}>↺ Replay</Text>
-        </Pressable>
-        <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => store.start()}>
-          <ButtonTrim />
-          <Text style={[styles.btnText, compact && styles.compact, styles.btnPrimaryText]}>⚔ New</Text>
+          <Text style={[styles.btnText, compact && styles.compact]}>📖 Battle Log</Text>
         </Pressable>
       </View>
+
+      {paused && !logOpen && (
+        <PauseMenu
+          onResume={() => store.setPaused(false)}
+          onRestart={() => store.start({ seed })}
+          onNew={() => store.start()}
+          outfit={HERO_LOADOUTS[gear]!.name}
+          onOutfit={() => setGear((g) => (g + 1) % HERO_LOADOUTS.length)}
+          onLeave={() => {
+            store.setPaused(false);
+            router.back();
+          }}
+        />
+      )}
+      {logOpen && (
+        <BattleLog
+          onClose={() => {
+            setLogOpen(false);
+            store.setPaused(false);
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -741,25 +775,6 @@ const SceneCanvas = memo(function SceneCanvas({
   );
 });
 
-/** The cast warning needs to know whether Shield Bash is off cooldown, so it reads the cooldown clock. */
-function LiveCastWarning({
-  cast,
-  caster,
-  battleTime,
-  heroStunned,
-}: {
-  cast: Parameters<typeof CastWarning>[0]['cast'];
-  caster: string;
-  battleTime: SharedValue<number>;
-  heroStunned: boolean;
-}) {
-  const bashReady = useCombatStore((s) => {
-    const bash = s.abilities.find((a) => a.id === 'shield_bash');
-    return !!bash && bash.readyAt <= s.now;
-  });
-  return <CastWarning cast={cast} caster={caster} battleTime={battleTime} canInterrupt={bashReady && !heroStunned} />;
-}
-
 /** Ability button that subscribes to the cooldown clock itself, so only the buttons re-render on it. */
 function LiveAbilityButton(props: Omit<Parameters<typeof AbilityButton>[0], 'now'>) {
   const now = useCombatStore((s) => s.now);
@@ -816,11 +831,16 @@ const styles = StyleSheet.create({
   gold: { color: colors.gold, fontFamily: 'Bree', fontSize: 17 },
   dim: { color: '#efdbb8', fontSize: 12 },
   header: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#241c29',
-    gap: 2,
+    paddingHorizontal: 10,
+    gap: 8,
+    backgroundColor: '#0f3a3e',
+    borderBottomWidth: 3,
+    borderColor: '#6b4325',
   },
+  headerMid: { flex: 1, alignItems: 'center', gap: 4 },
+  castDock: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'stretch' },
   dungeon: {
     color: colors.text,
     fontSize: 22,
@@ -866,9 +886,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   status: {
-    paddingHorizontal: 12,
     justifyContent: 'center',
-    gap: 1,
     backgroundColor: '#102d31',
     borderTopWidth: 1,
     borderColor: '#b67d39',

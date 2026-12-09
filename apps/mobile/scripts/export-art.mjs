@@ -75,4 +75,20 @@ write(
     .render()
     .asPng(),
 );
+// Enemy portraits for the boss panel: head, eyes and headgear, cropped to a square.
+const portraits = {
+  king_grubbert: { layers: ['characters/goblin/head', 'characters/goblin/eyes_open', 'characters/goblin/rage', 'items/grubbert_crown'], box: '-26 -126 54 54' },
+  goblin: { layers: ['characters/goblin/head', 'characters/goblin/eyes_open'], box: '-30 -118 54 54' },
+};
+for (const [name, { layers, box }] of Object.entries(portraits)) {
+  const inner = layers.map((id) => read(id).replace(/^<svg[^>]*>|<\/svg>/g, '')).join('');
+  write(
+    `assets/art/portraits/${name}.png`,
+    new Resvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="${box}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`,
+    )
+      .render()
+      .asPng(),
+  );
+}
 console.log(`${entries.length} parts, ${((pixels * 4) / 1048576).toFixed(1)} MiB decoded`);
