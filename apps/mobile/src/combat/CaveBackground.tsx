@@ -1,5 +1,6 @@
 import { Circle, Group, Image, Oval, Path, RadialGradient, Rect, vec, type SkImage } from '@shopify/react-native-skia';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
+import { svgPath } from './paths';
 
 type Scene = { width: number; height: number; clock: SharedValue<number> };
 
@@ -64,18 +65,18 @@ export function CaveForeground({ width, height, clock }: Scene) {
       ))}
       {[-1, 1].map((side) => (
         <Group key={side} transform={[{ translateX: side === 1 ? 0 : width }, { scaleX: side }]}>
-          <Path color="#16121e" path="M-14 -12H85L57 7 47 5 38 18 34 15 26 45 18 27 9 32 -14 70Z" />
-          <Path color="#40334a" path="M4 -4L24 0 25 32 19 15 16 21ZM30 0L42 1 36 11Z" />
+          <Path color="#16121e" path={svgPath('M-14 -12H85L57 7 47 5 38 18 34 15 26 45 18 27 9 32 -14 70Z')} />
+          <Path color="#40334a" path={svgPath('M4 -4L24 0 25 32 19 15 16 21ZM30 0L42 1 36 11Z')} />
           <Group transform={[{ translateY: height }]}>
-            <Path color="#15131e" path="M-12 9V-60L14 -40 19 -23 30 -28 42 -10 59 -12 80 9Z" />
-            <Path color="#47394c" path="M0 -46L12 -37 17 -16 7 -25ZM20 -21L29 -25 39 -10 26 -15Z" />
+            <Path color="#15131e" path={svgPath('M-12 9V-60L14 -40 19 -23 30 -28 42 -10 59 -12 80 9Z')} />
+            <Path color="#47394c" path={svgPath('M0 -46L12 -37 17 -16 7 -25ZM20 -21L29 -25 39 -10 26 -15Z')} />
           </Group>
         </Group>
       ))}
       <Circle cx={x} cy={y} r={radius} color="#9bdcffaa" />
       <Group transform={ripple} opacity={fade}>
         <Oval x={-12} y={-3} width={24} height={6} color="#b4eaff" style="stroke" strokeWidth={1.3} />
-        <Path path="M-4 -5L-9 -12 -6 -6M4 -4L8 -10 8 -7Z" color="#b4eaff" />
+        <Path path={svgPath('M-4 -5L-9 -12 -6 -6M4 -4L8 -10 8 -7Z')} color="#b4eaff" />
       </Group>
     </Group>
   );

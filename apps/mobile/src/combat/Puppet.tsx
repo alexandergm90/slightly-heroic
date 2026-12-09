@@ -17,6 +17,7 @@ import { createContext, memo, useContext } from 'react';
 import { parts, type PartId, type usePartImages } from './art/manifest';
 import type { PuppetAnim } from './animations';
 import { OUTLINE_COLOR, type Part, type PuppetRig, type Shape, type Tint } from './rigs';
+import { svgPath } from './paths';
 
 export const ArtContext = createContext<ReturnType<typeof usePartImages> | null>(null);
 const Skin = createContext<Tint | undefined>(undefined);
@@ -80,9 +81,9 @@ function ShapeView({ s }: { s: Shape }) {
       );
     case 'path':
       return s.stroke ? (
-        <Path path={s.d} color={s.color} style="stroke" strokeWidth={s.stroke} strokeCap="round" />
+        <Path path={svgPath(s.d)} color={s.color} style="stroke" strokeWidth={s.stroke} strokeCap="round" />
       ) : (
-        <Path path={s.d}>
+        <Path path={svgPath(s.d)}>
           <Outlined color={s.color} outline={s.outline} />
         </Path>
       );
@@ -159,6 +160,8 @@ export interface PuppetProps {
   sceneScale: number;
   /** Per-character size (bosses are big). */
   size?: number;
+  /** Status visuals this character can show in this fight; omitted ones aren't drawn at all. */
+  statusFx?: StatusFxUse;
 }
 
 const STAR = 'M0 -6L2 -2 6 -1 3 2 4 6 0 4 -4 6 -3 1 -6 -2 -2 -2Z';
@@ -170,13 +173,13 @@ function StunStar({ index, clock, cx, cy }: { index: number; clock: SharedValue<
   });
   return (
     <Group transform={transform}>
-      <Path path={STAR} style="stroke" strokeWidth={2} color="#22131b" />
-      <Path path={STAR} color="#ffdc35" />
+      <Path path={svgPath(STAR)} style="stroke" strokeWidth={2} color="#22131b" />
+      <Path path={svgPath(STAR)} color="#ffdc35" />
     </Group>
   );
 }
 
-export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: PuppetProps) {
+export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusFx }: PuppetProps) {
   const phase = rig.idlePhase;
   const s = rig.scale * sceneScale * size;
 
@@ -411,7 +414,9 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
             )}
           </Group>
         )}
-        <StatusFx anim={anim} clock={clock} height={rig.height} />
+        {statusFx && (statusFx.burn || statusFx.blind || statusFx.barrier) && (
+          <StatusFx anim={anim} clock={clock} height={rig.height} use={statusFx} />
+        )}
       </Group>
     </Skin.Provider>
   );
@@ -420,7 +425,13 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
 const FLAME = 'M0 0Q-7 -4 -5 -12Q-3 -9 -1 -10Q-2 -17 3 -22Q2 -14 6 -11Q8 -6 5 0Z';
 
 /** Status visuals drawn on the character: flames, a blinding dust swirl, a magic bubble. */
-function StatusFx({ anim, clock, height }: { anim: PuppetAnim; clock: SharedValue<number>; height: number }) {
+export interface StatusFxUse {
+  burn?: boolean;
+  blind?: boolean;
+  barrier?: boolean;
+}
+
+function StatusFx({ anim, clock, height, use }: { anim: PuppetAnim; clock: SharedValue<number>; height: number; use: StatusFxUse }) {
   const burnOpacity = useDerivedValue(() => anim.burn.value * (1 - anim.dead.value));
   const blindOpacity = useDerivedValue(() => anim.blind.value * (1 - anim.dead.value));
   const barrierOpacity = useDerivedValue(() => anim.barrier.value * (0.75 + Math.sin(clock.value / 160) * 0.15));
@@ -428,6 +439,7 @@ function StatusFx({ anim, clock, height }: { anim: PuppetAnim; clock: SharedValu
   const bubble = useDerivedValue(() => [{ translateY: -height * 0.5 }, { scale: 0.9 + anim.barrier.value * 0.1 + Math.sin(clock.value / 300) * 0.015 }]);
   return (
     <>
+      {use.burn && (
       <Group opacity={burnOpacity}>
         {[
           [-14, -18, 0],
@@ -437,16 +449,21 @@ function StatusFx({ anim, clock, height }: { anim: PuppetAnim; clock: SharedValu
           <Flame key={i} clock={clock} x={x!} y={y!} phase={ph!} />
         ))}
       </Group>
+      )}
+      {use.blind && (
       <Group opacity={blindOpacity} transform={swirl}>
         {[0, 1, 2, 3, 4].map((i) => (
           <Circle key={i} cx={Math.cos((i / 5) * Math.PI * 2) * 20} cy={Math.sin((i / 5) * Math.PI * 2) * 20} r={3 + (i % 2)} color="#e9cf8a" />
         ))}
       </Group>
+      )}
+      {use.barrier && (
       <Group opacity={barrierOpacity} transform={bubble}>
         <Oval x={-48} y={-height * 0.62} width={96} height={height * 1.24} color="#9b5cff33" />
         <Oval x={-48} y={-height * 0.62} width={96} height={height * 1.24} color="#d9c2ff" style="stroke" strokeWidth={2.5} />
-        <Path path={`M-30 ${-height * 0.4}Q-20 ${-height * 0.55} 0 ${-height * 0.58}`} color="#ffffffaa" style="stroke" strokeWidth={3} />
+        <Path path={svgPath(`M-30 ${-height * 0.4}Q-20 ${-height * 0.55} 0 ${-height * 0.58}`)} color="#ffffffaa" style="stroke" strokeWidth={3} />
       </Group>
+      )}
     </>
   );
 }
@@ -458,9 +475,9 @@ function Flame({ clock, x, y, phase }: { clock: SharedValue<number>; x: number; 
   });
   return (
     <Group transform={transform}>
-      <Path path={FLAME} color="#3a0f08" style="stroke" strokeWidth={1.6} />
-      <Path path={FLAME} color="#ff7a1a" />
-      <Path path={FLAME} color="#ffd35a" transform={[{ translateY: -1 }, { scale: 0.55 }]} />
+      <Path path={svgPath(FLAME)} color="#3a0f08" style="stroke" strokeWidth={1.6} />
+      <Path path={svgPath(FLAME)} color="#ff7a1a" />
+      <Path path={svgPath(FLAME)} color="#ffd35a" transform={[{ translateY: -1 }, { scale: 0.55 }]} />
     </Group>
   );
 }
@@ -471,7 +488,7 @@ function LandingDust({ anim }: { anim: PuppetAnim }) {
   const transform = useDerivedValue(() => [{ translateX: -52 }, { translateY: -9 * p.value }, { scale: 0.4 + p.value }]);
   return (
     <Group opacity={opacity} transform={transform}>
-      <Path color="#e5b97f" path="M-25 0Q-31 -9 -19 -9Q-14 -22 -3 -12Q6 -21 12 -9Q25 -10 23 0Z" />
+      <Path color="#e5b97f" path={svgPath('M-25 0Q-31 -9 -19 -9Q-14 -22 -3 -12Q6 -21 12 -9Q25 -10 23 0Z')} />
       <Circle cx={-34} cy={-11} r={3} color="#e5b97f" />
     </Group>
   );

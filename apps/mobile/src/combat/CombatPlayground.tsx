@@ -163,7 +163,6 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       abilities: s.abilities,
       casts: s.casts,
       stunned: s.stunned,
-      floaters: s.floaters,
       outcome: s.outcome,
       paused: s.paused,
       cleared: s.cleared,
@@ -194,7 +193,6 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     abilities,
     casts,
     stunned,
-    floaters,
     outcome,
     paused,
     cleared,
@@ -329,9 +327,6 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       reach: 30 * sc,
     };
   }, [layout]);
-  // Overhead UI and numbers need a slot and an anim for every id, summons included.
-  const slotOf = (id: string) => slots[id] ?? (fighters[id]?.summon ? chickenSlot : undefined) ?? undefined;
-  const animOf = (id: string) => anims[id] ?? (fighters[id]?.summon ? chickenAnim : undefined);
 
   const speedRef = useRef(speed);
   useEffect(() => {
@@ -425,7 +420,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     /** The hero's arrows and spells, from the bow or staff to the target. */
     let shot = 0;
     const shoot = (targetId: string, look: ProjectileLook, releaseInMs: number, flightMs: number) => {
-      const p = heroShots[shot++ % heroShots.length]!;
+      const p = heroShots[shot++ % (cls === 'wizard' ? 2 : heroShots.length)]!; // the wizard only mounts two
       const sc = layout.sceneScale;
       const at = impactPoint(targetId);
       fireArrow(p, { x: heroAnim.posX.value + 28 * sc, y: heroAnim.posY.value - 64 * sc }, at, releaseInMs, sp(), look, flightMs);
@@ -785,13 +780,10 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
    * While someone has a speech bubble up, their numbers rise beside it instead of through it:
    * the hero's to the right, enemies' to the left, a boss's (bubble beside the head) a little right.
    */
-  const bubbleDodge = (id: string) => {
-    const slot = slots[id];
-    const talking = bark?.who === id || (!!slot?.rig.tantrums && (fighters[id]?.hp ?? 0) > 0 && (!!casts[id] || !!stunned[id]));
-    if (!talking) return 0;
-    if (boss && slot?.rig.tantrums) return 85;
-    return id === 'hero' ? 92 : -92;
-  };
+  const talkers = [
+    ...(bark ? [bark.who] : []),
+    ...enemyIds.filter((id) => slots[id]?.rig.tantrums && (fighters[id]?.hp ?? 0) > 0 && (casts[id] || stunned[id])),
+  ].join(',');
 
   // ── Render ──────────────────────────────────────────────────────────────
   return (
@@ -832,6 +824,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               arrows={arrows}
               heroShots={heroShots}
               chickenAnim={chickenAnim}
+              heroClass={heroClass}
+              fancyFx={tierPreview > 0}
               clock={clock}
               shakeTransform={shakeTransform}
               fxPool={fxPool}
@@ -941,29 +935,15 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                 );
               })}
 
-              {floaters.map((fl) => {
-                const s = slotOf(fl.targetId);
-                const a = animOf(fl.targetId);
-                if (!s || !a) return null;
-                return (
-                  <Follow
-                    key={fl.id}
-                    anim={a}
-                    dy={Math.max(headTop(s, layout.sceneScale, 0) - 40, BOSS_BAR_CLEARANCE + (boss && s.rig.tantrums ? 48 : 10) - s.y)}
-                    passThrough
-                  >
-                    <FloatingText
-                      id={fl.id}
-                      x={bubbleDodge(fl.targetId)}
-                      y={0}
-                      text={fl.text}
-                      kind={fl.kind}
-                      lane={fl.lane}
-                      onDone={store.removeFloater}
-                    />
-                  </Follow>
-                );
-              })}
+              <FloaterLayer
+                layout={layout}
+                slots={slots}
+                chickenSlot={chickenSlot}
+                anims={anims}
+                chickenAnim={chickenAnim}
+                bossFight={!!boss}
+                talkers={talkers}
+              />
             </Animated.View>
 
             {boss && !outcome && (
@@ -1097,6 +1077,8 @@ const SceneCanvas = memo(function SceneCanvas({
   arrows,
   heroShots,
   chickenAnim,
+  heroClass,
+  fancyFx,
   clock,
   shakeTransform,
   fxPool,
@@ -1114,6 +1096,9 @@ const SceneCanvas = memo(function SceneCanvas({
   arrows: Record<string, ProjectileAnim>;
   heroShots: ProjectileAnim[];
   chickenAnim: PuppetAnim;
+  heroClass: HeroClass;
+  /** Dev rare/epic preview on: mount those effects. */
+  fancyFx: boolean;
   clock: SharedValue<number>;
   shakeTransform: ShakeTransform;
   fxPool: FxPool;
@@ -1147,19 +1132,81 @@ const SceneCanvas = memo(function SceneCanvas({
                   facing={s.id === 'hero' ? 1 : -1}
                   sceneScale={layout.sceneScale}
                   size={s.size}
+                  statusFx={
+                    s.id === 'hero' ? { barrier: heroClass === 'wizard' } : { burn: heroClass === 'wizard', blind: heroClass === 'rogue' }
+                  }
                 />
               ))}
-            <Chicken anim={chickenAnim} clock={clock} sceneScale={layout.sceneScale} />
-            {layout.enemies.map((s) => (arrows[s.id] ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null))}
-            {heroShots.map((p, i) => (
-              <Arrow key={`hs-${i}`} p={p} scale={layout.sceneScale} />
-            ))}
-            <EffectsLayer pool={fxPool} />
+            {heroClass === 'ranger' && <Chicken anim={chickenAnim} clock={clock} sceneScale={layout.sceneScale} />}
+            {layout.enemies.map((s) =>
+              arrows[s.id] && s.rig.ranged ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null,
+            )}
+            {heroClass === 'ranger' && heroShots.map((p, i) => <Arrow key={`hs-${i}`} p={p} scale={layout.sceneScale} />)}
+            {heroClass === 'wizard' &&
+              heroShots.slice(0, 2).map((p, i) => <Arrow key={`hs-${i}`} p={p} scale={layout.sceneScale} looks={['bolt', 'fireball']} />)}
+            <EffectsLayer
+              pool={fxPool}
+              use={{ elements: heroClass !== 'warrior', slashes: heroClass === 'warrior', quakes: !!layout.enemies.some((e) => e.rig.tantrums), rare: fancyFx }}
+            />
             <CaveForeground width={w} height={h} clock={clock} />
           </Group>
         </Group>
       </ArtContext.Provider>
     </Canvas>
+  );
+});
+
+/**
+ * Damage numbers. Subscribes to the floaters itself, so a number appearing or fading out
+ * re-renders only this layer, not the whole battle screen.
+ */
+const FloaterLayer = memo(function FloaterLayer({
+  layout,
+  slots,
+  chickenSlot,
+  anims,
+  chickenAnim,
+  bossFight,
+  talkers,
+}: {
+  layout: SceneLayout;
+  slots: Record<string, Slot>;
+  chickenSlot: Slot | null;
+  anims: Record<string, PuppetAnim>;
+  chickenAnim: PuppetAnim;
+  bossFight: boolean;
+  /** Comma-joined ids of everyone with a speech bubble up. */
+  talkers: string;
+}) {
+  const floaters = useCombatStore((s) => s.floaters);
+  const summonIds = useCombatStore((s) => s.summonIds);
+  const removeFloater = useCombatStore((s) => s.removeFloater);
+  const talking = talkers.split(',');
+  /** While someone talks, their numbers rise beside the bubble instead of through it. */
+  const dodge = (id: string, s: Slot) => {
+    if (!talking.includes(id)) return 0;
+    if (bossFight && s.rig.tantrums) return 85;
+    return id === 'hero' ? 92 : -92;
+  };
+  return (
+    <>
+      {floaters.map((fl) => {
+        const summon = summonIds.includes(fl.targetId);
+        const s = slots[fl.targetId] ?? (summon ? chickenSlot : null);
+        const a = anims[fl.targetId] ?? (summon ? chickenAnim : null);
+        if (!s || !a) return null;
+        return (
+          <Follow
+            key={fl.id}
+            anim={a}
+            dy={Math.max(headTop(s, layout.sceneScale, 0) - 40, BOSS_BAR_CLEARANCE + (bossFight && s.rig.tantrums ? 48 : 10) - s.y)}
+            passThrough
+          >
+            <FloatingText id={fl.id} x={dodge(fl.targetId, s)} y={0} text={fl.text} kind={fl.kind} lane={fl.lane} onDone={removeFloater} />
+          </Follow>
+        );
+      })}
+    </>
   );
 });
 

@@ -9,6 +9,7 @@ import {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { svgPath } from './paths';
 
 /**
  * Hit effects drawn on top of the puppets: a small fixed pool of slots per
@@ -150,10 +151,10 @@ function Spark({ slot }: { slot: FxSlot }) {
   const opacity = useDerivedValue(() => (slot.p.value >= 1 ? 0 : 1 - slot.p.value * slot.p.value));
   return (
     <Group transform={transform} opacity={opacity}>
-      <Path path={IMPACT} style="stroke" strokeWidth={1.7} color="#472022" />
-      <Path path={IMPACT} color="#ffbd1d" />
-      <Path path={IMPACT} transform={[{ scale: 0.62 }]} color="#fffde0" />
-      <Path path="M-21 -12L-27 -17 -23 -10ZM21 9L29 11 23 13ZM0 -20L2 -26 4 -22Z" color="#ffed88" />
+      <Path path={svgPath(IMPACT)} style="stroke" strokeWidth={1.7} color="#472022" />
+      <Path path={svgPath(IMPACT)} color="#ffbd1d" />
+      <Path path={svgPath(IMPACT)} transform={[{ scale: 0.62 }]} color="#fffde0" />
+      <Path path={svgPath('M-21 -12L-27 -17 -23 -10ZM21 9L29 11 23 13ZM0 -20L2 -26 4 -22Z')} color="#ffed88" />
     </Group>
   );
 }
@@ -167,8 +168,8 @@ function Slash({ slot }: { slot: FxSlot }) {
   const opacity = useDerivedValue(() => Math.min(1, (1 - slot.p.value) * 2));
   return (
     <Group transform={transform} opacity={opacity}>
-      <Path path={SLASH} color="#ffb512" />
-      <Path path="M-26 -48Q44 -17 -4 48Q31 -18 -26 -48ZM-8 -43Q27 -25 19 9Q22 -23 -8 -43" color="#fffce1" />
+      <Path path={svgPath(SLASH)} color="#ffb512" />
+      <Path path={svgPath('M-26 -48Q44 -17 -4 48Q31 -18 -26 -48ZM-8 -43Q27 -25 19 9Q22 -23 -8 -43')} color="#fffce1" />
     </Group>
   );
 }
@@ -184,14 +185,14 @@ function Burst({ slot }: { slot: FxSlot }) {
   return (
     <Group transform={transform} opacity={opacity}>
       <Group transform={pop}>
-        <Path path={BONK} color="#301421" style="stroke" strokeWidth={3} />
-        <Path path={BONK} color="#ff7021" />
-        <Path path={BONK} color="#ffe033" transform={[{ scale: 0.79 }]} />
-        <Path path={BONK} color="#fffadb" transform={[{ scale: 0.55 }]} />
+        <Path path={svgPath(BONK)} color="#301421" style="stroke" strokeWidth={3} />
+        <Path path={svgPath(BONK)} color="#ff7021" />
+        <Path path={svgPath(BONK)} color="#ffe033" transform={[{ scale: 0.79 }]} />
+        <Path path={svgPath(BONK)} color="#fffadb" transform={[{ scale: 0.55 }]} />
       </Group>
       <Group transform={scatter}>
-        <Path path={SPLINTERS} color="#2c1715" style="stroke" strokeWidth={2} />
-        <Path path={SPLINTERS} color="#dc9046" />
+        <Path path={svgPath(SPLINTERS)} color="#2c1715" style="stroke" strokeWidth={2} />
+        <Path path={svgPath(SPLINTERS)} color="#dc9046" />
       </Group>
     </Group>
   );
@@ -223,9 +224,9 @@ function HealBit({ slot, dx, delay, big }: { slot: FxSlot; dx: number; delay: nu
         <RadialGradient c={vec(0, 0)} r={15} colors={['#70ff80aa', '#30dc7100']} />
       </Circle>
       {big ? (
-        <Path path={PLUS} color="#cbff97" style="stroke" strokeWidth={3} />
+        <Path path={svgPath(PLUS)} color="#cbff97" style="stroke" strokeWidth={3} />
       ) : (
-        <Path path="M-4 4Q-7 -3 6 -6Q6 6 -2 4L3 -2Z" color="#91ff68" />
+        <Path path={svgPath('M-4 4Q-7 -3 6 -6Q6 6 -2 4L3 -2Z')} color="#91ff68" />
       )}
     </Group>
   );
@@ -252,7 +253,7 @@ function Quake({ slot }: { slot: FxSlot }) {
       <Path
         transform={crack}
         color="#321c24"
-        path="M-89 7L-42 -3 -46 2 0 -4 27 1 32 -2 92 5 35 2 31 6 6 2 17 9 -7 16 6 10 -6 2 -56 7 -49 1Z"
+        path={svgPath('M-89 7L-42 -3 -46 2 0 -4 27 1 32 -2 92 5 35 2 31 6 6 2 17 9 -7 16 6 10 -6 2 -56 7 -49 1Z')}
       />
       <Oval x={rx} y={ry} width={rw} height={rh} color="#d9b98a" style="stroke" strokeWidth={strokeW} />
       {[-1, 1].map((dir) => [0, 1, 2].map((i) => <Dust key={`${dir}-${i}`} slot={slot} dir={dir} i={i} />))}
@@ -272,8 +273,8 @@ function Dust({ slot, dir, i }: { slot: FxSlot; dir: number; i: number }) {
   });
   return (
     <Group transform={transform}>
-      <Path path="M-9 3Q-14 -4 -6 -5Q0 -13 5 -5Q13 -4 9 4Z" color="#efc997be" />
-      <Path path="M-3 -10L0 -15 4 -12 2 -8Z" color="#563941" />
+      <Path path={svgPath('M-9 3Q-14 -4 -6 -5Q0 -13 5 -5Q13 -4 9 4Z')} color="#efc997be" />
+      <Path path={svgPath('M-3 -10L0 -15 4 -12 2 -8Z')} color="#563941" />
     </Group>
   );
 }
@@ -349,7 +350,7 @@ function Mote({ slot, dx, delay, color }: { slot: FxSlot; dx: number; delay: num
   });
   return (
     <Group transform={transform} opacity={opacity}>
-      <Path path="M0 -6L1.5 -1.5 6 0 1.5 1.5 0 6 -1.5 1.5 -6 0 -1.5 -1.5Z" color={color} />
+      <Path path={svgPath('M0 -6L1.5 -1.5 6 0 1.5 1.5 0 6 -1.5 1.5 -6 0 -1.5 -1.5Z')} color={color} />
     </Group>
   );
 }
@@ -383,13 +384,13 @@ function RareHit({ slot }: { slot: FxSlot }) {
   return (
     <Group opacity={opacity}>
       <Group transform={pillar} opacity={0.75}>
-        <Path path="M0 0L1 0 1 1000 0 1000Z" color={light} />
+        <Path path={svgPath('M0 0L1 0 1 1000 0 1000Z')} color={light} />
       </Group>
       <Circle cx={cx} cy={cy} r={ringR} color={main} style="stroke" strokeWidth={ringW} />
       <Group transform={transform}>
-        <Path path={STAR8} color={dark} style="stroke" strokeWidth={3} />
-        <Path path={STAR8} color={main} />
-        <Path path={STAR8} color={light} transform={[{ scale: 0.55 }]} />
+        <Path path={svgPath(STAR8)} color={dark} style="stroke" strokeWidth={3} />
+        <Path path={svgPath(STAR8)} color={main} />
+        <Path path={svgPath(STAR8)} color={light} transform={[{ scale: 0.55 }]} />
       </Group>
     </Group>
   );
@@ -397,7 +398,7 @@ function RareHit({ slot }: { slot: FxSlot }) {
 
 /** All effect slots, drawn above the characters. */
 const PUFF = 'M-13 3Q-22 -8 -9 -9Q-3 -21 4 -11Q18 -13 13 0Q17 12 4 9Q-8 17 -13 3Z';
-const SHARDS = Array.from({ length: 7 }, (_, i) => (i / 7) * Math.PI * 2 + 0.3);
+const SHARDS = Array.from({ length: 5 }, (_, i) => (i / 5) * Math.PI * 2 + 0.3);
 
 function ElementBurst({ slot }: { slot: FxSlot }) {
   const outline = useDerivedValue(() => (ELEMENT_COLORS[slot.at.value.f] ?? ELEMENT_COLORS[4]!)[0]);
@@ -414,9 +415,9 @@ function ElementBurst({ slot }: { slot: FxSlot }) {
     <Group transform={transform} opacity={opacity}>
       <Circle cx={0} cy={0} r={ringR} color={main} style="stroke" strokeWidth={3} />
       <Group transform={puff}>
-        <Path path={PUFF} color={outline} style="stroke" strokeWidth={2.5} />
-        <Path path={PUFF} color={main} />
-        <Path path={PUFF} color={light} transform={[{ scale: 0.55 }]} />
+        <Path path={svgPath(PUFF)} color={outline} style="stroke" strokeWidth={2.5} />
+        <Path path={svgPath(PUFF)} color={main} />
+        <Path path={svgPath(PUFF)} color={light} transform={[{ scale: 0.55 }]} />
       </Group>
       {SHARDS.map((a, i) => (
         <Shard key={i} slot={slot} angle={a} color={i % 2 ? light : main} outline={outline} />
@@ -432,36 +433,50 @@ function Shard({ slot, angle, color, outline }: { slot: FxSlot; angle: number; c
   });
   return (
     <Group transform={transform}>
-      <Path path="M-4 0L0 -5 4 0 0 5Z" color={outline} style="stroke" strokeWidth={1.5} />
-      <Path path="M-4 0L0 -5 4 0 0 5Z" color={color} />
+      <Path path={svgPath('M-4 0L0 -5 4 0 0 5Z')} color={outline} style="stroke" strokeWidth={1.5} />
+      <Path path={svgPath('M-4 0L0 -5 4 0 0 5Z')} color={color} />
     </Group>
   );
 }
 
-export function EffectsLayer({ pool }: { pool: FxPool }) {
+/** Which effect families this fight can produce. Skia replays every node every frame, even invisible ones. */
+export interface FxUse {
+  elements: boolean;
+  slashes: boolean;
+  quakes: boolean;
+  /** Rare/epic auras and bursts (only reachable through the dev preview today). */
+  rare: boolean;
+}
+
+export function EffectsLayer({ pool, use }: { pool: FxPool; use: FxUse }) {
   return (
     <Group>
-      {pool.elements.map((q, i) => (
-        <ElementBurst key={`el${i}`} slot={q} />
-      ))}
-      {pool.auras.map((q, i) => (
-        <Aura key={`a${i}`} slot={q} />
-      ))}
-      {pool.quakes.map((q, i) => (
-        <Quake key={`q${i}`} slot={q} />
-      ))}
-      {pool.slashes.map((q, i) => (
-        <Slash key={`sl${i}`} slot={q} />
-      ))}
+      {use.elements &&
+        pool.elements.map((q, i) => (
+          <ElementBurst key={`el${i}`} slot={q} />
+        ))}
+      {use.rare &&
+        pool.auras.map((q, i) => (
+          <Aura key={`a${i}`} slot={q} />
+        ))}
+      {use.quakes &&
+        pool.quakes.map((q, i) => (
+          <Quake key={`q${i}`} slot={q} />
+        ))}
+      {use.slashes &&
+        pool.slashes.map((q, i) => (
+          <Slash key={`sl${i}`} slot={q} />
+        ))}
       {pool.bursts.map((q, i) => (
         <Burst key={`b${i}`} slot={q} />
       ))}
       {pool.sparks.map((q, i) => (
         <Spark key={`s${i}`} slot={q} />
       ))}
-      {pool.rares.map((q, i) => (
-        <RareHit key={`r${i}`} slot={q} />
-      ))}
+      {use.rare &&
+        pool.rares.map((q, i) => (
+          <RareHit key={`r${i}`} slot={q} />
+        ))}
       {pool.crits.map((q, i) => (
         <CritBurst key={`c${i}`} slot={q} />
       ))}

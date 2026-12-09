@@ -1,11 +1,16 @@
 import { Circle, Group, Path } from '@shopify/react-native-skia';
 import { useDerivedValue } from 'react-native-reanimated';
-import type { ProjectileAnim } from './animations';
+import type { ProjectileAnim, ProjectileLook } from './animations';
+import { svgPath } from './paths';
 
 const ARROW = 'M-17 0H10';
 
 /** An arrow (or a spell) on a shallow arc; invisible while not in flight. */
-export function Arrow({ p, scale }: { p: ProjectileAnim; scale: number }) {
+/**
+ * `looks` limits what gets drawn: Skia replays every node every frame, visible or not,
+ * so a pool that only ever fires arrows shouldn't carry the spell drawings.
+ */
+export function Arrow({ p, scale, looks = ['arrow'] }: { p: ProjectileAnim; scale: number; looks?: ProjectileLook[] }) {
   const transform = useDerivedValue(() => {
     const v = p.progress.value;
     const { x: x0, y: y0 } = p.from.value;
@@ -36,18 +41,21 @@ export function Arrow({ p, scale }: { p: ProjectileAnim; scale: number }) {
   return (
     <Group>
       <Group transform={puff} opacity={dust}>
-        <Path path="M-13 3Q-22 -8 -9 -9Q-3 -21 4 -11Q18 -13 13 0Q17 12 4 9Q-8 17 -13 3Z" color="#ffedcdba" />
+        <Path path={svgPath('M-13 3Q-22 -8 -9 -9Q-3 -21 4 -11Q18 -13 13 0Q17 12 4 9Q-8 17 -13 3Z')} color="#ffedcdba" />
       </Group>
+      {looks.includes('arrow') && (
       <Group transform={transform} opacity={opacity}>
-        <Path path="M-47 0L-19 -1V1ZM-31 -4L-21 -4 -21 -3Z" color="#fff8b799" />
-        <Path path={ARROW} color="#26151b" style="stroke" strokeWidth={3.5} />
-        <Path path={ARROW} color="#ce8c42" style="stroke" strokeWidth={1.6} />
-        <Path path="M5 -4L16 0 5 4 7 0Z" color="#e0e5ef" />
-        <Path path="M-20 -4L-12 -4 -8 0 -12 4 -20 4 -16 0Z" color="#ea5834" />
-        <Path path="M5 -4L16 0 5 4 7 0ZM-20 -4L-12 -4 -8 0 -12 4 -20 4 -16 0Z" style="stroke" strokeWidth={1} color="#20151b" />
+        <Path path={svgPath('M-47 0L-19 -1V1ZM-31 -4L-21 -4 -21 -3Z')} color="#fff8b799" />
+        <Path path={svgPath(ARROW)} color="#26151b" style="stroke" strokeWidth={3.5} />
+        <Path path={svgPath(ARROW)} color="#ce8c42" style="stroke" strokeWidth={1.6} />
+        <Path path={svgPath('M5 -4L16 0 5 4 7 0Z')} color="#e0e5ef" />
+        <Path path={svgPath('M-20 -4L-12 -4 -8 0 -12 4 -20 4 -16 0Z')} color="#ea5834" />
+        <Path path={svgPath('M5 -4L16 0 5 4 7 0ZM-20 -4L-12 -4 -8 0 -12 4 -20 4 -16 0Z')} style="stroke" strokeWidth={1} color="#20151b" />
       </Group>
+      )}
+      {looks.includes('bolt') && (
       <Group transform={transform} opacity={boltOpacity}>
-        <Path path="M-34 0Q-16 -6 0 -5L0 5Q-16 6 -34 0Z" color="#b388ff66" />
+        <Path path={svgPath('M-34 0Q-16 -6 0 -5L0 5Q-16 6 -34 0Z')} color="#b388ff66" />
         <Group transform={wobble}>
           <Circle cx={0} cy={0} r={8} color="#9b5cff88" />
           <Circle cx={0} cy={0} r={5.5} color="#2a1450" />
@@ -55,9 +63,11 @@ export function Arrow({ p, scale }: { p: ProjectileAnim; scale: number }) {
           <Circle cx={-1} cy={-1} r={2} color="#ffffff" />
         </Group>
       </Group>
+      )}
+      {looks.includes('fireball') && (
       <Group transform={transform} opacity={fireOpacity}>
-        <Path path="M-48 0Q-24 -12 0 -11L0 11Q-24 12 -48 0Z" color="#ff8a1a55" />
-        <Path path="M-36 0Q-18 -8 0 -8L0 8Q-18 8 -36 0Z" color="#ffd35a77" />
+        <Path path={svgPath('M-48 0Q-24 -12 0 -11L0 11Q-24 12 -48 0Z')} color="#ff8a1a55" />
+        <Path path={svgPath('M-36 0Q-18 -8 0 -8L0 8Q-18 8 -36 0Z')} color="#ffd35a77" />
         <Group transform={wobble}>
           <Circle cx={0} cy={0} r={13} color="#ff6a1a66" />
           <Circle cx={0} cy={0} r={10} color="#3a0f08" />
@@ -66,6 +76,7 @@ export function Arrow({ p, scale }: { p: ProjectileAnim; scale: number }) {
           <Circle cx={3} cy={-2} r={2.5} color="#fff6d0" />
         </Group>
       </Group>
+      )}
     </Group>
   );
 }
