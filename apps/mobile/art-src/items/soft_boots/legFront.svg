@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -48 49 49" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#453547" stroke="#201516" stroke-width="1.5" d="M-10 -38L6 -46Q17 -39 23 -27L19 -9 5 -10 8 -24 -10 -30Z"/>
+  <path fill="#2a2033" d="M-6 -37L17 -29 11 -28 18 -24 9 -17 9 -26 -6 -31Z"/>
+  <g transform="translate(11 -28)">
+  <path fill="#201516" d="M0 0l2 -3 -1.3 3.2ZM1.6 .4l2 -3.4 -1.4 3.6ZM3 .6l2 -2.7 -1.4 3Z"/>
+  <ellipse cx="5" cy="1" rx="0.36" ry="0.36" fill="#201516" stroke="#201516" stroke-width="0"/>
+  </g>
+  <path fill="#624046" stroke="#201516" stroke-width="1.5" d="M6 -20L21 -19 19 -9Q30 -10 35 -3L32 -1 4 -1 5 -9 7 -12Z"/>
+  <path fill="#381f29" d="M7 -17L20 -15 12 -10 18 -9 13 -6 32 -4 5 -2 6 -9 9 -12Z"/>
+  <path fill="none" stroke="#201516" stroke-width="1.4" d="M5 -3Q20 -2 34 -4"/>
+  <path fill="#e29a57" d="M20 -8Q28 -9 31 -5L24 -7Z"/>
+  <path fill="#a35b33" stroke="#201516" stroke-width="1" d="M5 -18L22 -15 21 -11 5 -14Z"/>
+  <ellipse cx="16" cy="-14" rx="1.5" ry="1.5" fill="#ffbd33" stroke="#201516" stroke-width="0.55"/>
+  <g transform="translate(10 -6)">
+  <path fill="#201516" d="M0 0l2 -3 -1.3 3.2ZM1.6 .4l2 -3.4 -1.4 3.6ZM3 .6l2 -2.7 -1.4 3Z"/>
+  <ellipse cx="5" cy="1" rx="0.36" ry="0.36" fill="#201516" stroke="#201516" stroke-width="0"/>
+  </g>
+</svg>

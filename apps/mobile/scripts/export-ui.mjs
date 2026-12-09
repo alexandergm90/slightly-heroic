@@ -123,6 +123,13 @@ for (const [i, name] of portraits.entries()) {
   );
 }
 
+const classSheet = src('classes');
+const { width, height } = await sharp(classSheet).metadata();
+if (width !== height * 3) throw Error('Expected three square class portraits');
+for (const [i, name] of ['hero_rogue', 'hero_wizard', 'hero_ranger'].entries()) {
+  await save(name, sharp(classSheet).extract({ left: i * height, top: 0, width: height, height }).resize(192, 192));
+}
+
 function oct(w, h, m, k) {
   return `M${m + k} ${m}H${w - m - k}L${w - m} ${m + k}V${h - m - k}L${w - m - k} ${h - m}H${m + k}L${m} ${h - m - k}V${m + k}Z`;
 }

@@ -117,12 +117,91 @@ export const ITEMS: Record<string, ItemArt> = {
     overlays: { legFront: 'items/tin_greaves/legFront', legBack: 'items/tin_greaves/legBack' },
   },
 
-  // Drawn for goblins; the hero can wear them too (boss loot!)
-  // Class starter kits (placeholder art, see docs/class-art-prompt.md).
+  // Class starter kits
+  apprentice_robe: {
+    id: 'apprentice_robe',
+    name: 'Apprentice Robe',
+    slot: 'chest',
+    drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/apprentice_robe/torso',
+      armFront: 'items/apprentice_robe/armFront',
+      armBack: 'items/apprentice_robe/armBack',
+    },
+  },
+  robe_hem: {
+    id: 'robe_hem',
+    name: 'Robe Hem',
+    slot: 'legs',
+    drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/robe_hem/legFront',
+      legBack: 'items/robe_hem/legBack',
+    },
+  },
+  scoundrel_leathers: {
+    id: 'scoundrel_leathers',
+    name: 'Scoundrel Leathers',
+    slot: 'chest',
+    drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/scoundrel_leathers/torso',
+      armFront: 'items/scoundrel_leathers/armFront',
+      armBack: 'items/scoundrel_leathers/armBack',
+    },
+  },
+  soft_boots: {
+    id: 'soft_boots',
+    name: 'Soft Boots',
+    slot: 'legs',
+    drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/soft_boots/legFront',
+      legBack: 'items/soft_boots/legBack',
+    },
+  },
+  woodland_jerkin: {
+    id: 'woodland_jerkin',
+    name: 'Woodland Jerkin',
+    slot: 'chest',
+    drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/woodland_jerkin/torso',
+      armFront: 'items/woodland_jerkin/armFront',
+      armBack: 'items/woodland_jerkin/armBack',
+    },
+  },
+  trail_breeches: {
+    id: 'trail_breeches',
+    name: 'Trail Breeches',
+    slot: 'legs',
+    drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/trail_breeches/legFront',
+      legBack: 'items/trail_breeches/legBack',
+    },
+  },
   rusty_dagger: { id: 'rusty_dagger', name: 'Rusty Dagger', slot: 'mainHand', drawnFor: 'hero', art: 'items/rusty_dagger' },
-  rusty_dagger_off: { id: 'rusty_dagger_off', name: 'Spare Rusty Dagger', slot: 'offHand', drawnFor: 'hero', art: 'items/rusty_dagger_off' },
+  rusty_dagger_off: {
+    id: 'rusty_dagger_off',
+    name: 'Spare Rusty Dagger',
+    slot: 'offHand',
+    drawnFor: 'hero',
+    art: 'items/rusty_dagger_off',
+  },
   crooked_staff: { id: 'crooked_staff', name: 'Crooked Staff', slot: 'mainHand', drawnFor: 'hero', art: 'items/crooked_staff' },
   wizard_hat: { id: 'wizard_hat', name: 'Slightly Pointy Hat', slot: 'head', drawnFor: 'hero', art: 'items/wizard_hat' },
+  rogue_bandana: { id: 'rogue_bandana', name: 'Knotted Bandana', slot: 'head', drawnFor: 'hero', art: 'items/rogue_bandana' },
+  ranger_hood: { id: 'ranger_hood', name: 'Ranger Hood', slot: 'head', drawnFor: 'hero', art: 'items/ranger_hood' },
+  hunters_bow: { id: 'hunters_bow', name: "Hunter's Bow", slot: 'mainHand', drawnFor: 'hero', art: 'items/hunters_bow' },
+
+  // Goblin equipment
   worn_bow: { id: 'worn_bow', name: 'Worn Bow', slot: 'mainHand', drawnFor: 'goblin', art: 'items/worn_bow' },
   green_hood: { id: 'green_hood', name: 'Green Hood', slot: 'head', drawnFor: 'goblin', art: 'items/green_hood' },
 
@@ -178,7 +257,7 @@ export type HeroClassKey = 'warrior' | 'rogue' | 'wizard' | 'ranger';
 
 /**
  * What each class carries no matter which outfit it wears, plus what its starter outfit looks like:
- * its own hat and (once the art exists) its own chest/legs, so each class has a distinct silhouette.
+ * its own hat and chest/legs, so each class has a distinct silhouette.
  */
 export interface ClassKit {
   weapons: Loadout;
@@ -188,9 +267,24 @@ export interface ClassKit {
 }
 export const CLASS_KITS: Record<HeroClassKey, ClassKit> = {
   warrior: { weapons: { mainHand: 'rusty_work_sword', offHand: 'plank_shield' }, hat: 'cooking_pot_helmet', ranged: false },
-  rogue: { weapons: { mainHand: 'rusty_dagger', offHand: 'rusty_dagger_off' }, hat: null, ranged: false },
-  wizard: { weapons: { mainHand: 'crooked_staff', offHand: null }, hat: 'wizard_hat', ranged: true },
-  ranger: { weapons: { mainHand: 'worn_bow', offHand: null }, hat: 'green_hood', ranged: true },
+  rogue: {
+    weapons: { mainHand: 'rusty_dagger', offHand: 'rusty_dagger_off' },
+    hat: 'rogue_bandana',
+    ranged: false,
+    starter: { chest: 'scoundrel_leathers', legs: 'soft_boots' },
+  },
+  wizard: {
+    weapons: { mainHand: 'crooked_staff', offHand: null },
+    hat: 'wizard_hat',
+    ranged: true,
+    starter: { chest: 'apprentice_robe', legs: 'robe_hem' },
+  },
+  ranger: {
+    weapons: { mainHand: 'hunters_bow', offHand: null },
+    hat: 'ranger_hood',
+    ranged: true,
+    starter: { chest: 'woodland_jerkin', legs: 'trail_breeches' },
+  },
 };
 
 /** Test outfits for the playground's outfit button: armour and headgear only, so they fit every class. */

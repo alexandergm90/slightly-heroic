@@ -1,12 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -59 52 20" stroke-linecap="round" stroke-linejoin="round">
-  <g transform="rotate(-5 -6 -49)">
-  <path fill="#5b3a22" stroke="#201516" stroke-width="1.4" d="M-15 -51H0V-47H-15Z"/>
-  <path fill="#7d4f2c" d="M-13 -50.4H-2V-49H-13Z"/>
-  <ellipse cx="-15" cy="-49" rx="2.4" ry="3" fill="#c98a2b" stroke="#201516" stroke-width="1"/>
-  <path fill="#c98a2b" stroke="#201516" stroke-width="1.2" d="M0 -55L3 -55 3 -43 0 -43Z"/>
-  <path fill="#b6afbd" stroke="#201516" stroke-width="1.45" d="M3 -52L22 -51.5 31 -49 22 -46.5 3 -46Z"/>
-  <path fill="#514658" d="M4 -49L29 -49 22 -47 4 -46.8Z"/>
-  <path fill="#fff3d4" d="M5 -51.2L20 -50.8 17 -49.8 5 -49.8Z"/>
-  <path fill="#ac4925" d="M8 -51L11 -51 10 -49.5ZM15 -48L18 -48 17 -47Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -61 61 21" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="rotate(-10 -6 -49)">
+  <path fill="#834125" stroke="#201516" stroke-width="1.3" d="M-16 -51L4 -52 4 -46 -16 -47Z"/>
+  <path fill="none" stroke="#dd9543" stroke-width="1" d="M-13 -50l2 3m2 -4 2 4m2 -4 2 4m2 -4 2 4"/>
+  <ellipse cx="-16" cy="-49" rx="2.4" ry="3.2" fill="#ffbd33" stroke="#201516" stroke-width="1"/>
+  <path fill="#d2c4ae" stroke="#201516" stroke-width="1.6" d="M3 -54L21 -54 22 -52 24 -54 30 -53 39 -49 27 -44 15 -44 14 -46 12 -44 3 -44Z"/>
+  <path fill="#706675" d="M4 -49L37 -49 27 -45 15 -45 14 -47 11 -45 4 -45Z"/>
+  <path fill="#fff1bb" d="M4 -53L20 -53 17 -51 7 -50ZM25 -53L30 -52 35 -50 24 -51Z"/>
+  <path fill="#ad4828" d="M7 -53L12 -53 10 -51 8 -50ZM18 -45L20 -48 24 -45Z"/>
+  <path fill="none" stroke="#201516" stroke-width="0.55" d="M22 -52l-2 2m-6 4 2 -2M6 -49l16 -.4"/>
+  <g transform="translate(9 -46)">
+  <path fill="#201516" d="M0 0l2 -3 -1.3 3.2ZM1.6 .4l2 -3.4 -1.4 3.6ZM3 .6l2 -2.7 -1.4 3Z"/>
+  <ellipse cx="5" cy="1" rx="0.36" ry="0.36" fill="#201516" stroke="#201516" stroke-width="0"/>
+  </g>
+  <path fill="#ffbd33" stroke="#201516" stroke-width="1.3" d="M-1 -56Q1 -60 4 -56L6 -42Q4 -39 1 -42Z"/>
+  <path fill="#fff1bb" d="M0 -55L2 -56 3 -46Z"/>
+  <ellipse cx="3" cy="-46" rx="0.9" ry="0.9" fill="#ab5621" stroke="#201516" stroke-width="0.45"/>
   </g>
 </svg>

@@ -93,6 +93,7 @@ const ENEMY_PORTRAITS: Record<string, number> = {
   goblin_brute: ui.goblin_brute, goblin_guard: ui.goblin_guard, goblin_intern: ui.goblin_intern,
 };
 const HERO_PORTRAITS: Record<string, number> = {
+  rogue_bandana: ui.hero_rogue, wizard_hat: ui.hero_wizard, ranger_hood: ui.hero_ranger,
   cooking_pot_helmet: ui.hero, goblin_supervisor_helmet: ui.hero_leather, grubbert_crown: ui.hero_royal,
 };
 /** Scene-space y below which overhead UI must stay (the boss bar lives above it). */

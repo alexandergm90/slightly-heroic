@@ -1,6 +1,6 @@
 Combat artwork
 
-Run npm run export-art from apps/mobile after editing SVGs. Keep the generated
+Run npm run export-art from apps/mobile after editing character or item SVGs. Keep the generated
 assets/art PNGs and src/combat/art/manifest.ts with the sources. The app can
 load them directly. See ui/README.txt for the separate interface art exporter.
 Character and item viewBoxes are in right-facing rig coordinates, eight pixels
@@ -8,7 +8,8 @@ per unit. Leave a transparent gutter around the ink. The origin is between
 the boots. Keep joint pivots in rigs.ts and equipment assignments in equipment.ts.
 
 HERO_RIG wears underclothes. Use dress(HERO_RIG, 'hero', loadout) to add gear.
-HERO_LOADOUTS contains the three playground presets. A null slot removes the
+classLoadout combines the selected CLASS_KITS entry with a HERO_LOADOUTS
+outfit. See icons/README.txt for the class paintings, badges and effects. A null slot removes the
 item. Fully covering torso and leg overlays skip the hidden base sprite.
 Sleeves and bracers draw over the moving bare arm. Each item lists the parts
 it completely covers in coversBase.
@@ -29,7 +30,7 @@ per-rig colour adjustments. Eyes, teeth, clothing, capes and hats are separate.
 The three presets use painted busts in assets/ui. Custom faces, colours
 and unrecognised hats use the live portrait assembled from the puppet.
 
-The painted mine and three ability tiles are finished raster assets in
+The painted mine and three Warrior ability tiles are finished raster assets in
 assets/art. The SVG exporter leaves them in place. The mine wall, timbers and
 floor share a single painting to keep the decoded texture budget small.
 CaveBackground.tsx places the lantern light and foreground effects over it.

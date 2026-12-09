@@ -52,3 +52,26 @@ test('every class keeps its weapons in every outfit, and its own hat with the st
     }
   }
 });
+
+test('each class has complete starter clothing and shares the two alternate outfits', () => {
+  const sets = {
+    warrior: ['starter_tunic', 'starter_boots'],
+    rogue: ['scoundrel_leathers', 'soft_boots'],
+    wizard: ['apprentice_robe', 'robe_hem'],
+    ranger: ['woodland_jerkin', 'trail_breeches'],
+  };
+  for (const [cls, [chest, legs]] of Object.entries(sets)) {
+    for (const i of HERO_LOADOUTS.keys()) {
+      const expected = i === 0 ? { chest, legs } : HERO_LOADOUTS[i].loadout;
+      const loadout = classLoadout(cls, i);
+      const rig = dress(HERO_RIG, 'hero', loadout);
+      for (const limb of limbs) {
+        const slot = limb.startsWith('leg') ? 'legs' : 'chest';
+        assert.equal(loadout[slot], expected[slot]);
+        assert.equal(rig[limb].armour?.part, `items/${expected[slot]}/${limb}`);
+        assert.equal(rig[limb].armour.coversBase, !limb.startsWith('arm'));
+        assert.deepEqual(rig[limb].pivot, HERO_RIG[limb].pivot);
+      }
+    }
+  }
+});

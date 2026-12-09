@@ -1,17 +1,51 @@
-// Placeholder ability icons: art-src/icons/*.svg → assets/art/icons/*@3x.png (384 px).
-import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
-import { Resvg } from '@resvg/resvg-js';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 
-mkdirSync('assets/art/icons', { recursive: true });
-for (const f of readdirSync('art-src/icons')) {
-  if (!f.endsWith('.svg')) continue;
-  const png = new Resvg(readFileSync('art-src/icons/' + f, 'utf8'), { fitTo: { mode: 'width', value: 384 } }).render().asPng();
-  writeFileSync('assets/art/icons/' + f.replace('.svg', '@3x.png'), png);
+const root = fileURLToPath(new URL('../', import.meta.url));
+const names = [
+  'twin_strike',
+  'dirty_trick',
+  'evasion',
+  'fireball',
+  'frost_nova',
+  'arcane_barrier',
+  'piercing_shot',
+  'arrow_volley',
+  'distracting_chicken',
+];
+const out = join(root, 'assets/art/icons');
+mkdirSync(out, { recursive: true });
+const sheet = readFileSync(join(root, 'art-src/icons/classes.webp'));
+const { width, height } = await sharp(sheet).metadata();
+if (width !== height || width % 3) throw Error('Expected three equal rows of square paintings');
+const tile = width / 3;
+for (const [i, name] of names.entries()) {
+  // Leave two pixels inside each painted boundary to keep adjacent colours out.
+  await sharp(sheet)
+    .extract({ left: (i % 3) * tile + 2, top: Math.floor(i / 3) * tile + 2, width: tile - 4, height: tile - 4 })
+    .resize(384, 384)
+    .png()
+    .toFile(join(out, name + '@3x.png'));
 }
-mkdirSync('assets/art/status', { recursive: true });
-for (const f of readdirSync('art-src/status')) {
-  if (!f.endsWith('.svg')) continue;
-  const png = new Resvg(readFileSync('art-src/status/' + f, 'utf8'), { fitTo: { mode: 'width', value: 96 } }).render().asPng();
-  writeFileSync('assets/art/status/' + f.replace('.svg', '@3x.png'), png);
+
+const badges = join(root, 'art-src/status');
+const status = join(root, 'assets/art/status');
+mkdirSync(status, { recursive: true });
+for (const file of readdirSync(badges).filter((f) => f.endsWith('.svg'))) {
+  await sharp(join(badges, file), { density: 288 })
+    .resize(96, 96)
+    .png()
+    .toFile(join(status, file.replace('.svg', '@3x.png')));
 }
-console.log('icons exported');
+// Standalone effects for a future renderer pass. Keep them out of the eager rig manifest.
+const fx = join(root, 'assets/art/fx');
+mkdirSync(fx, { recursive: true });
+for (const name of ['fireball', 'frost_shard']) {
+  await sharp(join(root, 'art-src/fx', name + '.svg'), { density: 288 })
+    .resize(name === 'fireball' ? 192 : 64)
+    .png()
+    .toFile(join(fx, name + '.png'));
+}
+console.log('Exported class icons, status badges and standalone effects');
