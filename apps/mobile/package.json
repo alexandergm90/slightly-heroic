@@ -30,9 +30,11 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "sharp": "^0.35.6",
     "typescript": "~6.0.3"
   },
   "scripts": {
+    "export-ui": "node scripts/export-ui.mjs",
     "export-art": "node scripts/export-art.mjs",
     "start": "expo start --port 8093",
     "android": "expo start --android --port 8093",

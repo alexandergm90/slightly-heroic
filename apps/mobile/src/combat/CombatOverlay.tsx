@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Image, useWindowDimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, useWindowDimensions, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -12,6 +12,41 @@ import Animated, {
 } from 'react-native-reanimated';
 import type { AbilityState, Cast, FloaterKind } from '../stores/combatStore';
 import { colors } from '../theme';
+import { ui } from './art/ui';
+import { NineSlice, fillImage } from './NineSlice';
+
+const outline = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+  [-0.72, -0.72],
+  [0.72, -0.72],
+  [-0.72, 0.72],
+  [0.72, 0.72],
+] as const;
+
+// Only the foreground copy participates in accessibility and layout.
+function InkText({ text, style, weight }: { text: string; style: StyleProp<TextStyle>; weight: number }) {
+  return (
+    <>
+      {outline.map(([x, y]) => (
+        <Text
+          key={x + ':' + y}
+          accessible={false}
+          aria-hidden
+          numberOfLines={1}
+          style={[style, { position: 'absolute', color: '#150e10', transform: [{ translateX: x * weight }, { translateY: y * weight }] }]}
+        >
+          {text}
+        </Text>
+      ))}
+      <Text numberOfLines={1} style={style}>
+        {text}
+      </Text>
+    </>
+  );
+}
 
 /** HP bar with a pale "chip" that drains a moment after the real bar. */
 export function HealthBar({
@@ -19,7 +54,7 @@ export function HealthBar({
   maxHp,
   width,
   height = 8,
-  color = colors.hp,
+  color = '#c9302a',
   label,
 }: {
   hp: number;
@@ -51,15 +86,18 @@ export function HealthBar({
   const chipStyle = useAnimatedStyle(() => ({ width: `${chip.value * 100}%` }));
 
   return (
-    <View style={[styles.barOuter, { width, height: height + 4, borderRadius: 4 }]}>
-      <Animated.View style={[styles.barAbs, { height, borderRadius: 1, backgroundColor: colors.hpChip }, chipStyle]} />
-      <Animated.View style={[styles.barAbs, { height, borderRadius: 1, backgroundColor: color }, fillStyle]}>
-        <View style={{ height: '32%', backgroundColor: '#ffffff40' }} />
-      </Animated.View>
+    <View style={{ width, height: height + 4 }}>
+      <NineSlice name="bar_frame" />
+      <View style={styles.barTrack}>
+        <Animated.View style={[styles.barAbs, { backgroundColor: colors.hpChip }, chipStyle]} />
+        <Animated.View style={[styles.barAbs, { backgroundColor: color }, fillStyle]}>
+          {(color === '#6cc035' || color === '#c9302a' || color === colors.hp) && (
+            <Image source={color === '#6cc035' ? ui.bar_fill_green : ui.bar_fill_red} style={fillImage} resizeMode="stretch" />
+          )}
+        </Animated.View>
+      </View>
       {label !== undefined && (
-        <Text style={[styles.barLabel, { lineHeight: height + 2, fontSize: Math.max(10, height - 2) }]} numberOfLines={1}>
-          {label}
-        </Text>
+        <InkText text={label} weight={1.15} style={[styles.barLabel, { lineHeight: height + 4, fontSize: Math.max(10, height - 2) }]} />
       )}
     </View>
   );
@@ -116,33 +154,14 @@ export function FloatingText({
         { translateX: drift * v },
         { translateY: -v * look.rise },
         { scale: pop },
-        { rotate: `${punchy ? Math.sin(v * 20) * (1 - v) * 10 : 0}deg` },
+        { rotate: `${-7 + (punchy ? Math.sin(v * 20) * (1 - v) * 10 : 0)}deg` },
       ],
     };
   });
 
   return (
     <Animated.View pointerEvents="none" style={[styles.floater, { left: x - 70, top: y }, style]}>
-      {[-1, 1].flatMap((dx) =>
-        [-1, 1].map((dy) => (
-          <Text
-            key={dx + ':' + dy}
-            accessible={false}
-            style={[
-              styles.floaterText,
-              {
-                position: 'absolute',
-                color: '#110a10',
-                fontSize: look.size,
-                transform: [{ translateX: dx * 1.4 }, { translateY: dy * 1.4 }],
-              },
-            ]}
-          >
-            {text}
-          </Text>
-        )),
-      )}
-      <Text style={[styles.floaterText, { color: look.color, fontSize: look.size }]}>{text}</Text>
+      <InkText text={text} weight={look.size * 0.095} style={[styles.floaterText, { color: look.color, fontSize: look.size }]} />
     </Animated.View>
   );
 }
@@ -171,22 +190,25 @@ export function OutcomeBanner({
   const label = outcome === 'victory' ? 'VICTORY' : outcome === 'defeat' ? 'DEFEAT' : 'STALEMATE';
   const sub =
     outcome === 'victory' ? 'Management has been informed.' : outcome === 'defeat' ? 'Outmanaged by a goblin.' : 'Everyone got bored.';
-  const color = outcome === 'victory' ? colors.victory : colors.defeat;
+  const color = outcome === 'victory' ? colors.victory : '#ff9974';
 
   return (
     <View pointerEvents="box-none" style={styles.bannerWrap}>
-      <Animated.View style={[styles.banner, { borderColor: color }, style]}>
+      <Animated.View style={[styles.banner, style]}>
+        <NineSlice name={outcome === 'victory' ? 'banner_victory' : 'banner_defeat'} />
         <Text style={[styles.bannerText, { color }]}>{label}</Text>
         <Text style={styles.bannerSub}>{sub}</Text>
         {(onReplay || onNext) && (
           <View style={styles.bannerButtons}>
             {onReplay && (
               <Pressable onPress={onReplay} style={styles.bannerBtn}>
+                <NineSlice name="btn_menu" />
                 <Text style={styles.bannerBtnText}>↺ Replay</Text>
               </Pressable>
             )}
             {onNext && (
-              <Pressable onPress={onNext} style={[styles.bannerBtn, styles.bannerBtnPrimary]}>
+              <Pressable onPress={onNext} style={styles.bannerBtn}>
+                <NineSlice name="btn_menu_primary" />
                 <Text style={styles.bannerBtnText}>{nextLabel} ›</Text>
               </Pressable>
             )}
@@ -282,11 +304,15 @@ export function SpeechBubble({
     transform: [{ scale: p.value }],
   }));
   return (
-    <Animated.View pointerEvents="none" style={[styles.bubbleWrap, style]}>
-      <View style={[styles.bubble, tone === 'meek' && styles.bubbleMeek]}>
+    <Animated.View pointerEvents="none" style={[styles.bubbleWrap, tail === 'right' ? { top: 0 } : { bottom: 0 }, style]}>
+      <View style={styles.bubble}>
+        <NineSlice name="bubble" />
         <Text style={[styles.bubbleText, tone === 'meek' && styles.bubbleTextMeek]}>{text}</Text>
       </View>
-      <View style={[styles.bubbleTail, tone === 'meek' && styles.bubbleTailMeek, tail === 'right' && styles.bubbleTailRight]} />
+      <Image
+        source={tail === 'right' ? ui.bubble_tail_right : ui.bubble_tail_down}
+        style={tail === 'right' ? styles.bubbleTailRight : styles.bubbleTail}
+      />
     </Animated.View>
   );
 }
@@ -340,17 +366,21 @@ export function AbilityButton({
   });
   const ring = useAnimatedStyle(() => ({
     transform: [{ scale: 1 + pulse.value * 0.06 }],
-    borderColor: pulse.value > 0.5 ? '#ff6b5a' : ready ? colors.gold : colors.border,
   }));
+  const alert = useAnimatedStyle(() => ({ opacity: pulse.value }));
 
   return (
     <Pressable onPress={onPress} disabled={disabled || !ready} style={{ flex: 1 }}>
-      <Animated.View style={[styles.ability, ring, !ready && { opacity: 0.85 }]}>
+      <Animated.View style={[styles.ability, ring, ready ? styles.ready : { opacity: 0.85 }]}>
+        {urgent && ready && <Animated.View style={[styles.urgent, alert]} />}
+        {ready && <Image source={ui.card_glow} style={fillImage} resizeMode="stretch" />}
         <View style={styles.iconWell}>
-          <Image source={icon} style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }} resizeMode="stretch" />
+          <Image source={icon} style={fillImage} resizeMode="stretch" />
+          {ready && <Image source={ui.card_glow} style={[fillImage, { opacity: urgent ? 0.42 : 0.13 }]} resizeMode="stretch" />}
           <Animated.View pointerEvents="none" style={[styles.curtain, curtain]} />
-          {!ready && <Text style={styles.cooldown}>{Math.ceil(remaining / 1000)}s</Text>}
+          {!ready && <InkText text={Math.ceil(remaining / 1000) + 's'} weight={2.2} style={styles.cooldown} />}
         </View>
+        <NineSlice name="card_frame" />
         <Text style={[styles.abilityName, compact && { fontSize: 13 }]} numberOfLines={1}>
           {ability.name}
         </Text>
@@ -396,19 +426,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: -72,
     width: 144,
-    bottom: 0,
     alignItems: 'center',
   },
-  bubble: {
-    backgroundColor: '#fff1d2',
-    borderColor: '#2b1d14',
-    borderWidth: 2.5,
-    borderRadius: 30,
-    borderBottomLeftRadius: 19,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  bubbleMeek: { backgroundColor: '#f1efe6', borderRadius: 18 },
+  bubble: { paddingHorizontal: 16, paddingVertical: 11, minHeight: 44, justifyContent: 'center' },
   bubbleText: {
     color: '#2b1d14',
     fontFamily: 'Bree',
@@ -416,28 +436,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   bubbleTextMeek: { fontSize: 15, fontWeight: '700', fontStyle: 'italic' },
-  bubbleTail: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 7,
-    borderRightWidth: 7,
-    borderTopWidth: 11,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: '#2b1d14',
-    marginTop: -1,
-    marginLeft: -24,
-  },
-  bubbleTailMeek: { borderTopColor: '#2b1d14' },
-  bubbleTailRight: { marginLeft: 70, transform: [{ rotate: '-35deg' }] },
-  barOuter: {
-    backgroundColor: colors.hpBack,
-    borderColor: '#edb75f',
-    borderWidth: 2,
-    boxShadow: '0px 0px 0px 1.5px #180f14',
-    overflow: 'hidden',
-  },
-  barAbs: { position: 'absolute', left: 0, top: 0 },
+  bubbleTail: { width: 25, height: 21, marginTop: -7, marginLeft: -24 },
+  bubbleTailRight: { width: 33, height: 24, marginTop: -10, marginLeft: 52 },
+  barTrack: { ...StyleSheet.absoluteFill, left: 3, right: 3, top: 2.5, bottom: 2.5, borderRadius: 4, overflow: 'hidden' },
+  barAbs: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, overflow: 'hidden' },
   barLabel: {
     position: 'absolute',
     left: 0,
@@ -451,21 +453,14 @@ const styles = StyleSheet.create({
     textShadowRadius: 1,
   },
   bannerButtons: { flexDirection: 'row', gap: 10, marginTop: 10 },
-  bannerBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#ffdfa5',
-    borderWidth: 2,
-    borderColor: '#170f14',
-  },
-  bannerBtnPrimary: { backgroundColor: colors.gold },
+  bannerBtn: { paddingHorizontal: 17, paddingVertical: 10 },
   bannerBtnText: { color: '#170f14', fontFamily: 'Bree', fontSize: 15 },
   floater: { position: 'absolute', width: 140, alignItems: 'center' },
   floaterText: {
     fontFamily: 'Bree',
+    fontWeight: '900',
     textShadowColor: '#000',
-    textShadowOffset: { width: 2, height: 2 },
+    textShadowOffset: { width: 1, height: 2 },
     textShadowRadius: 1,
   },
   bannerWrap: {
@@ -474,22 +469,16 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
     paddingTop: '6%',
   },
-  banner: {
-    backgroundColor: '#432136',
-    boxShadow: '0px 0px 0px 3px #1e1218, 0px 5px 0px 3px #130a10',
-    borderWidth: 3,
-    borderRadius: 10,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    alignItems: 'center',
+  banner: { paddingHorizontal: 30, paddingVertical: 13, alignItems: 'center', maxWidth: '98%' },
+  bannerText: {
+    fontSize: 38,
+    fontFamily: 'Bree',
+    letterSpacing: 4,
+    textShadowColor: '#120b10',
+    textShadowOffset: { width: 2, height: 2 },
+    textShadowRadius: 1,
   },
-  bannerText: { fontSize: 38, fontFamily: 'Bree', letterSpacing: 4 },
-  bannerSub: {
-    color: colors.text,
-    fontSize: 13,
-    marginTop: 2,
-    fontStyle: 'italic',
-  },
+  bannerSub: { color: colors.text, fontFamily: 'Bree', fontSize: 13, marginTop: 2, textAlign: 'center' },
   castName: {
     color: '#ffb0a6',
     fontSize: 11,
@@ -516,27 +505,30 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 1,
   },
-  ability: {
-    flex: 1,
-    borderRadius: 9,
-    borderWidth: 3,
-    backgroundColor: colors.panelLight,
+  ability: { flex: 1, borderRadius: 10, boxShadow: '0px 2px 2px #170f14' },
+  ready: { boxShadow: '0px 0px 6px 1px #ffbc32' },
+  urgent: { ...StyleSheet.absoluteFill, borderRadius: 10, boxShadow: '0px 0px 12px 4px #ff3921' },
+  iconWell: {
+    position: 'absolute',
+    left: 4,
+    right: 4,
+    top: 4,
+    bottom: 26,
+    borderRadius: 7,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-    boxShadow: '0px 2px 0px 2px #160e16',
   },
-  iconWell: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#21151d' },
   abilityName: {
+    position: 'absolute',
+    bottom: 1,
+    height: 29,
+    lineHeight: 29,
     color: '#21151a',
-    backgroundColor: '#ffe1a6',
-    borderTopWidth: 2,
-    borderColor: '#24131a',
     width: '100%',
     textAlign: 'center',
     fontSize: 16,
     fontFamily: 'Bree',
-    paddingBottom: 2,
   },
   curtain: {
     position: 'absolute',

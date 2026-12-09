@@ -1,32 +1,41 @@
-import { useEffect, type ReactNode } from 'react';
+import { isValidElement, useEffect, type ReactElement, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { formatBattleTime, useCombatStore, type Cast, type LogEntry } from '../stores/combatStore';
 import { colors } from '../theme';
 import { HealthBar } from './CombatOverlay';
 
-/**
- * Combat HUD pieces laid out like the concept mockup:
- * header (back · title + room track · pause), boss panel, cast panel,
- * player panel, and the bottom bar's modals (pause menu, battle log).
- *
- * Frames are drawn with plain views for now; docs/ui-assets-prompt.md lists the
- * painted assets that should replace them.
- */
+import { ui } from './art/ui';
+import { NineSlice, fillImage } from './NineSlice';
 
 const INK = '#170f14';
-const WOOD = '#6b4325';
-const TEAL = '#0f3a3e';
-const PARCHMENT = '#f3dfb2';
-
-// ─── Header ────────────────────────────────────────────────────────────────
 
 export function FramedButton({ label, onPress, size = 46 }: { label: string; onPress: () => void; size?: number }) {
   return (
-    <Pressable onPress={onPress} hitSlop={8} style={[styles.framed, { width: size, height: size }]}>
-      <View style={styles.framedInner}>
-        <Text style={styles.framedText}>{label}</Text>
-      </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label === '‹' ? 'Back' : label === 'Ⅱ' ? 'Pause' : label}
+      onPress={onPress}
+      hitSlop={8}
+      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+    >
+      {({ pressed }) => (
+        <>
+          <Image source={pressed ? ui.btn_square_down : ui.btn_square} style={fillImage} />
+          {label === '‹' || label === 'Ⅱ' ? (
+            <Image source={label === '‹' ? ui.icon_back : ui.icon_pause} style={{ width: 24, height: 24, marginTop: pressed ? 3 : 0 }} />
+          ) : (
+            <Text style={styles.framedText}>{label}</Text>
+          )}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -45,12 +54,24 @@ export function RoomTrack({ rooms, onPick }: { rooms: Room[]; onPick: (key: stri
     <View style={styles.track}>
       {rooms.map((r, i) => (
         <View key={r.key} style={styles.trackItem}>
-          {i > 0 && <View style={[styles.trackLine, rooms[i - 1]!.done && styles.trackLineDone]} />}
-          <Pressable onPress={() => onPick(r.key)} hitSlop={6} style={[styles.node, r.done && styles.nodeDone, r.current && styles.nodeCurrent]}>
-            <Text style={[styles.nodeText, r.done && styles.nodeTextDone]}>{r.boss ? '♛' : r.done ? '✓' : String(i + 1)}</Text>
+          {i > 0 && <Image source={ui.track_link} style={{ width: 22, height: 6, opacity: rooms[i - 1]!.done ? 1 : 0.6 }} />}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={r.boss ? 'Boss' : r.label}
+            accessibilityState={{ selected: r.current }}
+            onPress={() => onPick(r.key)}
+            hitSlop={6}
+            style={[styles.node, r.current && styles.nodeCurrent]}
+          >
+            <Image
+              source={r.boss ? ui.node_boss : r.current ? ui.node_current : r.done ? ui.node_cleared : ui.node_locked}
+              style={{ position: 'absolute', width: r.boss || r.current ? 30 : 26, height: r.boss || r.current ? 30 : 26 }}
+            />
+            {!r.boss && (!r.done || r.current) && <Text style={[styles.nodeText, r.current && styles.nodeTextDone]}>{i + 1}</Text>}
           </Pressable>
           {r.boss && (
             <View style={styles.bossTag}>
+              <NineSlice name="tag_boss" />
               <Text style={styles.bossTagText}>Boss</Text>
             </View>
           )}
@@ -62,20 +83,55 @@ export function RoomTrack({ rooms, onPick }: { rooms: Room[]; onPick: (key: stri
 
 // ─── Portraits & panels ────────────────────────────────────────────────────
 
-export function Portrait({ source, size, ring = colors.gold }: { source: ImageSourcePropType; size: number; ring?: string }) {
+function PortraitFrame({ children, size, ring = colors.gold }: { children: ReactNode; size: number; ring?: string }) {
+  const inner = size - 7;
   return (
-    <View style={[styles.portrait, { width: size, height: size, borderRadius: size / 2, borderColor: ring }]}>
-      <Image source={source} style={{ width: size - 6, height: size - 6, borderRadius: (size - 6) / 2 }} />
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: inner,
+          height: inner,
+          borderRadius: inner / 2,
+          overflow: 'hidden',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: ring,
+        }}
+      >
+        {children}
+      </View>
+      <Image source={size === 58 ? ui.portrait_ring_small : ui.portrait_ring} style={fillImage} />
     </View>
   );
 }
 
+export function Portrait({ source, size, ring = colors.gold }: { source: ImageSourcePropType; size: number; ring?: string }) {
+  return (
+    <PortraitFrame size={size} ring={ring}>
+      <Image source={source} style={{ width: size - 6, height: size - 6 }} />
+    </PortraitFrame>
+  );
+}
+
 /** Framed boss panel across the top of the scene: name, HP with numbers, portrait. */
-export function BossPanel({ name, hp, maxHp, portrait, width }: { name: string; hp: number; maxHp: number; portrait: ImageSourcePropType; width: number }) {
+export function BossPanel({
+  name,
+  hp,
+  maxHp,
+  portrait,
+  width,
+}: {
+  name: string;
+  hp: number;
+  maxHp: number;
+  portrait: ImageSourcePropType;
+  width: number;
+}) {
   const barW = width - 96;
   return (
     <View pointerEvents="none" style={[styles.bossPanel, { width }]}>
       <View style={styles.bossPlate}>
+        <NineSlice name="panel_boss" />
         <Text style={styles.bossName} numberOfLines={1}>
           {name}
         </Text>
@@ -99,13 +155,15 @@ export function CastPanel({ cast, icon, battleTime }: { cast: Cast; icon: ImageS
   const fill = useAnimatedStyle(() => ({
     width: `${Math.max(0, Math.min(1, (battleTime.value - cast.start) / (cast.impactAt - cast.start))) * 100}%`,
   }));
-  const glow = useAnimatedStyle(() => ({ borderColor: pulse.value > 0.5 ? '#ff8a3d' : '#7a3410' }));
+  const glow = useAnimatedStyle(() => ({ transform: [{ scale: 1 + pulse.value * 0.06 }] }));
   return (
     <View pointerEvents="none" style={styles.castWrap}>
       <Animated.View style={[styles.castIcon, glow]}>
+        <Image source={ui.medallion_cast} style={fillImage} />
         <Image source={icon} style={{ width: 34, height: 34 }} resizeMode="contain" />
       </Animated.View>
       <View style={styles.castPlate}>
+        <NineSlice name="banner_cast" />
         <View style={styles.castRow}>
           <Text style={styles.castName} numberOfLines={1}>
             {cast.name}
@@ -113,7 +171,12 @@ export function CastPanel({ cast, icon, battleTime }: { cast: Cast; icon: ImageS
           <Text style={styles.castTime}>{left.toFixed(1)}s</Text>
         </View>
         <View style={styles.castBar}>
-          <Animated.View style={[styles.castFill, fill]} />
+          <NineSlice name="bar_frame" />
+          <View style={styles.castTrack}>
+            <Animated.View style={[styles.castFill, fill]}>
+              <Image source={ui.bar_fill_orange} style={fillImage} resizeMode="stretch" />
+            </Animated.View>
+          </View>
         </View>
       </View>
     </View>
@@ -134,13 +197,17 @@ export function PlayerPanel({
   level: number;
   hp: number;
   maxHp: number;
-  portrait: ImageSourcePropType;
+  portrait: ImageSourcePropType | ReactElement;
   effects: string[];
   barWidth: number;
 }) {
   return (
     <View style={styles.player}>
-      <Portrait source={portrait} size={58} />
+      {isValidElement(portrait) ? (
+        <PortraitFrame size={58}>{portrait}</PortraitFrame>
+      ) : (
+        <Portrait source={portrait} size={58} />
+      )}
       <View style={styles.playerText}>
         <Text style={styles.playerName} numberOfLines={1}>
           {name}
@@ -162,6 +229,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
     <View style={styles.dim}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       <View style={styles.sheet}>
+        <NineSlice name="sheet_parchment" />
         <Text style={styles.sheetTitle}>{title}</Text>
         {children}
       </View>
@@ -171,7 +239,8 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 
 export function MenuButton({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={[styles.menuBtn, primary && styles.menuBtnPrimary]}>
+    <Pressable onPress={onPress} style={styles.menuBtn}>
+      <NineSlice name={primary ? 'btn_menu_primary' : 'btn_menu'} />
       <Text style={styles.menuBtnText}>{label}</Text>
     </Pressable>
   );
@@ -226,90 +295,34 @@ export function BattleLog({ onClose }: { onClose: () => void }) {
 const shadowText = { textShadowColor: INK, textShadowOffset: { width: 1, height: 2 }, textShadowRadius: 1 } as const;
 
 const styles = StyleSheet.create({
-  framed: { borderRadius: 10, backgroundColor: WOOD, borderWidth: 2, borderColor: INK, padding: 3 },
-  framedInner: {
-    flex: 1,
-    borderRadius: 7,
-    backgroundColor: TEAL,
-    borderWidth: 2,
-    borderColor: '#c08a3e',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   framedText: { color: colors.gold, fontFamily: 'Bree', fontSize: 22, lineHeight: 26, ...shadowText },
   track: { flexDirection: 'row', alignItems: 'center' },
   trackItem: { flexDirection: 'row', alignItems: 'center' },
-  trackLine: { width: 22, height: 4, backgroundColor: '#3c2b24', borderWidth: 1, borderColor: INK },
-  trackLineDone: { backgroundColor: '#c99a3a' },
-  node: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#2a2a2e',
-    borderWidth: 2,
-    borderColor: INK,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nodeDone: { backgroundColor: colors.gold },
-  nodeCurrent: { borderColor: '#fff2b0', boxShadow: '0px 0px 8px 2px #ffcc4dcc' },
+  node: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  nodeCurrent: { borderRadius: 13, boxShadow: '0px 0px 8px 3px #ffbd24' },
   nodeText: { color: '#e9d6b0', fontFamily: 'Bree', fontSize: 13, lineHeight: 16 },
   nodeTextDone: { color: INK },
-  bossTag: {
-    marginLeft: 4,
-    backgroundColor: PARCHMENT,
-    borderWidth: 1.5,
-    borderColor: INK,
-    borderRadius: 3,
-    paddingHorizontal: 6,
-    transform: [{ rotate: '-2deg' }],
-  },
+  bossTag: { marginLeft: 4, paddingHorizontal: 8, paddingVertical: 2, transform: [{ rotate: '-2deg' }] },
   bossTagText: { color: INK, fontFamily: 'Bree', fontSize: 12 },
-  portrait: { borderWidth: 3, backgroundColor: '#5a3d2a', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 2px 0px 1px #170f14' },
   bossPanel: { flexDirection: 'row', alignItems: 'center' },
   bossPlate: {
     flex: 1,
     marginRight: -18,
-    paddingLeft: 12,
+    paddingLeft: 15,
     paddingRight: 26,
-    paddingVertical: 6,
+    paddingVertical: 8,
     gap: 3,
-    backgroundColor: '#123f43ee',
-    borderWidth: 2,
-    borderColor: '#c08a3e',
-    borderRadius: 8,
-    boxShadow: '0px 0px 0px 2px #170f14',
   },
   bossName: { color: colors.text, fontFamily: 'Bree', fontSize: 15, ...shadowText },
   bossPortrait: { zIndex: 1 },
   castWrap: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 },
-  castIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#4a1f5e',
-    borderWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
-    boxShadow: '0px 0px 0px 2px #170f14',
-  },
-  castPlate: {
-    flex: 1,
-    marginLeft: -14,
-    paddingLeft: 20,
-    paddingRight: 10,
-    paddingVertical: 4,
-    backgroundColor: PARCHMENT,
-    borderWidth: 2,
-    borderColor: INK,
-    borderRadius: 4,
-    gap: 3,
-  },
+  castIcon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
+  castPlate: { flex: 1, marginLeft: -14, paddingLeft: 20, paddingRight: 14, paddingVertical: 6, gap: 3 },
   castRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   castName: { color: INK, fontFamily: 'Bree', fontSize: 16, flexShrink: 1 },
   castTime: { color: INK, fontFamily: 'Bree', fontSize: 15 },
-  castBar: { height: 10, borderRadius: 5, backgroundColor: '#3b2a24', borderWidth: 1.5, borderColor: INK, overflow: 'hidden' },
+  castBar: { height: 10 },
+  castTrack: { ...StyleSheet.absoluteFill, left: 3, right: 3, top: 1.5, bottom: 1.5, borderRadius: 2, overflow: 'hidden' },
   castFill: { height: '100%', backgroundColor: '#f07a1a' },
   player: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
   playerText: { width: 130 },
@@ -321,27 +334,14 @@ const styles = StyleSheet.create({
     width: '84%',
     maxWidth: 380,
     maxHeight: '75%',
-    backgroundColor: PARCHMENT,
-    borderWidth: 3,
-    borderColor: INK,
-    borderRadius: 10,
-    padding: 14,
+    padding: 21,
     gap: 8,
-    boxShadow: '0px 0px 0px 4px #6b4325',
   },
   sheetTitle: { color: INK, fontFamily: 'Bree', fontSize: 24, textAlign: 'center', marginBottom: 4 },
-  menuBtn: {
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: '#ffdfa5',
-    borderWidth: 2,
-    borderColor: INK,
-    alignItems: 'center',
-  },
-  menuBtnPrimary: { backgroundColor: colors.gold },
+  menuBtn: { paddingVertical: 12, alignItems: 'center' },
   menuBtnText: { color: INK, fontFamily: 'Bree', fontSize: 16 },
-  logScroll: { maxHeight: 360 },
+  logScroll: { maxHeight: 360, flexShrink: 1 },
   logEmpty: { color: '#6b5440', fontStyle: 'italic', textAlign: 'center', paddingVertical: 12 },
-  logLine: { fontSize: 13, lineHeight: 19 },
+  logLine: { fontFamily: 'Bree', fontSize: 13, lineHeight: 19 },
   logTime: { color: '#8a7058', fontFamily: 'Bree' },
 });

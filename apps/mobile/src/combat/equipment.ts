@@ -1,5 +1,5 @@
 import type { PartId } from './art/manifest';
-import type { Part, PuppetRig, Shape } from './rigs';
+import type { PuppetRig, Shape } from './rigs';
 
 /**
  * Equipment layering.
@@ -29,6 +29,8 @@ export interface ItemArt {
   art?: PartId;
   /** Armour overlays, per body part (chest, legs slots). Only valid on `drawnFor` bodies. */
   overlays?: Partial<Record<BodyPart, PartId>>;
+  /** Omit fully concealed skin/underclothes from drawing. Sleeves still need the bare arm. */
+  coversBase?: BodyPart[];
 }
 
 /**
@@ -42,6 +44,26 @@ const ANCHORS: Record<Body, { mainHand: number; offHand: number; head: number; b
 
 export const ITEMS: Record<string, ItemArt> = {
   // Sir Placeholder's starter kit
+  starter_tunic: {
+    id: 'starter_tunic',
+    name: 'Quilted Starter Tunic',
+    slot: 'chest',
+    drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/starter_tunic/torso',
+      armFront: 'items/starter_tunic/armFront',
+      armBack: 'items/starter_tunic/armBack',
+    },
+  },
+  starter_boots: {
+    id: 'starter_boots',
+    name: 'Work Trousers and Boots',
+    slot: 'legs',
+    drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: { legFront: 'items/starter_boots/legFront', legBack: 'items/starter_boots/legBack' },
+  },
   cooking_pot_helmet: { id: 'cooking_pot_helmet', name: 'Cooking Pot', slot: 'head', drawnFor: 'hero', art: 'items/cooking_pot_helmet' },
   rusty_work_sword: { id: 'rusty_work_sword', name: 'Rusty Work Sword', slot: 'mainHand', drawnFor: 'hero', art: 'items/rusty_work_sword' },
   plank_shield: { id: 'plank_shield', name: 'A Plank', slot: 'offHand', drawnFor: 'hero', art: 'items/plank_shield' },
@@ -59,6 +81,7 @@ export const ITEMS: Record<string, ItemArt> = {
     name: 'Patched Leather Jerkin',
     slot: 'chest',
     drawnFor: 'hero',
+    coversBase: ['torso'],
     overlays: {
       torso: 'items/patched_leather_jerkin/torso',
       armFront: 'items/patched_leather_jerkin/armFront',
@@ -70,6 +93,7 @@ export const ITEMS: Record<string, ItemArt> = {
     name: 'Patched Leather Trousers',
     slot: 'legs',
     drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
     overlays: { legFront: 'items/patched_leather_trousers/legFront', legBack: 'items/patched_leather_trousers/legBack' },
   },
   tin_can_cuirass: {
@@ -77,6 +101,7 @@ export const ITEMS: Record<string, ItemArt> = {
     name: 'Tin Can Cuirass',
     slot: 'chest',
     drawnFor: 'hero',
+    coversBase: ['torso'],
     overlays: {
       torso: 'items/tin_can_cuirass/torso',
       armFront: 'items/tin_can_cuirass/armFront',
@@ -88,24 +113,28 @@ export const ITEMS: Record<string, ItemArt> = {
     name: 'Tin Greaves',
     slot: 'legs',
     drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
     overlays: { legFront: 'items/tin_greaves/legFront', legBack: 'items/tin_greaves/legBack' },
   },
 
   // Drawn for goblins; the hero can wear them too (boss loot!)
   pot_lid_shield: { id: 'pot_lid_shield', name: 'Pot Lid', slot: 'offHand', drawnFor: 'goblin', art: 'items/pot_lid_shield' },
-  management_stick: { id: 'management_stick', name: 'The Management Stick', slot: 'mainHand', drawnFor: 'goblin', art: 'items/management_stick' },
+  management_stick: {
+    id: 'management_stick',
+    name: 'The Management Stick',
+    slot: 'mainHand',
+    drawnFor: 'goblin',
+    art: 'items/management_stick',
+  },
   grubbert_crown: { id: 'grubbert_crown', name: "Grubbert's Royal Crown", slot: 'head', drawnFor: 'goblin', art: 'items/grubbert_crown' },
 };
 
 /** Item id per slot. Omitted = keep the rig's default; `null` = nothing in that slot. */
 export type Loadout = Partial<Record<EquipSlot, string | null>>;
 
-const overlayOf = (part: Part, extra: Shape[]): Part => (extra.length ? { ...part, shapes: [...part.shapes, ...extra] } : part);
-
 /** Dress a rig in a loadout. Returns a new rig; the base is untouched. */
 export function dress(rig: PuppetRig, body: Body, loadout: Loadout): PuppetRig {
   const out: PuppetRig = { ...rig };
-  const overlays: Record<BodyPart, Shape[]> = { torso: [], armFront: [], armBack: [], legFront: [], legBack: [] };
 
   for (const [slot, id] of Object.entries(loadout) as [EquipSlot, string | null | undefined][]) {
     if (id === undefined) continue;
@@ -115,8 +144,11 @@ export function dress(rig: PuppetRig, body: Body, loadout: Loadout): PuppetRig {
 
     if (slot === 'chest' || slot === 'legs') {
       if (item && item.drawnFor !== body) throw new Error(`${item.id} has no art for the ${body} body yet`);
-      for (const [part, art] of Object.entries(item?.overlays ?? {}) as [BodyPart, PartId][]) {
-        overlays[part].push({ kind: 'image', part: art });
+      const limbs: BodyPart[] = slot === 'chest' ? ['torso', 'armFront', 'armBack'] : ['legFront', 'legBack'];
+      for (const limb of limbs) {
+        const part = item?.overlays?.[limb];
+        const coversBase = item?.coversBase?.includes(limb) ?? false;
+        out[limb] = { ...rig[limb], armour: part ? { part, coversBase } : undefined };
       }
       if (slot === 'chest' && item) out.outfit = undefined;
       continue;
@@ -131,20 +163,24 @@ export function dress(rig: PuppetRig, body: Body, loadout: Loadout): PuppetRig {
     else out.cape = shapes;
   }
 
-  out.torso = overlayOf(rig.torso, overlays.torso);
-  out.armFront = overlayOf(rig.armFront, overlays.armFront);
-  out.armBack = overlayOf(rig.armBack, overlays.armBack);
-  out.legFront = overlayOf(rig.legFront, overlays.legFront);
-  out.legBack = overlayOf(rig.legBack, overlays.legBack);
   return out;
 }
 
+const starter: Loadout = {
+  head: 'cooking_pot_helmet',
+  chest: 'starter_tunic',
+  legs: 'starter_boots',
+  mainHand: 'rusty_work_sword',
+  offHand: 'plank_shield',
+};
+
 /** Test outfits for the playground's gear button. */
 export const HERO_LOADOUTS: { name: string; loadout: Loadout }[] = [
-  { name: 'Starter', loadout: {} },
+  { name: 'Starter', loadout: starter },
   {
     name: 'Leather',
     loadout: {
+      ...starter,
       head: 'goblin_supervisor_helmet',
       chest: 'patched_leather_jerkin',
       legs: 'patched_leather_trousers',
@@ -154,6 +190,7 @@ export const HERO_LOADOUTS: { name: string; loadout: Loadout }[] = [
   {
     name: 'Royal loot',
     loadout: {
+      ...starter,
       head: 'grubbert_crown',
       chest: 'tin_can_cuirass',
       legs: 'tin_greaves',

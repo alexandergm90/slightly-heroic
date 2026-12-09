@@ -2,15 +2,32 @@ Combat artwork
 
 Run npm run export-art from apps/mobile after editing SVGs. Keep the generated
 assets/art PNGs and src/combat/art/manifest.ts with the sources. The app can
-load them directly. The title and button trim use their own pixel dimensions.
+load them directly. See ui/README.txt for the separate interface art exporter.
 Character and item viewBoxes are in right-facing rig coordinates, eight pixels
 per unit. Leave a transparent gutter around the ink. The origin is between
-the boots. Change the equipment assignments and joint pivots in rigs.ts.
+the boots. Keep joint pivots in rigs.ts and equipment assignments in equipment.ts.
+
+HERO_RIG wears underclothes. Use dress(HERO_RIG, 'hero', loadout) to add gear.
+HERO_LOADOUTS contains the three playground presets. A null slot removes the
+item. Fully covering torso and leg overlays skip the hidden base sprite.
+Sleeves and bracers draw over the moving bare arm. Each item lists the parts
+it completely covers in coversBase.
+
+The human appearance lives on rig.appearance. Each of hair, beard (the
+moustache) and face is an optional PartId. Omit a layer to hide it. Eyes
+remain separate so all expressions work with any combination. To recolour
+the artwork, copy the rig and set appearance.tints, for example
+
+  { hair: [0.35, 0.41, 0.75], beard: [0.86, 0.6, 0.48], face: [1, 0.82, 0.82] }
+
+These are RGB multipliers. Unset hair and beard use the original colours.
+Face inherits rig.skin unless explicitly overridden. Equipment is unaffected.
 
 The grip draws over the held item. The illustrated fist centres are (-6,-49)
 for the hero and (-6,-41) for goblins. The goblins share body art and use
 per-rig colour adjustments. Eyes, teeth, clothing, capes and hats are separate.
-The portrait is assembled from the hero head, open eyes and cooking pot.
+The three presets use painted busts in assets/ui. Custom faces, colours
+and unrecognised hats use the live portrait assembled from the puppet.
 
 The painted mine and three ability tiles are finished raster assets in
 assets/art. The SVG exporter leaves them in place. The mine wall, timbers and

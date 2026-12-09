@@ -54,7 +54,9 @@ import { dress, HERO_LOADOUTS } from './equipment';
 import { HERO_RIG, type PuppetRig } from './rigs';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
 import { Arrow } from './Projectile';
-import { ArtContext, Puppet } from './Puppet';
+import { ArtContext, HeroPortrait, Puppet } from './Puppet';
+import { ui } from './art/ui';
+import { NineSlice } from './NineSlice';
 import { usePartImages } from './art/manifest';
 import { useFonts } from 'expo-font';
 import { BreeSerif_400Regular } from '@expo-google-fonts/bree-serif';
@@ -65,15 +67,12 @@ const ABILITY_ICONS: Record<string, number> = {
   second_wind: require('../../assets/art/second_wind.png'),
 };
 const SPEEDS: Speed[] = [1, 2, 3];
-const HERO_PORTRAIT = require('../../assets/art/portrait.png');
 const ENEMY_PORTRAITS: Record<string, number> = {
-  king_grubbert: require('../../assets/art/portraits/king_grubbert.png'),
-  goblin: require('../../assets/art/portraits/goblin.png'),
+  king_grubbert: ui.king_grubbert, goblin: ui.goblin, goblin_archer: ui.goblin_archer,
+  goblin_brute: ui.goblin_brute, goblin_guard: ui.goblin_guard, goblin_intern: ui.goblin_intern,
 };
-/** Icon shown next to a telegraphed special in the cast panel. */
-const SPECIAL_ICONS: Record<string, number> = {
-  tantrums: require('../../assets/art/items/grubbert_crown.png'),
-  default: require('../../assets/art/items/goblin_club.png'),
+const HERO_PORTRAITS: Record<string, number> = {
+  cooking_pot_helmet: ui.hero, goblin_supervisor_helmet: ui.hero_leather, grubbert_crown: ui.hero_royal,
 };
 /** Scene-space y below which overhead UI must stay (the boss bar lives above it). */
 const BOSS_BAR_CLEARANCE = 96;
@@ -192,6 +191,15 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
   // Cosmetic only: swapping gear restyles the hero without restarting the fight.
   const [gear, setGear] = useState(0);
   const heroRig = useMemo(() => dress(HERO_RIG, 'hero', HERO_LOADOUTS[gear]!.loadout), [gear]);
+  // Custom faces and colours still need a portrait assembled from the rig.
+  const appearance = heroRig.appearance;
+  const paintedPortrait =
+    !heroRig.skin && !appearance?.tints &&
+    appearance?.hair === 'characters/hero/hair' &&
+    appearance.beard === 'characters/hero/beard' &&
+    appearance.face === 'characters/hero/face'
+      ? HERO_PORTRAITS[HERO_LOADOUTS[gear]!.loadout.head ?? '']
+      : undefined;
 
   const slots = useMemo(() => {
     const m: Record<string, Slot> = {};
@@ -469,6 +477,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* Header: back · title + room track · pause */}
       <View style={[styles.header, { flex: 12 }]}>
+        <NineSlice name="header_bar" />
         <FramedButton label="‹" onPress={() => router.back()} size={compact ? 40 : 46} />
         <View style={styles.headerMid}>
           <Text style={[styles.dungeon, compact && { fontSize: 18 }]} numberOfLines={1}>
@@ -533,7 +542,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                 const top = Math.max(headTop(s, layout.sceneScale, 0) - 14, BOSS_BAR_CLEARANCE - s.y);
                 // Big characters shout from beside their head (towards the hero), not above it.
                 const charH = -headTop(s, layout.sceneScale, 0);
-                const bubbleAt = boss ? { left: -charH * 0.55, top: -charH * 0.73 - top } : { left: 0, top: -6 };
+                // Side bubbles grow down from the cleared overhead position.
+                const bubbleAt = boss ? { left: -charH * 0.55, top: 0 } : { left: 0, top: -6 };
                 const isTarget = targetId === s.id && aliveEnemies.length > 1 && f.hp > 0;
                 return (
                   <Follow key={`hud-${s.id}`} anim={anims[s.id]!} dy={top} passThrough>
@@ -584,7 +594,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                   name={boss.name}
                   hp={boss.hp}
                   maxHp={boss.maxHp}
-                  portrait={ENEMY_PORTRAITS.king_grubbert!}
+                  portrait={ENEMY_PORTRAITS[boss.rig] ?? ui.king_grubbert}
                   width={Math.min(scene.w - 20, 480)}
                 />
               </View>
@@ -594,7 +604,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               <View style={styles.castDock} pointerEvents="none">
                 <CastPanel
                   cast={casts[chargingId]!}
-                  icon={slots[chargingId]?.rig.tantrums ? SPECIAL_ICONS.tantrums! : SPECIAL_ICONS.default!}
+                  icon={slots[chargingId]?.rig.tantrums ? ui.special_royal_tantrum : ui.special_overconfident_wallop}
                   battleTime={battleTime}
                 />
               </View>
@@ -618,12 +628,13 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
 
       {/* Player panel */}
       <View style={[styles.status, { flex: 10 }]}>
+        <NineSlice name="panel_player" />
         <PlayerPanel
           name={hero.name}
           level={hero.level}
           hp={heroState.hp}
           maxHp={heroState.maxHp}
-          portrait={HERO_PORTRAIT}
+          portrait={paintedPortrait ?? (images ? <HeroPortrait rig={heroRig} images={images} /> : ui.hero)}
           effects={stunned.hero ? ['Stunned'] : []}
           barWidth={Math.max(110, Math.min(scene.w, 570) - 224)}
         />
@@ -646,12 +657,15 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
 
       {/* Controls */}
       <View style={[styles.controls, { flex: 8 }]}>
-        <Pressable style={[styles.btn, auto && styles.btnOn]} onPress={() => store.setAuto(!auto)}>
-          <ButtonTrim />
-          <Text style={[styles.btnText, compact && styles.compact, auto && styles.btnOnText]}>{auto ? '☑' : '☐'} Auto</Text>
+        <NineSlice name="bar_bottom" />
+        <Pressable accessibilityRole="switch" accessibilityState={{ checked: auto }} style={styles.btn} onPress={() => store.setAuto(!auto)}>
+          <NineSlice name={auto ? 'btn_toggle_on' : 'btn_plate'} />
+          <Image source={auto ? ui.icon_check : ui.icon_check_off} style={styles.controlIcon} />
+          <Text style={[styles.btnText, compact && styles.compact, auto && styles.btnOnText]}>Auto</Text>
         </Pressable>
         <Pressable style={styles.btn} onPress={() => store.setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}>
-          <ButtonTrim />
+          <NineSlice name="btn_plate" />
+          <Image source={ui.icon_speed} style={styles.controlIcon} />
           <Text style={[styles.btnText, compact && styles.compact]}>{speed}× Speed</Text>
         </Pressable>
         <Pressable
@@ -661,8 +675,9 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             store.setPaused(true);
           }}
         >
-          <ButtonTrim />
-          <Text style={[styles.btnText, compact && styles.compact]}>📖 Battle Log</Text>
+          <NineSlice name="btn_log" />
+          <Image source={ui.icon_book} style={styles.controlIcon} />
+          <Text style={[styles.btnText, compact && styles.compact, styles.btnOnText]}>Battle Log</Text>
         </Pressable>
       </View>
 
@@ -688,16 +703,6 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
         />
       )}
     </View>
-  );
-}
-
-function ButtonTrim() {
-  return (
-    <Image
-      source={require('../../assets/art/trim.png')}
-      resizeMode="stretch"
-      style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }}
-    />
   );
 }
 
@@ -836,8 +841,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     gap: 8,
     backgroundColor: '#0f3a3e',
-    borderBottomWidth: 3,
-    borderColor: '#6b4325',
+    paddingBottom: 3,
   },
   headerMid: { flex: 1, alignItems: 'center', gap: 4 },
   castDock: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'stretch' },
@@ -888,8 +892,6 @@ const styles = StyleSheet.create({
   status: {
     justifyContent: 'center',
     backgroundColor: '#102d31',
-    borderTopWidth: 1,
-    borderColor: '#b67d39',
   },
   statusTop: {
     flexDirection: 'row',
@@ -925,18 +927,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     alignItems: 'center',
   },
-  btn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    overflow: 'hidden',
-    boxShadow: '0px 2px 0px 1px #170f16',
-    backgroundColor: '#ffdfa5',
-    alignItems: 'center',
-  },
-  btnOn: { backgroundColor: '#216357' },
-  btnOnText: { color: '#e4ffd9' },
-  btnPrimary: { backgroundColor: colors.gold },
+  btn: { flex: 1, height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  controlIcon: { width: 22, height: 22 },
+  btnOnText: { color: '#fff1d2', textShadowColor: '#120a10', textShadowOffset: { width: 1, height: 2 }, textShadowRadius: 1 },
   compact: { fontSize: 12 },
   btnText: { color: '#23151a', fontFamily: 'Bree', fontSize: 15 },
   btnPrimaryText: { color: '#2a1a08' },

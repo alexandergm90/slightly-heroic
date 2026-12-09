@@ -20,15 +20,27 @@ export type Shape =
   | { kind: 'oval'; x: number; y: number; w: number; h: number; color: string; outline?: boolean }
   | { kind: 'path'; d: string; color: string; outline?: boolean; stroke?: number };
 
+export type Tint = [number, number, number];
+
+export interface Appearance {
+  hair?: PartId;
+  beard?: PartId;
+  face?: PartId;
+  /** RGB multipliers. Face inherits the body tint unless overridden. */
+  tints?: Partial<Record<'hair' | 'beard' | 'face', Tint>>;
+}
+
 export interface Part {
   /** Rotation pivot, in puppet space. */
   pivot: { x: number; y: number };
   shapes: Shape[];
+  armour?: { part: PartId; coversBase: boolean };
 }
 
 export interface PuppetRig {
   fallback?: PuppetRig;
-  skin?: [number, number, number];
+  skin?: Tint;
+  appearance?: Appearance;
   cape?: Shape[];
   outfit?: Shape[];
   grip?: Shape[];
@@ -345,7 +357,7 @@ function illustrated(
     cape,
     skin,
   }: {
-    weapon: PartId;
+    weapon?: PartId;
     gear?: PartId;
     shield?: PartId;
     outfit?: PartId;
@@ -386,11 +398,15 @@ function illustrated(
   };
 }
 
-export const HERO_RIG = illustrated(HERO_BASE, 'hero', {
-  weapon: 'items/rusty_work_sword',
-  gear: 'items/cooking_pot_helmet',
-  shield: 'items/plank_shield',
-});
+// The human rig has no equipment. Appearance stays attached when hats fly off.
+export const HERO_RIG: PuppetRig = {
+  ...illustrated(HERO_BASE, 'hero', {}),
+  appearance: {
+    hair: 'characters/hero/hair',
+    beard: 'characters/hero/beard',
+    face: 'characters/hero/face',
+  },
+};
 export const GOBLIN_RIG = illustrated(GOBLIN_BASE, 'goblin', {
   weapon: 'items/goblin_club',
   outfit: 'characters/goblin/tie',

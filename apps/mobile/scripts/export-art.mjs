@@ -18,10 +18,7 @@ for (const file of readdirSync(src, { recursive: true }).sort()) {
   if (!file.endsWith('.svg')) continue;
   const id = relative(src, join(src, file)).split(sep).join('/').slice(0, -4);
   const svg = read(id);
-  if (id === 'title' || id === 'trim') {
-    write('assets/art/' + id + '.png', new Resvg(svg).render().asPng());
-    continue;
-  }
+  if (!id.startsWith('characters/') && !id.startsWith('items/')) continue;
   const [x, y, w, h] = svg
     .match(/viewBox="([^"]+)"/)[1]
     .split(/\s+/)
@@ -64,31 +61,4 @@ ${hooks.join('\n')}
 }
 `,
 );
-const portrait = ['characters/hero/head', 'characters/hero/eyes_open', 'items/cooking_pot_helmet']
-  .map((id) => read(id).replace(/^<svg[^>]*>|<\/svg>/g, ''))
-  .join('');
-write(
-  'assets/art/portrait.png',
-  new Resvg(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="-25 -120 49 49" stroke-linecap="round" stroke-linejoin="round">${portrait}</svg>`,
-  )
-    .render()
-    .asPng(),
-);
-// Enemy portraits for the boss panel: head, eyes and headgear, cropped to a square.
-const portraits = {
-  king_grubbert: { layers: ['characters/goblin/head', 'characters/goblin/eyes_open', 'characters/goblin/rage', 'items/grubbert_crown'], box: '-26 -126 54 54' },
-  goblin: { layers: ['characters/goblin/head', 'characters/goblin/eyes_open'], box: '-30 -118 54 54' },
-};
-for (const [name, { layers, box }] of Object.entries(portraits)) {
-  const inner = layers.map((id) => read(id).replace(/^<svg[^>]*>|<\/svg>/g, '')).join('');
-  write(
-    `assets/art/portraits/${name}.png`,
-    new Resvg(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="${box}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`,
-    )
-      .render()
-      .asPng(),
-  );
-}
 console.log(`${entries.length} parts, ${((pixels * 4) / 1048576).toFixed(1)} MiB decoded`);

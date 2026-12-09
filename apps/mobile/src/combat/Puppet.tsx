@@ -1,18 +1,35 @@
-import { Circle, Image, FilterMode, MipmapMode, ColorMatrix, Group, Oval, Paint, Path, RoundedRect, vec } from '@shopify/react-native-skia';
+import {
+  Canvas,
+  Circle,
+  Image,
+  FilterMode,
+  MipmapMode,
+  ColorMatrix,
+  Group,
+  Oval,
+  Paint,
+  Path,
+  RoundedRect,
+  vec,
+} from '@shopify/react-native-skia';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
-import { createContext, useContext } from 'react';
+import { createContext, memo, useContext } from 'react';
 import { parts, type PartId, type usePartImages } from './art/manifest';
 import type { PuppetAnim } from './animations';
-import { OUTLINE_COLOR, type Part, type PuppetRig, type Shape } from './rigs';
+import { OUTLINE_COLOR, type Part, type PuppetRig, type Shape, type Tint } from './rigs';
 
 export const ArtContext = createContext<ReturnType<typeof usePartImages> | null>(null);
-const Skin = createContext<number[] | undefined>(undefined);
+const Skin = createContext<Tint | undefined>(undefined);
 
-function Sprite({ id, dx = 0, dy = 0 }: { id: PartId; dx?: number; dy?: number }) {
+function colorMatrix([r, g, b]: Tint) {
+  return [r, 0, 0, 0, 0, 0, g, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, 1, 0];
+}
+
+function Sprite({ id, dx = 0, dy = 0, tint }: { id: PartId; dx?: number; dy?: number; tint?: Tint | null }) {
   const images = useContext(ArtContext);
-  const tint = useContext(Skin);
+  const skin = useContext(Skin);
   const { x, y, w, h } = parts[id];
-  const skin = id.startsWith('characters/goblin/') && !id.includes('eyes');
+  const color = tint === undefined && id.startsWith('characters/') && !id.includes('/eyes_') ? skin : tint;
   return (
     <Image
       image={images?.[id] ?? null}
@@ -23,7 +40,7 @@ function Sprite({ id, dx = 0, dy = 0 }: { id: PartId; dx?: number; dy?: number }
       fit="fill"
       sampling={{ filter: FilterMode.Linear, mipmap: MipmapMode.None }}
     >
-      {skin && tint && <ColorMatrix matrix={tint} />}
+      {color && <ColorMatrix matrix={colorMatrix(color)} />}
     </Image>
   );
 }
@@ -83,10 +100,49 @@ function Shapes({ shapes }: { shapes?: Shape[] }) {
   );
 }
 
+function BodyArt({ part }: { part: Part }) {
+  return (
+    <>
+      {!part.armour?.coversBase && <Shapes shapes={part.shapes} />}
+      {part.armour && <Sprite id={part.armour.part} />}
+    </>
+  );
+}
+
+// These layers follow the head, independently of the animated eyes and detachable hat.
+function Features({ rig }: { rig: PuppetRig }) {
+  const look = rig.appearance;
+  if (!look) return null;
+  return (
+    <>
+      {look.hair && <Sprite id={look.hair} tint={look.tints?.hair ?? null} />}
+      {look.face && <Sprite id={look.face} tint={look.tints?.face} />}
+      {look.beard && <Sprite id={look.beard} tint={look.tints?.beard ?? null} />}
+    </>
+  );
+}
+
+export const HeroPortrait = memo(function HeroPortrait({ rig, images }: { rig: PuppetRig; images: ReturnType<typeof usePartImages> }) {
+  return (
+    <Canvas style={{ width: 52, height: 52 }}>
+      <ArtContext.Provider value={images}>
+        <Skin.Provider value={rig.skin}>
+          <Group transform={[{ translateX: 23 }, { translateY: 121 }]}>
+            <BodyArt part={rig.head} />
+            <Features rig={rig} />
+            <Shapes shapes={rig.eyes} />
+            <Shapes shapes={rig.headgear} />
+          </Group>
+        </Skin.Provider>
+      </ArtContext.Provider>
+    </Canvas>
+  );
+});
+
 function PartGroup({ part, rotation, children }: { part: Part; rotation: SharedValue<{ rotate: number }[]>; children?: React.ReactNode }) {
   return (
     <Group origin={vec(part.pivot.x, part.pivot.y)} transform={rotation}>
-      <Shapes shapes={part.shapes} />
+      <BodyArt part={part} />
       {children}
     </Group>
   );
@@ -121,8 +177,6 @@ function StunStar({ index, clock, cx, cy }: { index: number; clock: SharedValue<
 }
 
 export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: PuppetProps) {
-  const [r, g, b] = rig.skin ?? [1, 1, 1];
-  const skin = rig.skin && [r, 0, 0, 0, 0, 0, g, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, 1, 0];
   const phase = rig.idlePhase;
   const s = rig.scale * sceneScale * size;
 
@@ -264,7 +318,7 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
   const starOpacity = useDerivedValue(() => anim.stun.value);
 
   return (
-    <Skin.Provider value={skin}>
+    <Skin.Provider value={rig.skin}>
       <Group transform={world}>
         <LandingDust anim={anim} />
         <Group
@@ -286,9 +340,10 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1 }: Puppe
             </Group>
             <PartGroup part={rig.legFront} rotation={legFront} />
             <Group origin={vec(0, rig.torso.pivot.y)} transform={upper}>
-              <Shapes shapes={rig.torso.shapes} />
+              <BodyArt part={rig.torso} />
               <Shapes shapes={rig.outfit} />
               <PartGroup part={rig.head} rotation={head}>
+                <Features rig={rig} />
                 <Group opacity={rage}>
                   <Shapes shapes={rig.rage} />
                 </Group>

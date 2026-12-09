@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 -81 37 36" stroke-linecap="round" stroke-linejoin="round">
-  <g transform="translate(0 0)">
-  <path fill="#df7853" stroke="#211619" stroke-width="1.55" d="M4 -75Q11 -84 19 -72L24 -60 30 -62Q40 -63 36 -51Q32 -46 27 -49L18 -47Q13 -47 4 -65Z"/>
-  <path fill="none" stroke="#211619" stroke-width="0.8" d="M22 -59L23 -49M25 -60L26 -49M31 -54l4 -1"/>
-  <path fill="#398ca3" stroke="#211619" stroke-width="1.55" d="M4 -78Q16 -82 21 -70L7 -61Z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 -79 39 34" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#df7250" stroke="#201516" stroke-width="1.48" d="M4 -68Q3 -77 11 -77Q18 -76 20 -68L24 -60 29 -61Q36 -66 38 -57Q40 -49 33 -48L25 -49Q17 -45 15 -50Z"/>
+  <path fill="#ffbd85" d="M14 -71L22 -59 18 -55 10 -64M26 -57Q32 -65 36 -59L31 -58 30 -54Z"/>
+  <path fill="#201516" d="M18 -52L23 -59 20 -54 27 -54 24 -50Z"/>
+  <path fill="none" stroke="#201516" stroke-width="0.65" d="M29 -59l2 3m2 -5 1 4m-5 3 8 -1m-6 3 5 1"/>
+  <path fill="#201516" d="M15.00 -55.00l2.38 -3 -.8 1.8ZM16.30 -55.30l2.90 -3 -.8 1.8ZM17.60 -55.60l2.94 -3 -.8 1.8Z"/>
 </svg>

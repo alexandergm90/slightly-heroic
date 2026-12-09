@@ -1,6 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -88 32 32" stroke-linecap="round" stroke-linejoin="round">
-  <path fill="#c3cad3" stroke="#211619" stroke-width="1.55"  d="M-3 -70Q-6 -88 -19 -83Q-31 -77 -28 -66L-13 -59Z"/>
-  <path fill="#8b95a3" stroke="none"  d="M-27 -67L-13 -60 -9 -64 -24 -70Z"/>
-  <path fill="none" stroke="#211619" stroke-width="0.9"  d="M-27 -70Q-19 -80 -6 -77M-26 -66Q-19 -74 -7 -72"/>
-  <path fill="#eef2f6" stroke="none"  d="M-14 -82Q-8 -82 -6 -77L-9 -77Q-10 -80 -14 -80Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-31 -83 30 41" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#b6afbd" stroke="#201516" stroke-width="1.48" d="M-29 -68Q-27 -79 -17 -81Q-5 -82 -3 -68L-11 -60Z"/>
+  <path fill="#514658" d="M-27 -69L-21 -77 -20 -72 -17 -74 -10 -64 -5 -68 -11 -61Z"/>
+  <path fill="none" stroke="#201516" stroke-width="1" d="M-27 -71L-11 -64 -5 -69"/>
+  <path fill="#fff0c7" d="M-17 -79Q-8 -79 -6 -70L-11 -74Z"/>
+  <path fill="#201516" d="M-21.00 -69.00l2.38 -3 -.8 1.8ZM-19.80 -68.50l2.90 -3 -.8 1.8ZM-18.60 -68.00l2.94 -3 -.8 1.8ZM-17.40 -67.50l2.47 -3 -.8 1.8Z"/>
+  <ellipse cx="-11" cy="-67" rx="1.35" ry="1.35" fill="#201516"/>
+  <ellipse cx="-11" cy="-67" rx="1" ry="1" fill="#b6afbd"/>
+  <ellipse cx="-11.3" cy="-67.4" rx="0.42" ry="0.42" fill="#fff0c7"/>
+  <path fill="none" stroke="#201516" stroke-width="0.4" d="M-11 -67l.6 .6"/>
+  <ellipse cx="-24" cy="-72" rx="1.35" ry="1.35" fill="#201516"/>
+  <ellipse cx="-24" cy="-72" rx="1" ry="1" fill="#b6afbd"/>
+  <ellipse cx="-24.3" cy="-72.4" rx="0.42" ry="0.42" fill="#fff0c7"/>
+  <path fill="none" stroke="#201516" stroke-width="0.4" d="M-24 -72l.6 .6"/>
+  <path fill="#b6afbd" stroke="#201516" stroke-width="1.48" d="M-27 -53L-17 -63 -10 -55 -13 -44Z"/>
+  <path fill="#514658" d="M-25 -53L-18 -55 -14 -46Z"/>
+  <ellipse cx="-16" cy="-51" rx="1.35" ry="1.35" fill="#201516"/>
+  <ellipse cx="-16" cy="-51" rx="1" ry="1" fill="#b6afbd"/>
+  <ellipse cx="-16.3" cy="-51.4" rx="0.42" ry="0.42" fill="#fff0c7"/>
+  <path fill="none" stroke="#201516" stroke-width="0.4" d="M-16 -51l.6 .6"/>
+  <path fill="none" stroke="#201516" stroke-width="0.65" d="M-23 -50l8 -9"/>
 </svg>
