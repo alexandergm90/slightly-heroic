@@ -183,7 +183,17 @@ export function CastPanel({ cast, icon, battleTime }: { cast: Cast; icon: ImageS
   );
 }
 
-/** Player strip: portrait, name, level, status effects, HP with numbers. */
+/** Status badges: red rim = debuff, green rim = buff. Placeholders until the painted set lands. */
+export const STATUS_ICONS: Record<string, number> = {
+  stunned: require('../../assets/art/status/stunned.png'),
+  burn: require('../../assets/art/status/burn.png'),
+  chill: require('../../assets/art/status/chill.png'),
+  blind: require('../../assets/art/status/blind.png'),
+  evasive: require('../../assets/art/status/evasive.png'),
+  barrier: require('../../assets/art/status/barrier.png'),
+};
+
+/** Player strip: portrait, name, level, status badges, HP with numbers. */
 export function PlayerPanel({
   name,
   level,
@@ -198,6 +208,7 @@ export function PlayerPanel({
   hp: number;
   maxHp: number;
   portrait: ImageSourcePropType | ReactElement;
+  /** Active status ids (stunned, burn, chill, blind, evasive, barrier). */
   effects: string[];
   barWidth: number;
 }) {
@@ -212,10 +223,18 @@ export function PlayerPanel({
         <Text style={styles.playerName} numberOfLines={1}>
           {name}
         </Text>
-        <Text style={styles.playerLevel}>
-          Lv {level}
-          {effects.length > 0 && <Text style={styles.playerEffect}>{'  ' + effects.join(' · ')}</Text>}
-        </Text>
+        <View style={styles.levelRow}>
+          <Text style={styles.playerLevel}>Lv {level}</Text>
+          {effects.map((id) =>
+            STATUS_ICONS[id] ? (
+              <Image key={id} accessibilityLabel={`Status: ${id}`} source={STATUS_ICONS[id]} style={styles.statusIcon} />
+            ) : (
+              <Text key={id} style={styles.playerEffect}>
+                {id}
+              </Text>
+            ),
+          )}
+        </View>
       </View>
       <HealthBar hp={hp} maxHp={maxHp} width={barWidth} height={18} color="#6cc035" label={`${hp} / ${maxHp}`} />
     </View>
@@ -307,6 +326,8 @@ export function BattleLog({ onClose }: { onClose: () => void }) {
 const shadowText = { textShadowColor: INK, textShadowOffset: { width: 1, height: 2 }, textShadowRadius: 1 } as const;
 
 const styles = StyleSheet.create({
+  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  statusIcon: { width: 22, height: 22 },
   framedText: { color: colors.gold, fontFamily: 'Bree', fontSize: 22, lineHeight: 26, ...shadowText },
   track: { flexDirection: 'row', alignItems: 'center' },
   trackItem: { flexDirection: 'row', alignItems: 'center' },

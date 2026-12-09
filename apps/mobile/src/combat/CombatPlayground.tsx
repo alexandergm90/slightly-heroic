@@ -55,7 +55,7 @@ import {
 import { Chicken } from './Chicken';
 import { CaveBackground, CaveForeground } from './CaveBackground';
 import { AbilityButton, FloatingText, HealthBar, OutcomeBanner, SpeechBubble } from './CombatOverlay';
-import { BattleLog, BossPanel, CastPanel, FramedButton, PauseMenu, PlayerPanel, RoomTrack } from './CombatHud';
+import { BattleLog, BossPanel, CastPanel, FramedButton, PauseMenu, PlayerPanel, RoomTrack, STATUS_ICONS } from './CombatHud';
 import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
 import { CLASS_KITS, classLoadout, dress, HERO_LOADOUTS } from './equipment';
 import { HERO_RIG, type PuppetRig } from './rigs';
@@ -780,6 +780,18 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
   const anyCharging = !!chargingId;
   const fighting = !outcome;
 
+  /**
+   * While someone has a speech bubble up, their numbers rise beside it instead of through it:
+   * the hero's to the right, enemies' to the left, a boss's (bubble beside the head) a little right.
+   */
+  const bubbleDodge = (id: string) => {
+    const slot = slots[id];
+    const talking = bark?.who === id || (!!slot?.rig.tantrums && (fighters[id]?.hp ?? 0) > 0 && (!!casts[id] || !!stunned[id]));
+    if (!talking) return 0;
+    if (boss && slot?.rig.tantrums) return 85;
+    return id === 'hero' ? 92 : -92;
+  };
+
   // ── Render ──────────────────────────────────────────────────────────────
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -894,6 +906,13 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                         <HealthBar hp={f.hp} maxHp={f.maxHp} width={52} height={5} />
                       </View>
                     )}
+                    {f.hp > 0 && Object.keys(statuses[s.id] ?? {}).length > 0 && (
+                      <View style={[styles.enemyStatus, !!boss && { top: 22 }]}>
+                        {Object.keys(statuses[s.id]!).map((k) => (
+                          <Image key={k} source={STATUS_ICONS[k]} style={styles.enemyStatusIcon} />
+                        ))}
+                      </View>
+                    )}
                     {isTarget && <Text style={[styles.targetMarker, { top: -18 }]}>▼</Text>}
                     {stunned[s.id] && f.hp > 0 && <Text style={[styles.stunTag, !!boss && { top: 0 }]}>STUNNED</Text>}
                   </Follow>
@@ -932,7 +951,15 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
                     dy={Math.max(headTop(s, layout.sceneScale, 0) - 40, BOSS_BAR_CLEARANCE + (boss && s.rig.tantrums ? 48 : 10) - s.y)}
                     passThrough
                   >
-                    <FloatingText id={fl.id} x={0} y={0} text={fl.text} kind={fl.kind} lane={fl.lane} onDone={store.removeFloater} />
+                    <FloatingText
+                      id={fl.id}
+                      x={bubbleDodge(fl.targetId)}
+                      y={0}
+                      text={fl.text}
+                      kind={fl.kind}
+                      lane={fl.lane}
+                      onDone={store.removeFloater}
+                    />
                   </Follow>
                 );
               })}
@@ -978,10 +1005,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           hp={heroState.hp}
           maxHp={heroState.maxHp}
           portrait={paintedPortrait ?? (images ? <HeroPortrait rig={heroRig} images={images} /> : ui.hero)}
-          effects={[
-            ...(stunned.hero ? ['Stunned'] : []),
-            ...Object.keys(statuses.hero ?? {}).map((k) => k[0]!.toUpperCase() + k.slice(1)),
-          ]}
+          effects={[...(stunned.hero ? ['stunned'] : []), ...Object.keys(statuses.hero ?? {})]}
           barWidth={Math.max(110, Math.min(scene.w, 570) - 224)}
         />
       </View>
@@ -1167,6 +1191,8 @@ function Shadow({ anim, scale, facing }: { anim: PuppetAnim; scale: number; faci
 }
 
 const styles = StyleSheet.create({
+  enemyStatus: { position: 'absolute', top: 7, left: -40, width: 80, flexDirection: 'row', justifyContent: 'center', gap: 2 },
+  enemyStatusIcon: { width: 15, height: 15 },
   classChip: {
     position: 'absolute',
     left: 6,

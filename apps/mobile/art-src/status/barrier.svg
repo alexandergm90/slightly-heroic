@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs><radialGradient id="g" cx="45%" cy="40%" r="65%"><stop offset="0" stop-color="#9b5cff"/><stop offset="1" stop-color="#2a1450"/></radialGradient></defs>
+  <circle cx="32" cy="32" r="30" fill="#170f14"/>
+  <circle cx="32" cy="32" r="28" fill="#6cc035"/>
+  <circle cx="32" cy="32" r="24" fill="url(#g)" stroke="#170f14" stroke-width="2"/>
+  <path d="M32 10L50 17Q50 42 32 55Q14 42 14 17Z" fill="#c9a6ff" stroke="#170f14" stroke-width="3.5" stroke-linejoin="round"/><path d="M32 16L45 21Q45 40 32 49Q19 40 19 21Z" fill="none" stroke="#f1e6ff" stroke-width="2"/><path d="M32 24l3 7 7 .5-5.5 4.5 2 7-6.5-4-6.5 4 2-7-5.5-4.5 7-.5z" fill="#ffd35a" stroke="#170f14" stroke-width="2"/>
+</svg>

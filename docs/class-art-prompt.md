@@ -30,14 +30,21 @@ Read `docs/graphics-spec.md` first, especially §1 (style), §3 (rigs), §5 (equ
 - **`items/hunters_bow.svg`** (new main-hand item, drawn **for the hero**). Today the Ranger borrows the goblin archer's `worn_bow`, which is too small. The bow is held vertically in the front fist, with the string drawn back towards the face. Register it in `ITEMS` and use it in `CLASS_KITS.ranger.weapons`.
 - **`items/ranger_hood.svg`** (new head item, drawn for the hero), to replace the borrowed goblin `green_hood`.
 
-### 4. The Distracting Chicken
+### 4. Fowl Play (the chicken)
 
 - **`characters/chicken/body.svg`**: a furious white hen, about 45 rig units tall, facing right, with a red comb, angry brows, puffed feathers and orange legs. It is drawn as **one image**. The code bobs it, tilts it when it pecks and fades it out in a puff, so no rig is needed.
 - Optional: `characters/chicken/flap.svg`, the same hen mid-flap with wings out. If you make it, tell Claude and it will swap it in on pecks.
 
 ### 5. Ability icons (9 new)
 
-Paint these to match `assets/art/heavy_swing.png`, `shield_bash.png` and `second_wind.png`: a square card, a dark warm background with a strong central symbol, and the same ink and lighting. Export at 384×384 px to `apps/mobile/assets/art/icons/`:
+**This is the priority.** Today's placeholders are flat vector glyphs, and they look cheap next to the Warrior's icons. Each new icon must reach the same illustrated quality as `assets/art/heavy_swing.png`, `shield_bash.png` and `second_wind.png`:
+
+- a small painted scene with depth, not a symbol on a gradient
+- a character's hands, weapon or creature in action, shown in a dynamic close-up
+- the same ink outlines, cel shading, hatching and lantern light
+- a dark warm vignette
+
+Put the three Warrior icons next to yours. If yours read as a different art style, redo them. Export at 384×384 px to `apps/mobile/assets/art/icons/`:
 
 | File | Ability | Idea |
 |---|---|---|
@@ -49,19 +56,44 @@ Paint these to match `assets/art/heavy_swing.png`, `shield_bash.png` and `second
 | `arcane_barrier@3x.png` | Arcane Barrier | A purple bubble shield with runes |
 | `piercing_shot@3x.png` | Piercing Shot | An arrow punching through two shields |
 | `arrow_volley@3x.png` | Arrow Volley | Arrows raining down in an arc |
-| `distracting_chicken@3x.png` | Distracting Chicken | The angry hen mid-charge, feathers flying |
+| `distracting_chicken@3x.png` | Fowl Play | The angry hen mid-charge, feathers flying |
 
-### 6. Player-panel portraits
+### 6. Class starter clothing (distinct silhouettes)
+
+Today every class wears the same quilted tunic and work trousers, so only the hat and weapon tell the classes apart. Give each class its own starter clothes. Build them the same way as `starter_tunic` / `starter_boots`: chest items get overlays for `torso`, `armFront` and `armBack`, and legs items get overlays for `legFront` and `legBack`. Draw each overlay in its body part's own space so it moves with the limb.
+
+| Class | Chest item | Legs item | Silhouette goal |
+|---|---|---|---|
+| Wizard | `apprentice_robe` | `robe_hem` | A long, slightly too-big robe with wide sleeves and a rope belt. Draw the robe skirt on the **torso** overlay so it hangs to the knees. Keep the leg overlays to plain trousers and slippers so the walk still reads. |
+| Rogue | `scoundrel_leathers` | `soft_boots` | Tight dark leathers, many small pouches and straps, a scarf. Lean and angular. |
+| Ranger | `woodland_jerkin` | `trail_breeches` | A green jerkin, a short cape or mantle, a quiver strap across the chest, high wrapped boots. |
+
+Register the items in `ITEMS` (`apps/mobile/src/combat/equipment.ts`). Then set `CLASS_KITS.<class>.starter = { chest: '…', legs: '…' }`. The code already uses `starter` for the class's starter outfit. The other test outfits (Leather, Royal loot) stay shared by all classes.
+
+### 7. Status badges (buffs and debuffs)
+
+The player panel shows small round badges beside the level, and enemies show them under their HP bars. The current placeholders are in `assets/art/status/`. Repaint them as 96×96 px PNGs, shown at 22 pt and 15 pt, so they must read at a tiny size. Use a coloured rim: red for debuffs, green for buffs. Keep the same file names:
+
+| File | Effect | Idea |
+|---|---|---|
+| `stunned@3x.png` | Stunned | Circling stars |
+| `burn@3x.png` | Burning | A flame |
+| `chill@3x.png` | Chilled (slowed) | A snowflake or icicle |
+| `blind@3x.png` | Blinded | An eye squinting through sand |
+| `evasive@3x.png` | Evasive (buff) | An afterimage or swoosh |
+| `barrier@3x.png` | Arcane Barrier (buff) | A purple shield bubble |
+
+### 8. Player-panel portraits
 
 Paint these to match `assets/ui/hero.png`, `hero_leather.png` and `hero_royal.png` (192×192 px busts):
 
 - `assets/ui/hero_rogue.png` (with the bandana)
-- `assets/ui/hero_wizard.png` (pointy hat)
+- `assets/ui/hero_wizard.png` (pointy hat and robe collar)
 - `assets/ui/hero_ranger.png` (hood)
 
 Add them to `art/ui.ts` and to `HERO_PORTRAITS` in `CombatPlayground.tsx`, keyed by the head item's id.
 
-### 7. Optional: spell sprites
+### 9. Optional: spell sprites
 
 Projectiles and status effects are drawn in Skia code today, and they work:
 
@@ -76,4 +108,4 @@ If you'd rather paint them, deliver small PNG sprites, for example `fx/fireball.
 1. `node apps/mobile/scripts/export-art.mjs` runs cleanly.
 2. `node --experimental-strip-types --test apps/mobile/scripts/equipment.test.mjs` passes.
 3. `cd apps/mobile && npx tsc --noEmit` is clean.
-4. In the playground, cycle all four classes with the class chip and all three outfits with Pause → Outfit. Weapons must stay in the hands during swings, casts and the bow draw, and hats must sit on the head in every outfit.
+4. In the playground, cycle all four classes with the class chip and all three outfits with Pause → Outfit. Weapons must stay in the hands during swings, casts and the bow draw, and hats must sit on the head in every outfit. Check the Wizard's robe during a walk and a hit.

@@ -7,7 +7,7 @@ import type { Shape } from './rigs';
 const BODY: Shape[] = [{ kind: 'image', part: 'characters/chicken/body' }];
 
 /**
- * The Ranger's Distracting Chicken. Not a full puppet: it bobs, flaps on its pecks,
+ * The Ranger's Fowl Play. Not a full puppet: it bobs, flaps on its pecks,
  * flinches when hit and vanishes in a puff of feathers. Hidden until summoned (posX 0).
  */
 export function Chicken({ anim, clock, sceneScale }: { anim: PuppetAnim; clock: SharedValue<number>; sceneScale: number }) {

@@ -115,7 +115,7 @@ export const ABILITIES = {
   },
   distracting_chicken: {
     id: 'distracting_chicken',
-    name: 'Distracting Chicken',
+    name: 'Fowl Play',
     cooldownMs: 13000,
     windupMs: 400,
     targetSelf: true,

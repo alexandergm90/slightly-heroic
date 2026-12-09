@@ -176,8 +176,17 @@ export function dress(rig: PuppetRig, body: Body, loadout: Loadout): PuppetRig {
 
 export type HeroClassKey = 'warrior' | 'rogue' | 'wizard' | 'ranger';
 
-/** What each class carries no matter which outfit it wears, plus the hat its starter outfit comes with. */
-export const CLASS_KITS: Record<HeroClassKey, { weapons: Loadout; hat: string | null; ranged: boolean }> = {
+/**
+ * What each class carries no matter which outfit it wears, plus what its starter outfit looks like:
+ * its own hat and (once the art exists) its own chest/legs, so each class has a distinct silhouette.
+ */
+export interface ClassKit {
+  weapons: Loadout;
+  hat: string | null;
+  ranged: boolean;
+  starter?: Pick<Loadout, 'chest' | 'legs'>;
+}
+export const CLASS_KITS: Record<HeroClassKey, ClassKit> = {
   warrior: { weapons: { mainHand: 'rusty_work_sword', offHand: 'plank_shield' }, hat: 'cooking_pot_helmet', ranged: false },
   rogue: { weapons: { mainHand: 'rusty_dagger', offHand: 'rusty_dagger_off' }, hat: null, ranged: false },
   wizard: { weapons: { mainHand: 'crooked_staff', offHand: null }, hat: 'wizard_hat', ranged: true },
@@ -194,9 +203,9 @@ export const HERO_LOADOUTS: { name: string; loadout: Loadout }[] = [
   { name: 'Royal loot', loadout: { head: 'grubbert_crown', chest: 'tin_can_cuirass', legs: 'tin_greaves' } },
 ];
 
-/** The full loadout for a class wearing an outfit. The starter outfit wears the class's own hat. */
+/** The full loadout for a class wearing an outfit. The starter outfit is the class's own clothes and hat. */
 export function classLoadout(cls: HeroClassKey, outfit: number): Loadout {
   const kit = CLASS_KITS[cls];
   const o = HERO_LOADOUTS[outfit]!.loadout;
-  return { head: kit.hat, ...o, ...kit.weapons };
+  return { head: kit.hat, ...o, ...(outfit === 0 ? kit.starter : undefined), ...kit.weapons };
 }

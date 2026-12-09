@@ -137,6 +137,11 @@ export function FloatingText({
   onDone: (id: number) => void;
 }) {
   const p = useSharedValue(0);
+  // Slides aside (rather than jumping) when a speech bubble appears over its owner.
+  const side = useSharedValue(x);
+  useEffect(() => {
+    side.value = withTiming(x, { duration: 160 });
+  }, [side, x]);
   const drift = ((id * 37) % 13) - 6;
   const laneX = [0, -26, 26, -13, 13][lane % 5]!;
   const laneY = -lane * 25;
@@ -158,7 +163,7 @@ export function FloatingText({
     return {
       opacity: v < 0.7 ? 1 : 1 - (v - 0.7) / 0.3,
       transform: [
-        { translateX: drift * v },
+        { translateX: drift * v + side.value },
         { translateY: -v * look.rise },
         { scale: pop },
         { rotate: `${-7 + (punchy ? Math.sin(v * 20) * (1 - v) * 10 : 0)}deg` },
@@ -167,7 +172,7 @@ export function FloatingText({
   });
 
   return (
-    <Animated.View pointerEvents="none" style={[styles.floater, { left: x + laneX - 70, top: y + laneY }, style]}>
+    <Animated.View pointerEvents="none" style={[styles.floater, { left: laneX - 70, top: y + laneY }, style]}>
       {kind === 'crit' && (
         <View style={styles.critLabelWrap}>
           <InkText text="CRITICAL!" weight={1.4} style={[styles.floaterText, styles.critLabel]} />
