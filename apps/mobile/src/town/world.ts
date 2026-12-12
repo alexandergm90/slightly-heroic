@@ -58,7 +58,7 @@ export const BUILDINGS: Building[] = [
   },
   {
     id: 'tavern',
-    name: 'Tavern',
+    name: 'The Tipsy Hen',
     district: 'square',
     purpose: 'Quests, contracts and mini-games. Also where heroes nap between adventures.',
     features: ['Quest board', 'Contracts', 'Dice and other mini-games', 'Switch hero'],

@@ -163,9 +163,118 @@ All routes are under `/characters/:id/tavern` and return the full `TavernDto` (o
 | `POST /tavern/fight/:battleId/finish { actions, autoAbilities }` | Replayed result: rewards, retry or retreat |
 | `POST /tavern/retreat` | Gives up after arriving: 30% |
 
-## 11. Travel screen (client, next)
+## 11. Screens: The Tipsy Hen
 
-The screen shows a layered Skia landscape for the location, the equipped hero walking, a destination marker, a progress bar with countdown, and a travel line about every 10–15 seconds. A badge on the Quests button shows the remaining time. The player doesn't have to stay on this screen.
+The Tavern is called **The Tipsy Hen**. The six concept screens (selection, details, travel, arrival, victory, defeat) are the target. The notes below record what we keep and what we change. Art comes from `docs/tavern-art-prompt.md`.
+
+### Ground rules for every screen
+
+- **Same frame as the Hero screen:** the top bar (portrait, level, XP, gold, gems, mail) and the bottom nav stay put. The top ~42% is an illustrated scene, and the bottom is a parchment panel. Opening a quest's details or the travel view swaps what's in the scene and panel; it never opens a new full-screen page.
+- **Real data only.** XP bars, rewards, level and abilities always come from the server's answer. The concepts' numbers (45/200 vs 45/120, 63 XP at Lv 2) were only for illustration.
+- **The hero is always the live puppet:** the existing modular character (`Puppet` with the hero's real gear), never painted art. Walking, victory and defeat are rig animations, not illustrations. The same goes for enemies: the arrival, combat and defeat scenes draw the real enemy rigs.
+- **Where you enter:** the Quests nav button opens The Tipsy Hen. The Tipsy Hen building in town opens the same screen. While an adventure runs, the Quests button shows a small badge with the countdown. When the hero arrives, the badge becomes a red "!" with a bounce.
+
+### Screen 1: The Tipsy Hen (choosing an adventure)
+
+- **Scene:** the existing `tavern_bg` (counter left, fireplace right) with live layers:
+  - Gunther behind the counter (awake art, 5 expressions);
+  - the hero standing on the rug;
+  - the sleeping cat and fire (existing flip-books);
+  - the hanging sign "The Tipsy Hen" with a slow swing;
+  - the combat chicken (existing parts) hopping onto the counter now and then.
+
+  Each ambient effect runs on its own randomised timer of 8–20 s, at most one at a time, so the room feels alive but calm.
+- **Gunther's speech bubble** appears on entering and after each adventure, with a line chosen by context: first visit, last adventure won, retreated, won a Dangerous one, hourglass empty, nothing left to reroll, idle. The lines live in game-data (`BARKEEP_LINES`), and his expression follows the line.
+- **Hourglass bar:** shows the minutes left. Tapping it shows "Refills to 60 at midnight UTC. Up to 30 unused minutes carry over." When it's empty, the bar goes grey and Gunther points you at the mine.
+- **Tabs:** Adventures | Story. **Change from the concept:** the Story tab is hidden until story quests exist, and its red "!" only appears when a story step is actually available.
+- **Offer cards (three: short, medium, long).** Each card shows:
+  - the giver's portrait, title and duration;
+  - XP and gold;
+  - a boot icon with the gear chance (new: the concept left it off the card);
+  - **a specialization ribbon** in the corner (new): Educational (blue), Lucrative (gold), Well-equipped (brown), Dangerous (red, with a skull).
+
+  Standard offers get no ribbon. If travel is shortened for a new hero, the card shows the real wait ("10 s") with the cost underneath.
+- **Reroll button:** "Reroll · Free" or "Reroll · 25 gold", greyed out when you can't afford it.
+- **While an adventure runs,** a highlighted "On the road" card sits above the offers. It shows the progress bar and countdown, and tapping it opens the travel view. The offers stay readable but their Start buttons are disabled: "One adventure at a time."
+
+### Screen 2: Quest details
+
+- **Scene:** the giver's full illustration in its "asking" pose, on a blurred `tavern_bg`, with a name plate. That's one illustration per giver, reused for every template they give.
+- **Panel:**
+  - title and the giver's description;
+  - location chip and duration chip;
+  - **foes**: one row per enemy type with its portrait and a count ("Goblin Intern ×2"). The concept showed a single foe; templates have groups;
+  - a difficulty chip: Normal, or Dangerous with the enemy level;
+  - rewards (XP, gold, gear %);
+  - **Start Adventure | ⌛ N min**.
+- A close ✕ returns to the list. Starting goes straight to the travel view.
+
+### Screen 3: Travel
+
+- **Scene:** a Skia side-scroller with 3 parallax layers (far, mid, near) plus a tiling ground strip for the destination's road. The hero puppet walks in place while the layers scroll at 0.15×, 0.4×, 1× and 1×.
+  - One **critter** at a time crosses or stands by the road (duck, goat, snail, pigeon, chicken).
+  - A travel line that names a critter brings that critter on screen; that's what the `{critter}` tag on a line is for. Otherwise a random one appears every 20–30 s.
+- **Panel:**
+  - location name;
+  - the route: tavern icon, then dotted footprints, then the destination icon, with a pin showing the hero's head moving along it as time passes;
+  - the countdown;
+  - the current travel line (a new one every 12 s, no repeats in a trip);
+  - **Back to Town**.
+
+  The player may leave at any time; travel runs on the server clock.
+- **On arrival:**
+  - If the player is watching, the hero walks off the right edge, the screen fades and the arrival scene loads.
+  - If the player is elsewhere, the nav badge turns to "!". A local notification follows later (`expo-notifications`, after the screens).
+
+### Screen 4: Arrival
+
+- **Scene:** the location's arrival backdrop (also the combat background). The hero puppet stands left and the real enemy puppets idle on the right.
+- **Panel:**
+  - the foe name, or "Goblin Guard & friends" for a group;
+  - the difficulty chip;
+  - a one-line taunt from the template (`arrival` text);
+  - the three equipped ability icons plus an edit button, which opens the Hero screen's ability picker and comes back;
+  - **Fight!**
+  - a small text link: **Retreat (keep 30%)**.
+
+### Screen 5: Combat
+
+This is the existing combat screen, started in "adventure" mode: `combatStore` calls `/tavern/fight` and `/finish`, not the dungeon routes. The background is the location's arrival art, not the mine. There's no room track; the header shows the adventure's title instead.
+
+### Screen 6a: Victory
+
+- **Scene:** a victory banner. The giver's "happy" illustration stands right, the hero puppet plays the victory hop on the left, and the location backdrop is warmed and blurred.
+- **Panel:**
+  - the title and the template's victory line;
+  - reward tiles: XP, gold and an item if one dropped. The item tile uses its rarity frame and a NEW tag;
+  - tapping the item opens the existing item panel (compare with what's worn, **Equip** or keep). Equipping updates the hero puppet in the scene right away;
+  - the XP bar fills from the old value to the new one. A level-up turns the bar gold and shows "Level 3!";
+  - **Back to Tavern** (Gunther greets you with a "won" line).
+
+### Screen 6b: Defeat
+
+- **Banner:** a random title from `DEFEAT_TITLES` ("A Slight Setback", …).
+- **Scene:** the hero puppet slumped (the rig's sitting pose, dizzy eyes), with the lead enemy puppet standing smugly. That enemy wears a **promotion crown**: one generic accessory pinned to its head.
+- **Text:** "You were defeated by a {lead enemy}." plus the template's defeat line ("The rat has been promoted.").
+- **Buttons:**
+  - **Retry for Free** ("1 retry left · No travel time");
+  - ability icons with **Change Loadout**;
+  - **Retreat** ("Keep 19 XP and 6 gold", using the real 30% numbers).
+- After the second defeat there's no retry. The same screen shows "Tactical Retreat" with the partial rewards and **Back to Tavern**.
+
+### Data this adds to game-data
+
+- `BARKEEP_LINES`, keyed by context, each with Gunther's expression.
+- Per template: an `arrival` line. Per travel line: an optional `critter` tag.
+- **Rats.** The concept's Cheese Heist is fought by rats, and so are several sewer and farm stories. That needs two new enemy types, `giant_rat` and `sewer_rat` (stats in `combatants.ts`, rigs from the art brief). Once their art lands, sewer and farm templates switch from goblins to rats.
+
+### Build order for the client
+
+1. API client and store (`tavernStore`); the Tipsy Hen screen with offers, reroll, hourglass and details, using placeholder art.
+2. Combat in adventure mode, arrival, victory and defeat.
+3. Travel view (Skia parallax, critters, route).
+4. Ambient tavern life, Gunther's lines, nav badge, local notification.
+5. Swap placeholders for Codex art as it arrives. File names are fixed by the brief, so swapping is just dropping files in.
 
 ## 12. Later
 
