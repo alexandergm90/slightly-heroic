@@ -15,16 +15,22 @@ import { ui } from '../combat/art/ui';
 import { fillImage, NineSlice } from '../combat/NineSlice';
 import { STAT_ICON } from '../gear/art';
 import { BREE, C } from '../intro/palette';
-import { ENEMY_PORTRAIT } from './art';
+import { ENEMY_PORTRAIT, GIVER_POSE, TAVERN_ART } from './art';
 import { duration, GiverBadge, Ribbon, RewardRow } from './cards';
 
-/** Over the dimmed tavern: whoever is asking, with their name plate. */
-export function GiverOnStage({ offer, height }: { offer: AdventureOfferDto; height: number }) {
-  const t = TEMPLATE_BY_ID[offer.templateId];
-  const giver = QUEST_GIVERS[t?.giver ?? ''];
+/** Over the dimmed tavern: whoever is asking (or thanking you), with their name plate. */
+export function GiverOnStage({ giver: key, height, happy }: { giver: string; height: number; happy?: boolean }) {
+  const giver = QUEST_GIVERS[key];
+  const pose = GIVER_POSE[key];
+  const portrait = key === 'gunther' ? TAVERN_ART.portrait : undefined;
+  const art = pose ? (happy ? pose.happy : pose.ask) : portrait;
   return (
     <View style={[StyleSheet.absoluteFill, styles.giverStage]} pointerEvents="none">
-      <GiverBadge giver={t?.giver ?? ''} size={Math.min(150, height * 0.55)} />
+      {art ? (
+        <Image source={art} style={{ width: height * 1.02, height: height * 1.02, marginBottom: -height * 0.1 }} resizeMode="contain" />
+      ) : (
+        <GiverBadge giver={key} size={Math.min(150, height * 0.55)} />
+      )}
       <View style={styles.plate}>
         <NineSlice name="cc_label" />
         <Text style={styles.plateName}>{giver?.name}</Text>
@@ -134,8 +140,8 @@ function countFoes(enemies: EnemyKey[]): [EnemyKey, number][] {
 const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } };
 
 const styles = StyleSheet.create({
-  giverStage: { alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 10 },
-  plate: { paddingHorizontal: 26, paddingVertical: 8, alignItems: 'center', maxWidth: '90%' },
+  giverStage: { alignItems: 'center', justifyContent: 'flex-end' },
+  plate: { position: 'absolute', bottom: 8, paddingHorizontal: 26, paddingVertical: 8, alignItems: 'center', maxWidth: '90%' },
   plateName: { fontFamily: BREE, fontSize: 17, color: C.ink },
   plateSub: { fontFamily: BREE, fontSize: 12, color: C.inkSoft, fontStyle: 'italic' },
   root: { gap: 8 },

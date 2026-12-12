@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { BARKEEP_LINES, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
+import { BARKEEP_LINES, TEMPLATE_BY_ID, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
 import type { TavernDto } from '@slightly-heroic/shared';
 import { NineSlice } from '../combat/NineSlice';
 import { useGameInsets, useGameWidth } from '../game/insets';
@@ -75,8 +75,12 @@ export function TipsyHen() {
   return (
     <View style={styles.root} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={[styles.body, { paddingTop: insets.top, paddingBottom: insets.bottom + 6 }]}>
-        <TavernStage w={w} h={stageH} hero={hero} line={open ? null : line} onGunther={pickLine} dim={!!open}>
-          {open && <GiverOnStage offer={open} height={stageH} />}
+        <TavernStage w={w} h={stageH} hero={hero} line={open || result ? null : line} onGunther={pickLine} dim={!!open || !!result}>
+          {result ? (
+            <GiverOnStage giver={TEMPLATE_BY_ID[result.adventure.templateId]?.giver ?? ''} height={stageH} happy={result.fight.status === 'won'} />
+          ) : open ? (
+            <GiverOnStage giver={TEMPLATE_BY_ID[open.templateId]?.giver ?? ''} height={stageH} />
+          ) : null}
         </TavernStage>
 
         {tavern && (

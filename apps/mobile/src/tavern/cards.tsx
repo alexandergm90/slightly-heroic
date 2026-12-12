@@ -5,7 +5,7 @@ import { NineSlice } from '../combat/NineSlice';
 import { compactBalance } from '../game/hudValues';
 import { STAT_ICON } from '../gear/art';
 import { BREE, C } from '../intro/palette';
-import { GIVER_COLOR, GIVER_PORTRAIT, RIBBON } from './art';
+import { GIVER_COLOR, GIVER_PORTRAIT, RIBBON, TAVERN_UI } from './art';
 
 /** "10 s", "3 min", "1 h 5 min". */
 export function duration(seconds: number): string {
@@ -20,10 +20,16 @@ export function clock(ms: number): string {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 }
 
-/** The giver's portrait, or a coloured medallion with their initial until the art exists. */
+/** The giver's portrait in a round frame (a coloured medallion with their initial if one is missing). */
 export function GiverBadge({ giver, size }: { giver: string; size: number }) {
   const art = GIVER_PORTRAIT[giver];
-  if (art) return <Image source={art} style={{ width: size, height: size }} resizeMode="contain" />;
+  if (art) {
+    return (
+      <View style={[styles.medallion, { width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: GIVER_COLOR[giver] ?? C.wood }]}>
+        <Image source={art} style={{ width: size, height: size }} resizeMode="cover" />
+      </View>
+    );
+  }
   const name = QUEST_GIVERS[giver]?.name ?? '?';
   const initial = name.replace(/^(Widow|Clerk|Brother) /, '')[0] ?? '?';
   return (
@@ -37,9 +43,9 @@ export function Ribbon({ spec, style }: { spec: Specialization; style?: object }
   const r = RIBBON[spec];
   if (!r) return null;
   return (
-    <View style={[styles.ribbon, { backgroundColor: r.bg }, style]}>
-      <Text style={[styles.ribbonText, { color: r.fg }]}>
-        {spec === 'dangerous' ? '☠ ' : ''}
+    <View style={[styles.ribbon, style]}>
+      <Image source={r.art} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="stretch" />
+      <Text style={[styles.ribbonText, { color: r.fg }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
         {SPECIALIZATION_INFO[spec].label}
       </Text>
     </View>
@@ -52,16 +58,16 @@ export function RewardRow({ rewards, size = 18 }: { rewards: AdventureRewardsPre
     <View style={styles.rewards}>
       <Reward icon={STAT_ICON.xp} text={`${compactBalance(rewards.xp)} XP`} size={size} />
       <Reward icon={STAT_ICON.gold} text={compactBalance(rewards.gold)} size={size} />
-      {rewards.gearChance > 0 && <Text style={[styles.gear, { fontSize: size * 0.72 }]}>👢 {Math.round(rewards.gearChance * 100)}%</Text>}
+      {rewards.gearChance > 0 && <Reward icon={TAVERN_UI.gearChance} text={`${Math.round(rewards.gearChance * 100)}%`} size={size} soft />}
     </View>
   );
 }
 
-function Reward({ icon, text, size }: { icon: ImageSourcePropType; text: string; size: number }) {
+function Reward({ icon, text, size, soft }: { icon: ImageSourcePropType; text: string; size: number; soft?: boolean }) {
   return (
     <View style={styles.reward}>
       <Image source={icon} style={{ width: size, height: size }} />
-      <Text style={[styles.rewardText, { fontSize: size * 0.8 }]}>{text}</Text>
+      <Text style={[styles.rewardText, { fontSize: size * (soft ? 0.72 : 0.8) }, soft && { color: C.inkSoft }]}>{text}</Text>
     </View>
   );
 }
@@ -86,9 +92,14 @@ export function OfferCard({ offer, onPress, locked }: { offer: AdventureOfferDto
         <RewardRow rewards={offer.rewards} />
       </View>
       <View style={styles.cardTime}>
-        <Image source={STAT_ICON.speed} style={styles.clockIcon} />
+        <Image source={TAVERN_UI.clock} style={styles.clockIcon} />
         <Text style={styles.time}>{shortened ? duration(offer.travelSeconds) : `${offer.minutes} min`}</Text>
-        {shortened && <Text style={styles.cost}>⌛ {offer.minutes} min</Text>}
+        {shortened && (
+          <View style={styles.costRow}>
+            <Image source={TAVERN_UI.hourglass} style={{ width: 12, height: 12 }} />
+            <Text style={styles.cost}>{offer.minutes} min</Text>
+          </View>
+        )}
       </View>
       <Ribbon spec={offer.specialization as Specialization} style={styles.cardRibbon} />
     </Pressable>
@@ -166,7 +177,7 @@ export function Hourglass({ tavern, onPress }: { tavern: TavernDto; onPress: () 
   const empty = minutes < 1;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Adventure Time, ${minutes} minutes left`} onPress={onPress} style={[styles.hourglass, empty && { opacity: 0.7 }]}>
-      <Image source={STAT_ICON.speed} style={[styles.hgIcon, empty && { tintColor: '#8a8070' }]} />
+      <Image source={empty ? TAVERN_UI.hourglassEmpty : TAVERN_UI.hourglass} style={styles.hgIcon} />
       <Text style={styles.hgLabel}>Adventure Time</Text>
       <View style={styles.hgTrack}>
         <View style={[styles.hgFill, { width: `${Math.min(1, minutes / dailyMinutes) * 100}%` }, empty && { backgroundColor: '#6b6256' }]} />
@@ -181,20 +192,20 @@ const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffs
 const styles = StyleSheet.create({
   medallion: { alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: C.ink },
   medallionText: { fontFamily: BREE, color: C.cream, ...shadow },
-  ribbon: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderColor: C.ink },
-  ribbonText: { fontFamily: BREE, fontSize: 10.5 },
+  ribbon: { width: 116, height: 30, paddingLeft: 30, paddingRight: 14, paddingBottom: 2, justifyContent: 'center' },
+  ribbonText: { fontFamily: BREE, fontSize: 11.5, ...shadow, textShadowColor: '#00000055' },
   rewards: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   reward: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   rewardText: { fontFamily: BREE, color: C.ink },
-  gear: { fontFamily: BREE, color: C.inkSoft },
   card: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, minHeight: 74 },
   cardBody: { flex: 1, gap: 4 },
   cardTitle: { fontFamily: BREE, fontSize: 16, color: C.ink },
   cardTime: { alignItems: 'center', minWidth: 52 },
   clockIcon: { width: 20, height: 20 },
   time: { fontFamily: BREE, fontSize: 13.5, color: C.ink },
+  costRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   cost: { fontFamily: BREE, fontSize: 10.5, color: C.muted },
-  cardRibbon: { position: 'absolute', top: -6, right: 10 },
+  cardRibbon: { position: 'absolute', top: -12, right: 6 },
   road: { paddingHorizontal: 12, paddingVertical: 11, gap: 7 },
   roadGlow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, margin: 3, borderRadius: 10, borderWidth: 2.5, borderColor: C.gold },
   roadTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
