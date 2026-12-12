@@ -243,6 +243,8 @@ export interface TavernDto {
   unlockLevel: number;
   hourglass: { minutes: number; dailyMinutes: number; carryOverMinutes: number; resetsAt: string };
   reroll: { free: boolean; cost: number };
+  /** Adventures finished so far (new heroes are greeted differently). */
+  adventuresCompleted: number;
   /** Empty while locked. */
   offers: AdventureOfferDto[];
   active: ActiveAdventureDto | null;

@@ -1,0 +1,108 @@
+import { create } from 'zustand';
+import type { BattleRewardsDto, TavernDto } from '@slightly-heroic/shared';
+import { api, ApiError, OfflineError } from '../api/client';
+import { useHero } from './heroStore';
+
+/**
+ * The Tipsy Hen for the selected hero. The server owns the clock: `serverNow()` corrects this
+ * phone's clock by the offset seen on the last answer, so countdowns stay honest on a wrong clock.
+ */
+export type LastOutcome = { kind: 'won'; dangerous: boolean } | { kind: 'retreated'; rewards: BattleRewardsDto } | null;
+
+interface TavernState {
+  tavern: TavernDto | null;
+  /** Which hero `tavern` belongs to. */
+  heroId: string | null;
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  /** A call in flight: buttons wait. */
+  busy: boolean;
+  /** The last refusal, in the server's words. */
+  error: string | null;
+  /** Server time minus phone time, in ms. */
+  offset: number;
+  /** How the last adventure ended (Gunther comments on it). */
+  last: LastOutcome;
+  load: (force?: boolean) => Promise<void>;
+  accept: (offerId: string) => Promise<boolean>;
+  reroll: () => Promise<void>;
+  retreat: () => Promise<void>;
+  /** Take a Tavern answer from elsewhere (a finished adventure fight). */
+  apply: (t: TavernDto, last?: LastOutcome) => void;
+  clearError: () => void;
+}
+
+export const useTavern = create<TavernState>((set, get) => {
+  const take = (t: TavernDto, extra: Partial<TavernState> = {}) => {
+    set({ tavern: t, heroId: t.hero.id, status: 'ready', offset: Date.parse(t.serverTime) - Date.now(), ...extra });
+    useHero.getState().applyHero(t.hero);
+  };
+
+  /** Run a call with the busy flag; refusals become `error`. */
+  async function run<T>(call: (heroId: string) => Promise<T>): Promise<T | null> {
+    const hero = useHero.getState().hero;
+    if (!hero || get().busy) return null;
+    set({ busy: true, error: null });
+    try {
+      return await call(hero.id);
+    } catch (err) {
+      set({ error: messageOf(err) });
+      // Whatever went wrong, the server's view is the truth: reload it quietly.
+      if (err instanceof ApiError && err.status === 409) void get().load(true);
+      return null;
+    } finally {
+      set({ busy: false });
+    }
+  }
+
+  return {
+    tavern: null,
+    heroId: null,
+    status: 'idle',
+    busy: false,
+    error: null,
+    offset: 0,
+    last: null,
+    async load(force) {
+      const hero = useHero.getState().hero;
+      if (!hero) return;
+      const s = get();
+      if (!force && s.heroId === hero.id && s.tavern) return;
+      if (s.heroId !== hero.id) set({ tavern: null, last: null });
+      set({ status: get().tavern ? 'ready' : 'loading' });
+      try {
+        const t = await api.tavern(hero.id);
+        if (useHero.getState().hero?.id === hero.id) take(t);
+      } catch (err) {
+        set({ status: get().tavern ? 'ready' : 'error', error: messageOf(err) });
+      }
+    },
+    async accept(offerId) {
+      const t = await run((id) => api.tavernAccept(id, offerId));
+      if (t) take(t);
+      return !!t;
+    },
+    async reroll() {
+      const t = await run((id) => api.tavernReroll(id));
+      if (t) take(t);
+    },
+    async retreat() {
+      const r = await run((id) => api.tavernRetreat(id));
+      if (r) take(r.tavern, { last: { kind: 'retreated', rewards: r.rewards } });
+    },
+    apply(t, last) {
+      take(t, last === undefined ? {} : { last });
+    },
+    clearError() {
+      set({ error: null });
+    },
+  };
+});
+
+/** Now, by the server's clock. */
+export const serverNow = () => Date.now() + useTavern.getState().offset;
+
+function messageOf(err: unknown): string {
+  if (err instanceof OfflineError) return "Can't reach the Guild. Check your connection.";
+  if (err instanceof ApiError) return err.message;
+  return 'Something went wrong. The barkeep shrugs.';
+}

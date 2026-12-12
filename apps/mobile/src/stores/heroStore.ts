@@ -50,6 +50,8 @@ interface HeroState {
   /** A finished fight: new hero state, new items, maybe a level-up. */
   applyBattleResult: (r: BattleResultDto) => void;
   dismissLevelUp: () => void;
+  /** Fresh hero state from another call (the Tavern): gold, XP, maybe a level-up. */
+  applyHero: (hero: HeroDto) => void;
   load: () => Promise<void>;
   create: (req: CreateHeroRequest) => Promise<Hero>;
   select: (id: string) => void;
@@ -137,6 +139,13 @@ export const useHero = create<HeroState>((set, get) => ({
   },
   dismissLevelUp() {
     set({ levelUp: null });
+  },
+  applyHero(hero) {
+    set((s) => {
+      const before = s.hero?.id === hero.id ? s.hero.level : hero.level;
+      const levelUp = hero.level > before ? { from: before, to: hero.level } : s.levelUp;
+      return { ...withHero(s, hero), levelUp };
+    });
   },
   async play(id) {
     const hero = await api.playHero(id);

@@ -13,6 +13,10 @@ import type {
   HeroErrorBody,
   InventoryDto,
   NameCheckResponse,
+  TavernDto,
+  TavernFightResultDto,
+  TavernFightStartDto,
+  TavernRetreatDto,
 } from '@slightly-heroic/shared';
 import { secret } from './storage';
 
@@ -103,6 +107,13 @@ export const api = {
   startBattle: (heroId: string, encounter: string) => post<BattleStartDto>(`/characters/${heroId}/battles`, { encounter }),
   finishBattle: (heroId: string, battleId: string, body: BattleFinishRequest) =>
     post<BattleResultDto>(`/characters/${heroId}/battles/${battleId}/finish`, body),
+  tavern: (heroId: string) => authed<TavernDto>(`/characters/${heroId}/tavern`),
+  tavernAccept: (heroId: string, offerId: string) => post<TavernDto>(`/characters/${heroId}/tavern/accept`, { offerId }),
+  tavernReroll: (heroId: string) => post<TavernDto>(`/characters/${heroId}/tavern/reroll`, {}),
+  tavernRetreat: (heroId: string) => post<TavernRetreatDto>(`/characters/${heroId}/tavern/retreat`, {}),
+  tavernFight: (heroId: string) => post<TavernFightStartDto>(`/characters/${heroId}/tavern/fight`, {}),
+  tavernFinish: (heroId: string, battleId: string, body: BattleFinishRequest) =>
+    post<TavernFightResultDto>(`/characters/${heroId}/tavern/fight/${battleId}/finish`, body),
   checkName: (name: string, signal?: AbortSignal) =>
     request<NameCheckResponse>(`/characters/name-available?name=${encodeURIComponent(name)}`, { signal }),
 };

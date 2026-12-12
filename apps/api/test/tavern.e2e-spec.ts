@@ -37,19 +37,19 @@ describe('Tavern (e2e)', () => {
   });
 
   /** Fight the arrived adventure the way the client would: simulate locally, send the inputs. */
-  async function fightAndFinish(rig?: 'lose') {
+  async function fightAndFinish(rig: 'win' | 'lose' = 'win') {
     const start = await tavern.fight(accountId, heroId);
-    if (rig === 'lose') {
-      // Make the hero hopeless for this battle only.
-      const row = await prisma.battle.findUniqueOrThrow({ where: { id: start.battleId } });
-      const snap = row.heroSpec as { spec: Record<string, number> };
-      snap.spec.maxHp = 1;
-      await prisma.battle.update({ where: { id: start.battleId }, data: { heroSpec: snap as never } });
-    } else {
-      const a = start.adventure;
-      const enc = adventureEncounter({ templateId: a.templateId, tier: a.tier as AdventureTier, specialization: a.specialization as Specialization }, a.level);
-      expect(simulateBattle(encounterSetup(enc, start.hero, start.seed, { autoAbilities: true })).outcome).toBe('victory');
-    }
+    // Offers are random (a Dangerous one can beat a level-1 hero now and then), so fix the outcome:
+    // make the hero hopeless, or unbeatable, for this battle only.
+    const row = await prisma.battle.findUniqueOrThrow({ where: { id: start.battleId } });
+    const snap = row.heroSpec as { spec: Record<string, unknown> };
+    if (rig === 'lose') Object.assign(snap.spec, { maxHp: 1, damageMin: 0, damageMax: 0, abilities: [] });
+    else Object.assign(snap.spec, { maxHp: 100_000, damageMin: 500, damageMax: 500 });
+    await prisma.battle.update({ where: { id: start.battleId }, data: { heroSpec: snap as never } });
+    const a = start.adventure;
+    const enc = adventureEncounter({ templateId: a.templateId, tier: a.tier as AdventureTier, specialization: a.specialization as Specialization }, a.level);
+    const local = simulateBattle(encounterSetup(enc, snap.spec as never, start.seed, { autoAbilities: true }));
+    expect(local.outcome).toBe(rig === 'win' ? 'victory' : 'defeat');
     return tavern.finish(accountId, heroId, start.battleId, { actions: [], autoAbilities: true });
   }
 

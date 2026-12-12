@@ -568,3 +568,57 @@ export function rarityColor(itemId: string): string | undefined {
   const item = ITEMS[itemId];
   return item ? RARITY_INFO[item.rarity].color : undefined;
 }
+
+// ─── Gunther, behind the bar ───────────────────────────────────────────────
+
+/** Gunther's face for a line (art: docs/tavern-art-prompt.md, section 1b). */
+export type GuntherMood = 'idle' | 'polish' | 'laugh' | 'unimpressed' | 'surprised' | 'point';
+
+export type BarkeepContext = 'first' | 'welcome' | 'won' | 'wonDangerous' | 'retreated' | 'empty' | 'travelling' | 'arrived';
+
+export interface BarkeepLine {
+  text: string;
+  mood: GuntherMood;
+}
+
+const L = (mood: GuntherMood, text: string): BarkeepLine => ({ mood, text });
+
+/** What Gunther says, by what just happened. The screen picks one at random. */
+export const BARKEEP_LINES: Record<BarkeepContext, BarkeepLine[]> = {
+  first: [
+    L('polish', "Welcome to the Tipsy Hen. Folk post their troubles here. Pick one you can't make worse."),
+    L('idle', 'New face! Three people over there need a hero. Any hero. They were very clear on "any".'),
+  ],
+  welcome: [
+    L('polish', 'Back again? The usual crowd is in. The usual problems, too.'),
+    L('idle', "Three people looking for help tonight. Try not to make it four."),
+    L('polish', 'Wipe your boots. Actually, wipe your everything.'),
+    L('unimpressed', "Before you ask: no, the hen does not do quests."),
+  ],
+  won: [
+    L('laugh', 'Ha! They came back happy. That never happens.'),
+    L('idle', 'Word travels fast. Mostly the word "surprisingly".'),
+    L('polish', 'Not bad. The regulars have stopped betting against you. Mostly.'),
+  ],
+  wonDangerous: [
+    L('surprised', "You did the dangerous one? And you've got all your limbs? Drinks are... still full price."),
+    L('laugh', "That was the one I'd have run from. Good on you."),
+  ],
+  retreated: [
+    L('unimpressed', "Back already? That rat's been asking about you."),
+    L('polish', "A tactical retreat. Very brave. Very loud, too, from what I heard."),
+    L('unimpressed', "Don't worry. Everyone loses to their first goblin. And second. And fourth."),
+  ],
+  empty: [
+    L('point', "You're out of daylight, hero. The mine's open all night, though."),
+    L('point', 'Hourglass is empty. Go hit something in the mine and come back tomorrow.'),
+  ],
+  travelling: [
+    L('polish', "Still on the road? I'll keep your stool warm. The cat's on it, so it's warm already."),
+    L('idle', "You're meant to be out there, not in here. Unless you're lost. Again."),
+  ],
+  arrived: [
+    L('point', "Your errand's waiting at the other end. Go on, they won't wait forever. They might, actually."),
+    L('surprised', "You've arrived. Physically, at least."),
+  ],
+};

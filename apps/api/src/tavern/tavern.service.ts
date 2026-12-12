@@ -344,6 +344,7 @@ export class TavernService {
         resetsAt: nextResetAt(now).toISOString(),
       },
       reroll: { free: hero.freeRerollDay !== tavernDay(now), cost: rerollCost(hero.level) },
+      adventuresCompleted: hero.adventuresCompleted,
       offers,
       active: active ? this.toActive(active) : null,
       hero: toHeroDto(hero),

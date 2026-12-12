@@ -33,6 +33,7 @@ export default function BuildingScreen() {
   return (
     <Page title={b.name} onBack={back} header={header}>
       <Para>{b.purpose}</Para>
+      {b.id === 'tavern' && <BigButton label="Find an adventure" onPress={() => router.replace('/quests')} />}
       <View style={styles.bubble}>
         <NineSlice name="cc_label" />
         <Text style={styles.quip}>{b.quip}</Text>

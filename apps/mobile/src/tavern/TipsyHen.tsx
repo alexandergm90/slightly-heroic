@@ -1,0 +1,193 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { BARKEEP_LINES, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
+import type { TavernDto } from '@slightly-heroic/shared';
+import { NineSlice } from '../combat/NineSlice';
+import { useGameInsets, useGameWidth } from '../game/insets';
+import { useToast } from '../game/toast';
+import { BREE, C } from '../intro/palette';
+import { useHero } from '../stores/heroStore';
+import { serverNow, useTavern, type LastOutcome } from '../stores/tavernStore';
+import { Hourglass, OfferCard, RoadCard } from './cards';
+import { GiverOnStage, QuestDetails } from './QuestDetails';
+import { TavernStage } from './TavernStage';
+
+const SIDE = 10;
+const PANEL_PAD = 16;
+const LINE_MS = 7000;
+
+/**
+ * The Tipsy Hen (docs/tavern-spec.md, section 11): the tavern up top with Gunther and the hero,
+ * the hourglass, then the three people asking for help. Picking one swaps in its details; the
+ * adventure under way sits on top of the list with its countdown.
+ */
+export function TipsyHen() {
+  const hero = useHero((s) => s.hero);
+  const tavern = useTavern((s) => (s.heroId === hero?.id ? s.tavern : null));
+  const status = useTavern((s) => s.status);
+  const busy = useTavern((s) => s.busy);
+  const error = useTavern((s) => s.error);
+  const last = useTavern((s) => s.last);
+  const { load, accept, reroll, retreat, clearError } = useTavern.getState();
+  const toast = useToast((s) => s.show);
+  const insets = useGameInsets();
+  const gameW = useGameWidth();
+  const { height } = useWindowDimensions();
+  const [w, setW] = useState(gameW);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    void load(true);
+  }, [load, hero?.id]);
+  useEffect(() => {
+    if (!error) return;
+    toast(error);
+    clearError();
+  }, [error, toast, clearError]);
+
+  const now = useServerClock(!!tavern?.active);
+  const active = tavern?.active ?? null;
+  const arrived = !!active && now >= Date.parse(active.arrivesAt);
+  const open = tavern?.offers.find((o) => o.id === openId) ?? null;
+
+  // Gunther comments on whatever just happened.
+  const context = barkeepContext(tavern, arrived, last);
+  const [line, pickLine] = useBarkeep(context);
+
+  const avail = height - insets.top - insets.bottom;
+  const stageH = Math.round(Math.max(200, Math.min(340, avail * 0.4)));
+
+  const start = async () => {
+    if (!open) return;
+    if (await accept(open.id)) setOpenId(null);
+  };
+  const explainHourglass = () =>
+    toast(
+      tavern
+        ? `Refills to ${tavern.hourglass.dailyMinutes} min at the daily reset. Up to ${tavern.hourglass.carryOverMinutes} unused minutes carry over.`
+        : '',
+    );
+
+  return (
+    <View style={styles.root} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      <View style={[styles.body, { paddingTop: insets.top, paddingBottom: insets.bottom + 6 }]}>
+        <TavernStage w={w} h={stageH} hero={hero} line={open ? null : line} onGunther={pickLine} dim={!!open}>
+          {open && <GiverOnStage offer={open} height={stageH} />}
+        </TavernStage>
+
+        {tavern && (
+          <View style={styles.hourglass}>
+            <Hourglass tavern={tavern} onPress={explainHourglass} />
+          </View>
+        )}
+
+        <View style={styles.panel}>
+          <NineSlice name="sheet_parchment" />
+          <View style={styles.wash} pointerEvents="none" />
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+            {!tavern ? (
+              <Text style={styles.wait}>{status === 'error' ? "Can't reach the Tipsy Hen. The door is stuck." : 'Pushing open the door…'}</Text>
+            ) : !tavern.unlocked ? (
+              <Text style={styles.wait}>The Tipsy Hen opens its quest board at level {tavern.unlockLevel}.</Text>
+            ) : open && hero ? (
+              <QuestDetails
+                offer={open}
+                heroLevel={hero.level}
+                minutesLeft={tavern.hourglass.minutes}
+                busyOnRoad={!!active}
+                busy={busy}
+                onStart={() => void start()}
+                onClose={() => setOpenId(null)}
+              />
+            ) : (
+              <>
+                <Text style={styles.heading}>Adventures</Text>
+                {active && (
+                  <RoadCard
+                    active={active}
+                    now={now}
+                    busy={busy}
+                    onPress={() => toast(arrived ? 'You have arrived. Fight, or think better of it.' : 'The travel view is on its way. Your hero is not.')}
+                    onFight={() => toast('Adventure fights are the next thing being built. For now, you can retreat.')}
+                    onRetreat={() => void retreat()}
+                  />
+                )}
+                {tavern.offers.map((o) => (
+                  <OfferCard key={o.id} offer={o} locked={!!active} onPress={() => setOpenId(o.id)} />
+                ))}
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy || (!tavern.reroll.free && tavern.hero.gold < tavern.reroll.cost)}
+                  onPress={() => void reroll()}
+                  style={({ pressed }) => [
+                    styles.reroll,
+                    !tavern.reroll.free && tavern.hero.gold < tavern.reroll.cost && { opacity: 0.5 },
+                    pressed && { transform: [{ translateY: 2 }] },
+                  ]}
+                >
+                  <NineSlice name="cc_subtab_on" />
+                  <Text style={styles.rerollText}>⟳ Reroll · {tavern.reroll.free ? 'Free' : `${tavern.reroll.cost} gold`}</Text>
+                </Pressable>
+              </>
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Server time, ticking every half second while something is counting down. */
+function useServerClock(ticking: boolean): number {
+  const [now, setNow] = useState(serverNow);
+  useEffect(() => {
+    if (!ticking) return;
+    const tick = () => setNow(serverNow());
+    const first = setTimeout(tick, 0);
+    const t = setInterval(tick, 500);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [ticking]);
+  return now;
+}
+
+export function barkeepContext(t: TavernDto | null, arrived: boolean, last: LastOutcome): BarkeepContext | null {
+  if (!t || !t.unlocked) return null;
+  if (t.active) return arrived ? 'arrived' : 'travelling';
+  if (last?.kind === 'won') return last.dangerous ? 'wonDangerous' : 'won';
+  if (last?.kind === 'retreated') return 'retreated';
+  if (t.hourglass.minutes < 1) return 'empty';
+  return t.adventuresCompleted === 0 ? 'first' : 'welcome';
+}
+
+/** A line for the context, shown for a few seconds; tapping Gunther asks for another. */
+function useBarkeep(context: BarkeepContext | null): [BarkeepLine | null, () => void] {
+  const [seed] = useState(() => Math.floor(Math.random() * 997));
+  const [said, setSaid] = useState<{ context: BarkeepContext | null; n: number; shown: boolean }>({ context: null, n: 0, shown: false });
+  // A new situation: a new line (set during render, so there's no flash of the old one).
+  if (said.context !== context) setSaid({ context, n: said.n + 1, shown: !!context });
+  const lines = context ? BARKEEP_LINES[context] : [];
+  const line = said.shown && lines.length ? lines[(seed + said.n) % lines.length]! : null;
+  useEffect(() => {
+    if (!said.shown) return;
+    const t = setTimeout(() => setSaid((s) => ({ ...s, shown: false })), LINE_MS);
+    return () => clearTimeout(t);
+  }, [said.n, said.shown]);
+  const again = useCallback(() => setSaid((s) => ({ ...s, n: s.n + 1, shown: !!s.context })), []);
+  return [line, again];
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#1a0f0a', overflow: 'hidden' },
+  body: { flex: 1, gap: 8 },
+  hourglass: { marginHorizontal: SIDE + 6 },
+  panel: { flex: 1, marginHorizontal: SIDE, paddingHorizontal: PANEL_PAD, paddingTop: PANEL_PAD - 2, paddingBottom: PANEL_PAD - 6 },
+  wash: { position: 'absolute', left: 12, right: 12, top: 12, bottom: 12, borderRadius: 6, backgroundColor: '#f6ead0', opacity: 0.4 },
+  content: { gap: 10, paddingBottom: 10, paddingTop: 4 },
+  heading: { fontFamily: BREE, fontSize: 13, color: C.muted, textTransform: 'uppercase', letterSpacing: 1 },
+  wait: { fontFamily: BREE, fontSize: 14, color: C.inkSoft, textAlign: 'center', paddingVertical: 18 },
+  reroll: { height: 46, alignSelf: 'center', minWidth: 200, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  rerollText: { fontFamily: BREE, fontSize: 16, color: C.cream, textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } },
+});
