@@ -120,7 +120,14 @@ export interface HeroErrorBody {
     | 'locked'
     | 'bad_actions'
     | 'bad_loadout'
-    | 'bad_passive';
+    | 'bad_passive'
+    // Tavern
+    | 'bad_offer'
+    | 'busy'
+    | 'no_adventure'
+    | 'still_travelling'
+    | 'out_of_time'
+    | 'not_enough_gold';
   message: string;
   suggestion?: string;
 }
@@ -185,4 +192,86 @@ export interface BattleResultDto {
   levelBefore: number;
   levelAfter: number;
   hero: HeroDto;
+}
+
+// ─── Tavern ─────────────────────────────────────────────────────────────────
+
+export type AdventureTierDto = 'short' | 'medium' | 'long';
+export type SpecializationDto = 'standard' | 'experience' | 'treasure' | 'equipment' | 'dangerous';
+
+export interface AdventureRewardsPreviewDto {
+  xp: number;
+  gold: number;
+  /** 0..1 chance of one piece of equipment. */
+  gearChance: number;
+}
+
+/** One of the three people asking for help. Text comes from game-data TEMPLATE_BY_ID[templateId]. */
+export interface AdventureOfferDto {
+  id: string;
+  templateId: string;
+  tier: AdventureTierDto;
+  specialization: SpecializationDto;
+  /** Adventure Time it costs. */
+  minutes: number;
+  /** How long the walk actually takes (shorter for new heroes). */
+  travelSeconds: number;
+  /** At the hero's current level; frozen when accepted. */
+  rewards: AdventureRewardsPreviewDto;
+}
+
+/** The adventure under way. */
+export interface ActiveAdventureDto {
+  id: string;
+  templateId: string;
+  tier: AdventureTierDto;
+  specialization: SpecializationDto;
+  /** Hero level when accepted: sets enemy levels and rewards (game-data adventureEncounter). */
+  level: number;
+  departedAt: string;
+  arrivesAt: string;
+  /** The walk is over: fight or retreat. */
+  arrived: boolean;
+  defeats: number;
+  retriesLeft: number;
+  rewards: AdventureRewardsPreviewDto;
+}
+
+/** GET /characters/:id/tavern, and the answer to accept, reroll and retreat. */
+export interface TavernDto {
+  unlocked: boolean;
+  unlockLevel: number;
+  hourglass: { minutes: number; dailyMinutes: number; carryOverMinutes: number; resetsAt: string };
+  reroll: { free: boolean; cost: number };
+  /** Empty while locked. */
+  offers: AdventureOfferDto[];
+  active: ActiveAdventureDto | null;
+  hero: HeroDto;
+  /** For countdowns on a phone with a wrong clock. */
+  serverTime: string;
+}
+
+/** POST /characters/:id/tavern/fight */
+export interface TavernFightStartDto<HeroSpec = Record<string, unknown>> extends BattleStartDto<HeroSpec> {
+  adventure: ActiveAdventureDto;
+}
+
+/** POST /characters/:id/tavern/fight/:battleId/finish */
+export interface TavernFightResultDto {
+  battleId: string;
+  outcome: 'victory' | 'defeat' | 'timeout';
+  /** won: full rewards. retry: lost, may fight again. retreated: lost the last try, partial rewards. */
+  status: 'won' | 'retry' | 'retreated';
+  rewards: BattleRewardsDto | null;
+  levelBefore: number;
+  levelAfter: number;
+  tavern: TavernDto;
+}
+
+/** POST /characters/:id/tavern/retreat */
+export interface TavernRetreatDto {
+  rewards: BattleRewardsDto;
+  levelBefore: number;
+  levelAfter: number;
+  tavern: TavernDto;
 }

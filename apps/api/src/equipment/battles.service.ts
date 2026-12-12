@@ -1,8 +1,7 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { seedFromString, simulateBattle, type CombatantSpec, type PlayerAction } from '@slightly-heroic/combat';
 import {
-  addXp,
   DUNGEONS,
   ENCOUNTER_BY_KEY,
   encounterSetup,
@@ -16,7 +15,8 @@ import { toHeroDto, WORN } from '../characters/characters.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { fail, InventoryService } from './inventory.service.js';
-import { equippedOf, toOwnedItemDto } from './starter.js';
+import { grantRewards } from './grant.js';
+import { equippedOf } from './starter.js';
 
 type HeroSpec = Omit<CombatantSpec, 'id' | 'team'>;
 /** What a battle row snapshots at the start: the fighting stats plus reward bonuses. */
@@ -110,24 +110,13 @@ export class BattlesService {
       }
 
       const levelBefore = hero.level;
-      let created: Awaited<ReturnType<typeof tx.itemInstance.findMany>> = [];
-      if (rewards) {
-        const fresh = await tx.character.findUniqueOrThrow({ where: { id: hero.id } });
-        const next = addXp(fresh.level, fresh.xp, rewards.xp);
-        await tx.character.update({
-          where: { id: hero.id },
-          data: { level: next.level, xp: next.xp, gold: { increment: rewards.gold } },
-        });
-        const rows = rewards.items.map((itemId) => ({ id: randomUUID(), characterId: hero.id, itemId, source: battle.id, isNew: true }));
-        if (rows.length) await tx.itemInstance.createMany({ data: rows });
-        created = rows.length ? await tx.itemInstance.findMany({ where: { id: { in: rows.map((r) => r.id) } } }) : [];
-      }
+      const items = rewards ? await grantRewards(tx, hero.id, rewards, battle.id) : [];
       const after = await tx.character.findUniqueOrThrow({ where: { id: hero.id }, include: WORN });
       const result: BattleResultDto = {
         battleId: battle.id,
         encounter: battle.encounter,
         outcome: replay.outcome,
-        rewards: rewards ? { xp: rewards.xp, gold: rewards.gold, items: created.map(toOwnedItemDto) } : null,
+        rewards: rewards ? { xp: rewards.xp, gold: rewards.gold, items } : null,
         levelBefore,
         levelAfter: after.level,
         hero: toHeroDto(after),

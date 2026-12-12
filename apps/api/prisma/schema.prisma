@@ -32,38 +32,46 @@ model Account {
 /// A hero. Combat stats are derived from game data (and later equipment),
 /// so only progression lives here.
 model Character {
-  id             String    @id @default(uuid()) @db.Uuid
-  accountId      String    @db.Uuid
-  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  name           String
+  id                  String    @id @default(uuid()) @db.Uuid
+  accountId           String    @db.Uuid
+  account             Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name                String
   /// Lower-case letters only (no accents or punctuation): names are unique across all players.
-  nameKey        String    @unique
-  title          String    @default("the Slightly Heroic")
-  race           String    @default("human")
-  gender         String    @default("male")
-  body           String    @default("slim")
-  heroClass      String    @default("warrior")
+  nameKey             String    @unique
+  title               String    @default("the Slightly Heroic")
+  race                String    @default("human")
+  gender              String    @default("male")
+  body                String    @default("slim")
+  heroClass           String    @default("warrior")
   /// Everything picked at character creation (HeroLookDto in @slightly-heroic/shared).
-  look           Json      @default("{}")
+  look                Json      @default("{}")
   /// Key into @slightly-heroic/game-data hero templates.
-  template       String    @default("dev_hero")
-  level          Int       @default(1)
-  xp             Int       @default(0)
-  gold           Int       @default(0)
+  template            String    @default("dev_hero")
+  level               Int       @default(1)
+  xp                  Int       @default(0)
+  gold                Int       @default(0)
   /// Chosen abilities (game-data ids, up to 3). Empty = the class's first three.
-  abilities      String[]  @default([])
+  abilities           String[]  @default([])
   /// Chosen passive (game-data id). Null = the first unlocked (none below Lv 15).
-  passive        String?
-  lastPlayedAt   DateTime?
+  passive             String?
+  lastPlayedAt        DateTime?
   /// The class starter kit has been handed out (heroes created before equipment get it on first load).
-  starterGranted Boolean   @default(false)
+  starterGranted      Boolean   @default(false)
+  /// Tavern hourglass: minutes left, and the game day (YYYY-MM-DD, game-data tavernDay) it was last refilled.
+  adventureMinutes    Int       @default(0)
+  adventureDay        String?
+  /// The game day the free reroll was used.
+  freeRerollDay       String?
+  /// Adventures finished (won or retreated): new heroes travel faster for the first few.
+  adventuresCompleted Int       @default(0)
   /// Set when the player deletes the hero: restorable for 7 days (name and slot stay reserved), then purged.
-  deletedAt      DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  items   ItemInstance[]
-  battles Battle[]
+  items      ItemInstance[]
+  battles    Battle[]
+  adventures Adventure[]
 
   @@index([accountId])
 }
@@ -103,6 +111,38 @@ model Battle {
   result      Json?
   createdAt   DateTime  @default(now())
   finishedAt  DateTime?
+
+  @@index([characterId, status])
+}
+
+/// A Tavern adventure: one of three offers, then the one under way, then history.
+/// Text and enemies come from @slightly-heroic/game-data (tavern.ts, ADVENTURE_TEMPLATES).
+model Adventure {
+  id             String    @id @default(uuid()) @db.Uuid
+  characterId    String    @db.Uuid
+  character      Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  templateId     String
+  /// short | medium | long
+  tier           String
+  specialization String
+  /// offered → travelling → won | retreated; offers that are rerolled or expire → discarded.
+  /// "Arrived" is travelling with arrivesAt in the past.
+  status         String    @default("offered")
+  /// The game day the offer was made: offers refresh at the daily reset.
+  offerDay       String
+  /// Frozen on accept.
+  level          Int?
+  xp             Int?
+  gold           Int?
+  gearChance     Float?
+  cost           Int?
+  departedAt     DateTime?
+  arrivesAt      DateTime?
+  defeats        Int       @default(0)
+  /// The current or last fight (a Battle row with encounter "adventure:<templateId>").
+  battleId       String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  finishedAt     DateTime?
 
   @@index([characterId, status])
 }
