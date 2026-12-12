@@ -11,31 +11,98 @@ datasource db {
   provider = "postgresql"
 }
 
-/// A player login. Auth comes later; for now only the dev test account exists.
+/// A player login. Guests sign in with a device token (only its sha256 is stored);
+/// linking an email later upgrades the same account.
 model Account {
-  id          String      @id @default(uuid()) @db.Uuid
-  email       String      @unique
-  displayName String
-  isDev       Boolean     @default(false)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
-  characters  Character[]
+  id              String      @id @default(uuid()) @db.Uuid
+  email           String?     @unique
+  displayName     String
+  isDev           Boolean     @default(false)
+  isGuest         Boolean     @default(false)
+  tokenHash       String?     @unique
+  /// Hero slots: 4 free, more purchasable later.
+  characterSlots  Int         @default(4)
+  /// The hero "Continue" resumes (not a relation, so deleting the hero needs no cascade rules).
+  lastCharacterId String?     @db.Uuid
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  characters      Character[]
 }
 
 /// A hero. Combat stats are derived from game data (and later equipment),
 /// so only progression lives here.
 model Character {
-  id        String   @id @default(uuid()) @db.Uuid
-  accountId String   @db.Uuid
-  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  name      String
+  id             String    @id @default(uuid()) @db.Uuid
+  accountId      String    @db.Uuid
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name           String
+  /// Lower-case letters only (no accents or punctuation): names are unique across all players.
+  nameKey        String    @unique
+  title          String    @default("the Slightly Heroic")
+  race           String    @default("human")
+  gender         String    @default("male")
+  body           String    @default("slim")
+  heroClass      String    @default("warrior")
+  /// Everything picked at character creation (HeroLookDto in @slightly-heroic/shared).
+  look           Json      @default("{}")
   /// Key into @slightly-heroic/game-data hero templates.
-  template  String   @default("dev_hero")
-  level     Int      @default(1)
-  xp        Int      @default(0)
-  gold      Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  template       String    @default("dev_hero")
+  level          Int       @default(1)
+  xp             Int       @default(0)
+  gold           Int       @default(0)
+  /// Chosen abilities (game-data ids, up to 3). Empty = the class's first three.
+  abilities      String[]  @default([])
+  /// Chosen passive (game-data id). Null = the first unlocked (none below Lv 15).
+  passive        String?
+  lastPlayedAt   DateTime?
+  /// The class starter kit has been handed out (heroes created before equipment get it on first load).
+  starterGranted Boolean   @default(false)
+  /// Set when the player deletes the hero: restorable for 7 days (name and slot stay reserved), then purged.
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  items   ItemInstance[]
+  battles Battle[]
 
   @@index([accountId])
+}
+
+/// One owned piece of equipment. `itemId` points at the catalog in @slightly-heroic/game-data (items.ts);
+/// the stats live there, so balance changes reach every copy at once.
+model ItemInstance {
+  id           String    @id @default(uuid()) @db.Uuid
+  characterId  String    @db.Uuid
+  character    Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  itemId       String
+  /// The slot it's worn in, or null while it sits in the bag. One item per slot per hero.
+  equippedSlot String?
+  /// Not looked at yet (the bag shows a "new" marker).
+  isNew        Boolean   @default(true)
+  /// Where it came from: "starter", or the battle id that dropped it.
+  source       String?
+  acquiredAt   DateTime  @default(now())
+
+  @@unique([characterId, equippedSlot])
+  @@index([characterId])
+}
+
+/// A fight in progress or finished. The server picks the seed and snapshots the hero's stats;
+/// on finish it replays the player's actions and grants rewards once.
+model Battle {
+  id          String    @id @default(uuid()) @db.Uuid
+  characterId String    @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  encounter   String
+  seed        Int
+  /// The hero's combatant spec at the start (game-data heroStats().spec).
+  heroSpec    Json
+  /// started → won | lost | abandoned
+  status      String    @default("started")
+  /// The finish response, kept so a repeated finish returns the same thing instead of paying twice.
+  result      Json?
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([characterId, status])
 }

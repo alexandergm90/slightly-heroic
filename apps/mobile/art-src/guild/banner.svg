@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#8f4927" stroke="#201516" stroke-width="2.8" d="M7 10L111 9 111 16 7 17Z"/>
+  <path fill="#ffc34a" stroke="#201516" stroke-width="2" d="M2 13L7 6 12 13 7 20ZM108 13L113 6 118 13 113 20Z"/>
+  <path fill="#bb2730" stroke="#201516" stroke-width="2.7" d="M16 8L29 8 29 19 90 19 90 8 104 8 104 21 108 114 99 110 101 120 60 146 16 119 19 106 11 113 15 22Z"/>
+  <path fill="#791b2e" d="M18 21L103 21 95 29 98 106 88 99 91 120 60 139 22 115 26 96 17 100 24 31Z"/>
+  <path fill="#bc2432" d="M26 28L92 26 88 98 81 96 86 119 60 135 28 113Z"/>
+  <path fill="#ed4b35" d="M17 26l8 6 -6 39ZM94 24l7 -1 1 45ZM27 111l27 21 -20 -10Z"/>
+  <path fill="none" stroke="#ffbd38" stroke-width="1.8" d="M20 28L17 101M100 28l3 73M22 106l-1 10 39 24 36 -23 -1 -10M22 31h75"/>
+  <path fill="none" stroke="#fff0c7" stroke-width="1.5" d="M19 10h7M93 10h7M28 117l30 19"/>
+  <g transform="rotate(-42 60 93)">
+  <path fill="#bfc5d0" stroke="#201516" stroke-width="2.2" d="M56 108L56 65 60 57 65 65 64 108Z"/>
+  <path fill="#fff0c7" d="M57 66l3 -6 -1 42 -2 1Z"/>
+  <path fill="#793729" stroke="#201516" stroke-width="2" d="M57 110h6v15h-6Z"/>
+  <path fill="#ffbf35" stroke="#201516" stroke-width="2" d="M49 105h22v5H49ZM56 124h8v5h-8Z"/>
+  </g>
+  <g transform="rotate(42 60 93)">
+  <path fill="#cbd4df" stroke="#201516" stroke-width="2.2" d="M56 108L56 65 60 57 65 65 64 108Z"/>
+  <path fill="#fff0c7" d="M57 66l3 -6 -1 42 -2 1Z"/>
+  <path fill="#793729" stroke="#201516" stroke-width="2" d="M57 110h6v15h-6Z"/>
+  <path fill="#ffbf35" stroke="#201516" stroke-width="2" d="M49 105h22v5H49ZM56 124h8v5h-8Z"/>
+  </g>
+  <path fill="#ffbf35" stroke="#201516" stroke-width="2" d="M49 87L71 87 70 101 60 109 50 101Z"/>
+  <path fill="#9b2231" d="M60 89l2 5 6 1 -5 3 1 6 -4 -3 -4 3 1 -6 -5 -3 6 -1Z"/>
+  <g fill="#fff0b8" stroke="#571720" stroke-width="1.7" paint-order="stroke" text-anchor="middle" font-family="Bree Serif">
+  <text x="60" y="46" font-size="12.4">Adventurers'</text>
+  <text x="60" y="65" font-size="21">Guild</text>
+  </g>
+</svg>

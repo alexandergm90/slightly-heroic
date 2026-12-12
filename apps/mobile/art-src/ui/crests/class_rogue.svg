@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-5 -7 112 112" stroke-linejoin="round" stroke-linecap="round">
+  <g id="knife">
+    <path fill="#b4cbd2" stroke="#201516" stroke-width="4" d="M37 60L17 39Q8 27 9 5L53 45Z"/>
+    <path fill="#fff7d3" d="M13 13L43 40 22 29Z"/>
+    <path fill="#697691" d="M13 24L44 46 38 55 19 37Z"/>
+    <path fill="#b8472d" stroke="#201516" stroke-width="4" d="M52 56L60 49 88 78Q91 86 81 89Z"/>
+    <path fill="#f67c35" d="M63 56L85 79 81 80Z"/>
+    <path fill="#ffbd38" stroke="#201516" stroke-width="3" d="M54 62L46 55 58 44 65 51Z"/>
+    <circle cx="78" cy="77" r="2.6" fill="#ffdb74"/>
+  </g>
+  <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#knife" transform="translate(101 1) scale(-1 1)"/>
+  <g transform="rotate(10 51 43)">
+    <path fill="#ffbf3e" stroke="#201516" stroke-width="4" d="M47 36C31 33 40 7 51 8C64 8 68 33 54 36L57 85Q52 96 45 86Z"/>
+    <path fill="#c57621" d="M52 13Q64 25 52 32Q57 24 52 13ZM53 36L55 84 51 86Z"/>
+    <path fill="#ffffbf" d="M44 28Q41 18 51 12L47 20 49 18Z"/>
+  </g>
+  <g transform="translate(1 5) rotate(-5 49 49) scale(.96)">
+    <path fill="#d43328" stroke="#201516" stroke-width="3.7" d="M76 46Q91 32 102 37L91 48 102 57 86 55 93 68 73 58Z"/>
+    <path fill="#ff7941" d="M86 50L97 55 86 53Z"/>
+    <path fill="#242030" stroke="#201516" stroke-width="4.5" d="M9 34Q24 32 45 40L53 40Q71 33 88 35L83 57Q76 74 58 63L49 56 39 64Q20 71 15 56Z"/>
+    <path fill="#56516a" d="M13 37L29 37 44 43 23 40 26 44 15 41ZM56 43L79 37 83 38 79 47 78 41Z"/>
+    <path fill="#100f19" d="M17 51Q29 68 47 51L50 52 38 62Q20 68 17 51ZM54 53Q70 64 81 51Q75 72 54 53Z"/>
+    <path fill="#fff0be" stroke="#201516" stroke-width="2.6" d="M19 44Q31 43 43 51Q23 63 19 44ZM55 51Q66 42 79 44Q73 62 55 51Z"/>
+    <path fill="#201516" d="M31 46L37 48Q37 57 32 54Q29 52 31 46ZM66 45L72 44Q73 54 68 54Q64 53 66 45Z"/>
+  </g>
+</svg>

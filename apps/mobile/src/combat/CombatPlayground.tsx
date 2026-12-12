@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Canvas, Group, Oval, useClock, useImage, type SkImage } from '@shopify/react-native-skia';
 import { useShallow } from 'zustand/react/shallow';
@@ -12,9 +12,12 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import type { CombatEvent } from '@slightly-heroic/combat';
-import { ABILITY_RARITY, HERO_CLASSES, SCENARIOS, type AbilityRarity, type HeroClass } from '@slightly-heroic/game-data';
+import { BUFF_STATUSES, type CombatEvent, type StatusId } from '@slightly-heroic/combat';
+import { ABILITY_RARITY, DUNGEONS, ENCOUNTERS, HERO_CLASSES, SCENARIOS, type AbilityRarity, type HeroClass } from '@slightly-heroic/game-data';
+import { heroRig as savedHeroRig } from '../character/heroRig';
 import { getBattle, useCombatStore, type Speed } from '../stores/combatStore';
+import { useHero } from '../stores/heroStore';
+import { BattleResults } from './BattleResults';
 import { useDevCharacter } from '../stores/devCharacterStore';
 import { colors } from '../theme';
 import {
@@ -65,28 +68,38 @@ import { ArtContext, HeroPortrait, Puppet } from './Puppet';
 import { ui } from './art/ui';
 import { NineSlice } from './NineSlice';
 import { usePartImages } from './art/manifest';
+import { ABILITY_ICONS } from './art/abilityIcons';
 import { useFonts } from 'expo-font';
 import { BreeSerif_400Regular } from '@expo-google-fonts/bree-serif';
 
-const ABILITY_ICONS: Record<string, number> = {
-  heavy_swing: require('../../assets/art/heavy_swing.png'),
-  shield_bash: require('../../assets/art/shield_bash.png'),
-  second_wind: require('../../assets/art/second_wind.png'),
-  twin_strike: require('../../assets/art/icons/twin_strike.png'),
-  dirty_trick: require('../../assets/art/icons/dirty_trick.png'),
-  evasion: require('../../assets/art/icons/evasion.png'),
-  fireball: require('../../assets/art/icons/fireball.png'),
-  frost_nova: require('../../assets/art/icons/frost_nova.png'),
-  arcane_barrier: require('../../assets/art/icons/arcane_barrier.png'),
-  piercing_shot: require('../../assets/art/icons/piercing_shot.png'),
-  arrow_volley: require('../../assets/art/icons/arrow_volley.png'),
-  distracting_chicken: require('../../assets/art/icons/distracting_chicken.png'),
-};
 const CLASS_ORDER: HeroClass[] = ['warrior', 'rogue', 'wizard', 'ranger'];
 /** Abilities that interrupt a charging special: highlighted while an enemy charges (manual play). */
-const INTERRUPTS = new Set(['shield_bash', 'frost_nova']);
+const INTERRUPTS = new Set(['shield_bash', 'frost_nova', 'unreasonable_shove', 'arc_spark', 'small_meteor', 'pinning_shot', 'cheap_shot', 'medium_meteor']);
+/** Summoning abilities: the hero tosses the chicken out. */
+const SUMMONS = new Set(['distracting_chicken', 'second_chicken']);
+/** Abilities that hit like a truck: big swing, big flinch. */
+const HEAVY = new Set(['heavy_swing', 'unreasonable_shove', 'hidden_blade', 'cleave', 'nasty_gash', 'finish_the_job', 'back_pocket_knife', 'through_the_visor']);
+/** Elemental impact puffs by ability. */
+const ELEMENT: Record<string, 'fire' | 'frost' | 'dust'> = {
+  fireball: 'fire',
+  ignite_everything: 'fire',
+  small_meteor: 'fire',
+  fire_arrow: 'fire',
+  oops_combustion: 'fire',
+  medium_meteor: 'fire',
+  frost_nova: 'frost',
+  pointy_icicle: 'frost',
+  dirty_trick: 'dust',
+  pocket_sand: 'dust',
+};
 /** Status → the puppet channel that shows it. */
-const STATUS_FX = { burn: 'burn', chill: 'chill', blind: 'blind', evasive: 'ghost', barrier: 'barrier' } as const;
+const STATUS_FX: Partial<Record<StatusId, 'burn' | 'chill' | 'blind' | 'ghost' | 'barrier'>> = {
+  burn: 'burn',
+  chill: 'chill',
+  blind: 'blind',
+  evasive: 'ghost',
+  barrier: 'barrier',
+};
 const SPEEDS: Speed[] = [1, 2, 3];
 const ENEMY_PORTRAITS: Record<string, number> = {
   king_grubbert: ui.king_grubbert, goblin: ui.goblin, goblin_archer: ui.goblin_archer,
@@ -128,6 +141,29 @@ const TANTRUM_LINES = ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', '
 
 type Images = ReturnType<typeof usePartImages>;
 export function CombatPlayground() {
+  const { encounter } = useLocalSearchParams<{ encounter?: string }>();
+  const startEncounter = useCombatStore((s) => s.startEncounter);
+  const starting = useCombatStore((s) => s.starting);
+  const startError = useCombatStore((s) => s.startError);
+  const runKey = useCombatStore((s) => (s.mode === 'encounter' ? s.run?.encounter.key : null));
+  const hasHero = useHero((s) => !!s.hero);
+  const heroStatus = useHero((s) => s.status);
+  const loadHeroes = useHero((s) => s.load);
+  useEffect(() => {
+    if (encounter && heroStatus === 'idle') void loadHeroes();
+  }, [encounter, heroStatus, loadHeroes]);
+  // A real fight: ask the server for it once on arrival.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (encounter && hasHero && !asked.current) {
+      asked.current = true;
+      void startEncounter(encounter);
+    }
+  }, [encounter, hasHero, startEncounter]);
+  // Leaving drops the fight (the server counts it as abandoned), so coming back always starts fresh.
+  const leave = useCombatStore((s) => s.leave);
+  useEffect(() => () => leave(), [leave]);
+  const waiting = !!encounter && !startError && (heroStatus === 'idle' || heroStatus === 'loading' || (hasHero && (starting || !runKey)));
   const [failed, setFailed] = useState(false);
   const onError = (error: Error) => {
     console.warn('Combat art', error);
@@ -136,10 +172,18 @@ export function CombatPlayground() {
   const images = usePartImages(onError);
   const mine = useImage(require('../../assets/art/mine.webp'), onError);
   const [fonts, fontError] = useFonts({ Bree: BreeSerif_400Regular });
-  if ((!fonts && !fontError) || (!failed && (!mine || Object.values(images).some((image) => !image)))) {
+  if (encounter && startError) {
+    return (
+      <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 }]}>
+        <Text style={[styles.dim, { textAlign: 'center' }]}>{startError}</Text>
+        <FramedButton label="‹" onPress={() => router.back()} size={46} />
+      </View>
+    );
+  }
+  if (waiting || (!fonts && !fontError) || (!failed && (!mine || Object.values(images).some((image) => !image)))) {
     return (
       <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Text style={styles.dim}>Entering the caverns…</Text>
+        <Text style={styles.dim}>Entering the mine…</Text>
       </View>
     );
   }
@@ -169,6 +213,9 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       statuses: s.statuses,
       heroClass: s.heroClass,
       summonIds: s.summonIds,
+      mode: s.mode,
+      run: s.run,
+      startEncounter: s.startEncounter,
       setPaused: s.setPaused,
       start: s.start,
       setSpeed: s.setSpeed,
@@ -199,7 +246,18 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
     heroClass,
     summonIds,
     statuses,
+    mode,
+    run,
   } = store;
+  const real = mode === 'encounter';
+  const savedHero = useHero((s) => s.hero);
+  /** Encounter mode: start the same room again as a new server fight. */
+  const again = (key = run?.encounter.key) => {
+    store.setPaused(false);
+    if (key) void store.startEncounter(key);
+  };
+  const dungeon = run ? DUNGEONS.find((d) => d.key === run.encounter.dungeon) : undefined;
+  const rooms = run ? ENCOUNTERS.filter((x) => x.dungeon === run.encounter.dungeon).sort((a, b) => a.room - b.room) : null;
   const switchClass = () => {
     store.setPaused(false);
     store.start({ heroClass: CLASS_ORDER[(CLASS_ORDER.indexOf(heroClass) + 1) % CLASS_ORDER.length] });
@@ -291,14 +349,20 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
   // Cosmetic only: swapping gear restyles the hero without restarting the fight.
   const [gear, setGear] = useState(0);
   const loadout = useMemo(() => classLoadout(heroClass, gear), [heroClass, gear]);
+  // Real fights show the hero as they look in town, in the gear they're wearing.
+  // (Frozen per fight: runId, not the hero object, so rewards arriving don't redraw the scene.)
   const heroRig = useMemo(
-    () => dress({ ...HERO_RIG, ranged: CLASS_KITS[heroClass].ranged }, 'hero', loadout),
-    [heroClass, loadout],
+    () =>
+      real && savedHero
+        ? savedHeroRig(savedHero.look, savedHero.equipped)
+        : dress({ ...HERO_RIG, ranged: CLASS_KITS[heroClass].ranged }, 'hero', loadout),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [heroClass, loadout, real, runId],
   );
   // Custom faces and colours still need a portrait assembled from the rig.
   const appearance = heroRig.appearance;
   const paintedPortrait =
-    !heroRig.skin && !appearance?.tints &&
+    !real && !heroRig.skin && !appearance?.tints &&
     appearance?.hair === 'characters/hero/hair' &&
     appearance.beard === 'characters/hero/beard' &&
     appearance.face === 'characters/hero/face'
@@ -452,15 +516,29 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               playDodge(a, sp());
               break;
             }
-            if (id === 'arcane_barrier') {
+            if (id === 'arcane_barrier' || id === 'read_the_manual') {
               playCast(a, dur, dur * 0.7, sp());
               break;
             }
-            if (id === 'distracting_chicken') {
+            if (id && SUMMONS.has(id)) {
               playThrow(a, dur, sp());
               break;
             }
-            if (e.critical || id === 'heavy_swing' || id === 'fireball') playEyesWiden(a, dur, sp());
+            if (id === 'battle_cry') {
+              // A very loud shout from where the hero stands.
+              playEyesWiden(a, dur, sp());
+              break;
+            }
+            if (id === 'iron_skin') {
+              playBlock(a, sp());
+              break;
+            }
+            // Any other self-cast: stay put rather than running at yourself.
+            if (e.targetId === 'hero') {
+              playEyesWiden(a, dur, sp());
+              break;
+            }
+            if (e.critical || (id && HEAVY.has(id)) || id === 'fireball' || id === 'small_meteor') playEyesWiden(a, dur, sp());
             if (cls === 'wizard') {
               // Frost Nova bursts on every enemy at once; bolts and fireballs fly.
               if (e.area) {
@@ -487,7 +565,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             }
             engage(e.targetId, dur);
             if (cls === 'rogue') {
-              if (id === 'dirty_trick') playThrow(a, dur, sp());
+              if (id === 'dirty_trick' || id === 'pocket_sand') playThrow(a, dur, sp());
               else if (id || !offhandNext) playMeleeSwing(a, dur, sp(), id ? 1.2 : 0.85);
               else playOffSwing(a, dur, sp());
               if (!id) offhandNext = !offhandNext;
@@ -495,7 +573,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               break;
             }
             if (id === 'shield_bash') playShieldBash(a, dur, sp());
-            else playMeleeSwing(a, dur, sp(), id === 'heavy_swing' ? 1.6 : 1);
+            else playMeleeSwing(a, dur, sp(), id && HEAVY.has(id) ? 1.6 : 1);
             break;
           }
           // The chicken: hop over and peck.
@@ -538,10 +616,11 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           const src = A(e.sourceId);
           const tgt = A(e.targetId);
           if (e.kind === 'dot') {
-            // Burn tick: a little flame puff, no shake.
+            // Damage-over-time tick: a little puff, no shake.
             if (tgt) {
               const at = impactPoint(e.targetId);
-              fx.element(fxPool, at.x, at.y - 10 * at.scale, at.scale * 0.45, 'fire', sp());
+              if (e.actionId === 'bleed') fx.spark(fxPool, at.x, at.y - 6 * at.scale, at.scale * 0.5, sp());
+              else fx.element(fxPool, at.x, at.y - 10 * at.scale, at.scale * 0.45, e.actionId === 'poison' ? 'poof' : 'fire', sp());
             }
             checkLow(e.targetId, e.targetHp);
             break;
@@ -552,12 +631,14 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             }
             releaseCharge(src, sp());
           }
+          // Counters have no wind-up: a quick swing back where they stand.
+          if (e.kind === 'counter' && src) playMeleeSwing(src, 140, sp(), 1);
           // Twin Strike: the off-hand dagger follows the first hit.
           if (e.sourceId === 'hero' && twinInterval && !e.hitIndex && src) {
             playOffSwing(src, twinInterval, sp());
             twinInterval = 0;
           }
-          const heavy = e.actionId === 'heavy_swing';
+          const heavy = !!e.actionId && HEAVY.has(e.actionId);
           const bash = e.actionId === 'shield_bash';
           const slam = e.kind === 'special' && !!slots[e.sourceId]?.rig.tantrums;
           if (tgt) {
@@ -580,16 +661,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             const tier = e.sourceId === 'hero' && e.kind === 'ability' ? tierOf(e.actionId) : 'common';
             if (tier !== 'common') fx.rare(fxPool, at.x, at.y, layout.sceneScale, tier, sp());
             if (e.critical) fx.crit(fxPool, at.x, at.y, at.scale, sp());
-            const elem =
-              e.actionId === 'fireball'
-                ? 'fire'
-                : e.actionId === 'frost_nova'
-                  ? 'frost'
-                  : e.actionId === 'dirty_trick'
-                    ? 'dust'
-                    : e.sourceId === 'hero' && cls === 'wizard'
-                      ? 'arcane'
-                      : null;
+            const elem = (e.actionId ? ELEMENT[e.actionId] : undefined) ?? (e.sourceId === 'hero' && cls === 'wizard' ? 'arcane' : null);
             if (elem) fx.element(fxPool, at.x, at.y, at.scale * (elem === 'fire' ? 1.3 : elem === 'arcane' ? 0.7 : 1), elem, sp());
             if (e.absorbed) fx.element(fxPool, at.x, at.y, at.scale * 0.8, 'arcane', sp());
             if (e.critical || slam) {
@@ -657,8 +729,14 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           const a = A(e.targetId);
           if (!a) break;
           const on = e.type === 'STATUS_APPLIED';
-          setStatusFx(a, STATUS_FX[e.status], on, sp());
+          const channel = STATUS_FX[e.status];
+          if (channel) setStatusFx(a, channel, on, sp());
           const at = impactPoint(e.targetId);
+          // Buffs have no puppet channel yet: a flash when they land (the HUD badge shows the rest).
+          if (on && BUFF_STATUSES.includes(e.status)) {
+            fx.burst(fxPool, at.x, at.y - 14 * at.scale, at.scale * (e.status === 'fortified' ? 1.2 : 1), sp());
+            if (e.status !== 'fortified') fx.spark(fxPool, at.x, at.y - 24 * at.scale, at.scale * 1.3, sp());
+          }
           if (on && e.status === 'barrier') fx.element(fxPool, at.x, at.y, at.scale * 1.3, 'arcane', sp());
           if (on && e.status === 'evasive') fx.element(fxPool, at.x, at.y, at.scale * 0.9, 'poof', sp());
           if (on && e.status === 'blind' && !isBoss(e.targetId)) say(e.targetId, 'enemyBlind', 0.5);
@@ -794,18 +872,25 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
         <FramedButton label="‹" onPress={() => router.back()} size={compact ? 40 : 46} />
         <View style={styles.headerMid}>
           <Text style={[styles.dungeon, compact && { fontSize: 18 }]} numberOfLines={1}>
-            The Questionable Caverns
+            {dungeon?.name ?? 'The Questionable Caverns'}
           </Text>
-          <RoomTrack
-            rooms={SCENARIOS.map((r, i) => ({
-              key: r.key,
-              label: r.label,
-              done: cleared.includes(r.key),
-              current: r.key === scenario.key,
-              boss: i === SCENARIOS.length - 1,
-            }))}
-            onPick={(key) => store.start({ scenarioKey: key })}
-          />
+          {rooms ? (
+            <RoomTrack
+              rooms={rooms.map((r) => ({ key: r.key, label: r.name, done: cleared.includes(r.key), current: r.key === scenario.key, boss: !!r.boss }))}
+              onPick={(key) => (outcome || key !== scenario.key ? again(key) : undefined)}
+            />
+          ) : (
+            <RoomTrack
+              rooms={SCENARIOS.map((r, i) => ({
+                key: r.key,
+                label: r.label,
+                done: cleared.includes(r.key),
+                current: r.key === scenario.key,
+                boss: i === SCENARIOS.length - 1,
+              }))}
+              onPick={(key) => store.start({ scenarioKey: key })}
+            />
+          )}
         </View>
         <FramedButton label="Ⅱ" onPress={() => store.setPaused(true)} size={compact ? 40 : 46} />
       </View>
@@ -825,7 +910,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
               heroShots={heroShots}
               chickenAnim={chickenAnim}
               heroClass={heroClass}
-              fancyFx={tierPreview > 0}
+              fancyFx={tierPreview > 0 || abilities.some((a) => (ABILITY_RARITY[a.id] ?? 'common') !== 'common')}
               clock={clock}
               shakeTransform={shakeTransform}
               fxPool={fxPool}
@@ -835,7 +920,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             />
 
             {/* Under the overlays, so the winner's one-liner and late numbers stay readable. */}
-            {outcome && (
+            {outcome && !real && (
               <OutcomeBanner
                 key={runId}
                 outcome={outcome}
@@ -959,9 +1044,11 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             )}
 
             {/* Dev: switch class instantly (restarts the room). */}
-            <Pressable accessibilityLabel="Switch class" onPress={switchClass} style={styles.classChip}>
-              <Text style={styles.classChipText}>{HERO_CLASSES[heroClass].label} ▸</Text>
-            </Pressable>
+            {!real && (
+              <Pressable accessibilityLabel="Switch class" onPress={switchClass} style={styles.classChip}>
+                <Text style={styles.classChipText}>{HERO_CLASSES[heroClass].label} ▸</Text>
+              </Pressable>
+            )}
 
             {chargingId && casts[chargingId] && (
               <View style={styles.castDock} pointerEvents="none">
@@ -981,8 +1068,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       <View style={[styles.status, { flex: 10 }]}>
         <NineSlice name="panel_player" />
         <PlayerPanel
-          name={hero.name}
-          level={hero.level}
+          name={real && savedHero ? savedHero.name : hero.name}
+          level={real && savedHero ? savedHero.level : hero.level}
           hp={heroState.hp}
           maxHp={heroState.maxHp}
           portrait={paintedPortrait ?? (images ? <HeroPortrait rig={heroRig} images={images} /> : ui.hero)}
@@ -1035,18 +1122,33 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       {paused && !logOpen && (
         <PauseMenu
           onResume={() => store.setPaused(false)}
-          onRestart={() => store.start({ seed })}
-          onNew={() => store.start()}
-          outfit={HERO_LOADOUTS[gear]!.name}
-          onOutfit={() => setGear((g) => (g + 1) % HERO_LOADOUTS.length)}
-          tier={TIERS[tierPreview]!}
-          onTier={() => setTierPreview((t) => (t + 1) % TIERS.length)}
-          heroClass={HERO_CLASSES[heroClass].label}
-          onClass={switchClass}
+          onRestart={real ? () => again() : () => store.start({ seed })}
+          onNew={real ? undefined : () => store.start()}
+          dev={
+            real
+              ? undefined
+              : {
+                  outfit: HERO_LOADOUTS[gear]!.name,
+                  onOutfit: () => setGear((g) => (g + 1) % HERO_LOADOUTS.length),
+                  tier: TIERS[tierPreview]!,
+                  onTier: () => setTierPreview((t) => (t + 1) % TIERS.length),
+                  heroClass: HERO_CLASSES[heroClass].label,
+                  onClass: switchClass,
+                }
+          }
           onLeave={() => {
             store.setPaused(false);
             router.back();
           }}
+        />
+      )}
+      {real && outcome && (
+        <BattleResults
+          key={runId}
+          outcome={outcome}
+          onAgain={() => again()}
+          onNext={(key: string) => again(key)}
+          onLeave={() => router.dismissTo('/town')}
         />
       )}
       {logOpen && (

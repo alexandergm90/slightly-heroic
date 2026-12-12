@@ -1,0 +1,188 @@
+/** Character creation choices and the API shapes for guest accounts and heroes. */
+
+export const HERO_RACES = ['human', 'dwarf', 'elf', 'goblin'] as const;
+export const HERO_GENDERS = ['male', 'female'] as const;
+export const HERO_BODIES = ['slim', 'broad'] as const;
+export const HERO_CLASS_KEYS = ['warrior', 'rogue', 'ranger', 'wizard'] as const;
+export type HeroRace = (typeof HERO_RACES)[number];
+export type HeroGender = (typeof HERO_GENDERS)[number];
+export type HeroBody = (typeof HERO_BODIES)[number];
+export type HeroClassKey = (typeof HERO_CLASS_KEYS)[number];
+
+/** Every hero starts with this title; more are unlocked by playing. */
+export const STARTER_TITLE = 'the Slightly Heroic';
+/** Free hero slots per account (the account's own `characterSlots` wins). More are purchasable later. */
+export const CHARACTER_SLOTS = 4;
+/** Deleted heroes can be restored for this long; their name and slot stay reserved meanwhile. */
+export const HERO_RECOVERY_DAYS = 7;
+
+/**
+ * Everything picked at the Guild. The four core choices are checked by the server; the cosmetic
+ * keys (hair, brow, ...) are kept as the client sent them, so new art doesn't need a migration.
+ */
+export interface HeroLookDto {
+  race: HeroRace;
+  gender: HeroGender;
+  body: HeroBody;
+  cls: HeroClassKey;
+  skinTone: number;
+  goblinFace: number;
+  showHelmet: boolean;
+  hair?: string;
+  hairColour?: string;
+  brow?: string;
+  beard?: string | null;
+  accessory?: string | null;
+}
+
+export interface HeroDto {
+  id: string;
+  name: string;
+  title: string;
+  level: number;
+  gold: number;
+  /** Optional while older servers and heroes without a level target are supported. */
+  xp?: number;
+  xpForNextLevel?: number;
+  gems?: number;
+  look: HeroLookDto;
+  /** Worn equipment: item definition id (game-data ITEMS) per slot. Optional for older servers. */
+  equipped?: EquippedDto;
+  /** Abilities taken into fights (up to 3, game-data ids, in button order). Optional for older servers. */
+  abilities?: string[];
+  /** The equipped passive (game-data id), or null below Lv 15. Optional for older servers. */
+  passive?: string | null;
+  createdAt: string;
+  lastPlayedAt: string | null;
+}
+
+/** A deleted hero that can still be restored until `purgeAt`. */
+export interface DepartedHeroDto extends HeroDto {
+  deletedAt: string;
+  purgeAt: string;
+}
+
+/** GET /me: the signed-in account. */
+export interface AccountDto {
+  id: string;
+  isGuest: boolean;
+  displayName: string;
+  email: string | null;
+  characterSlots: number;
+  unreadMailCount?: number;
+  /** The hero "Continue" resumes, if it still exists. */
+  lastCharacterId: string | null;
+}
+
+export interface GuestAuthResponse {
+  /** Keep this secret on the device; send it as `Authorization: Bearer <token>`. */
+  token: string;
+  accountId: string;
+}
+
+export interface CreateHeroRequest {
+  name: string;
+  look: HeroLookDto;
+}
+
+export interface NameCheckResponse {
+  available: boolean;
+  /** The cleaned-up name that was checked. */
+  name: string;
+  code?: 'too_short' | 'too_long' | 'bad_characters' | 'not_allowed' | 'taken';
+  message?: string;
+  /** A free name to offer when this one is taken. */
+  suggestion?: string;
+}
+
+/** Error body for a failed create. */
+export interface HeroErrorBody {
+  statusCode: number;
+  code:
+    | 'too_short'
+    | 'too_long'
+    | 'bad_characters'
+    | 'not_allowed'
+    | 'taken'
+    | 'bad_look'
+    | 'no_slots'
+    | 'not_found'
+    | 'wrong_name'
+    | 'expired'
+    // Equipment and battles
+    | 'not_owned'
+    | 'equipped'
+    | 'wrong_slot'
+    | 'level'
+    | 'class'
+    | 'unknown_item'
+    | 'bad_encounter'
+    | 'locked'
+    | 'bad_actions'
+    | 'bad_loadout'
+    | 'bad_passive';
+  message: string;
+  suggestion?: string;
+}
+
+// ─── Equipment and inventory ────────────────────────────────────────────────
+
+/** Mirrors EQUIP_SLOTS in @slightly-heroic/game-data (shared stays dependency-free). */
+export type EquipSlotKey = 'head' | 'chest' | 'hands' | 'feet' | 'mainHand' | 'offHand' | 'ring' | 'amulet';
+export type EquippedDto = Partial<Record<EquipSlotKey, string>>;
+
+/** One owned item. `itemId` is the catalog definition; `id` is this copy. */
+export interface OwnedItemDto {
+  id: string;
+  itemId: string;
+  equippedSlot: EquipSlotKey | null;
+  isNew: boolean;
+  acquiredAt: string;
+}
+
+/** GET /characters/:id/inventory, and the answer to every equip, unequip, sell and seen call. */
+export interface InventoryDto {
+  hero: HeroDto;
+  items: OwnedItemDto[];
+}
+
+// ─── Battles ────────────────────────────────────────────────────────────────
+
+/** POST /characters/:id/battles { encounter } */
+export interface BattleStartDto<HeroSpec = Record<string, unknown>> {
+  battleId: string;
+  encounter: string;
+  seed: number;
+  /** The hero's combatant spec (game-data heroStats().spec), fixed for this fight. */
+  hero: HeroSpec;
+}
+
+export type PlayerActionDto =
+  | { at: number; type: 'USE_ABILITY'; abilityId: string }
+  | { at: number; type: 'SET_TARGET'; targetId: string }
+  | { at: number; type: 'SET_AUTO'; enabled: boolean };
+
+/** POST /characters/:id/battles/:battleId/finish */
+export interface BattleFinishRequest {
+  actions: PlayerActionDto[];
+  /** Whether auto-abilities were on at the start. */
+  autoAbilities: boolean;
+}
+
+export interface BattleRewardsDto {
+  xp: number;
+  gold: number;
+  items: OwnedItemDto[];
+}
+
+export interface BattleResultDto {
+  battleId: string;
+  encounter: string;
+  /** As replayed by the server. */
+  outcome: 'victory' | 'defeat' | 'timeout';
+  /** Null unless the server confirmed a victory. */
+  rewards: BattleRewardsDto | null;
+  levelBefore: number;
+  levelAfter: number;
+  hero: HeroDto;
+}

@@ -9,7 +9,7 @@
     "postinstall": "npm run build:packages",
     "build:packages": "tsc -b packages/shared packages/game-data",
     "dev:packages": "tsc -b -w packages/shared packages/game-data",
-    "test": "npm run build:packages && npm test -w @slightly-heroic/combat && npm test -w @slightly-heroic/api",
+    "test": "npm run build:packages && npm test -w @slightly-heroic/combat && npm test -w @slightly-heroic/game-data && npm test -w @slightly-heroic/api",
     "typecheck": "npm run build:packages && npm run typecheck -w @slightly-heroic/mobile && tsc --noEmit -p apps/api",
     "mobile": "npm run start -w @slightly-heroic/mobile",
     "web": "npm run web -w @slightly-heroic/mobile",

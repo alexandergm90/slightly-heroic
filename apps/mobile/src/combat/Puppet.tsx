@@ -60,7 +60,7 @@ function Outlined({ color, outline }: { color: string; outline?: boolean }) {
 function ShapeView({ s }: { s: Shape }) {
   switch (s.kind) {
     case 'image':
-      return <Sprite id={s.part} dx={s.dx} dy={s.dy} />;
+      return <Sprite id={s.part} dx={s.dx} dy={s.dy} tint={s.tint} />;
     case 'rect':
       return (
         <RoundedRect x={s.x} y={s.y} width={s.w} height={s.h} r={s.r ?? 0}>
@@ -105,6 +105,7 @@ function BodyArt({ part }: { part: Part }) {
   return (
     <>
       {!part.armour?.coversBase && <Shapes shapes={part.shapes} />}
+      {!part.armour?.coversBase && part.under && <Sprite id={part.under} tint={null} />}
       {part.armour && <Sprite id={part.armour.part} />}
     </>
   );
@@ -114,13 +115,33 @@ function BodyArt({ part }: { part: Part }) {
 function Features({ rig }: { rig: PuppetRig }) {
   const look = rig.appearance;
   if (!look) return null;
+  const hair = rig.headgear?.length && look.hatHair && look.hair ? look.hatHair : look.hair;
   return (
     <>
-      {look.hair && <Sprite id={look.hair} tint={look.tints?.hair ?? null} />}
+      {hair && <Sprite id={hair} tint={look.tints?.hair ?? null} />}
       {look.face && <Sprite id={look.face} tint={look.tints?.face} />}
       {look.beard && <Sprite id={look.beard} tint={look.tints?.beard ?? null} />}
     </>
   );
+}
+
+/** Head layers that sit on top of the hat but stay on the head when it flies off (elf ears, braids). */
+function OverHat({ rig }: { rig: PuppetRig }) {
+  const look = rig.appearance;
+  if (!look) return null;
+  return (
+    <>
+      {look.ears && <Sprite id={look.ears} />}
+      {look.hairSide && <Sprite id={look.hairSide} tint={look.tints?.hair ?? null} />}
+      {look.accessory && <Sprite id={look.accessory} tint={null} />}
+    </>
+  );
+}
+
+/** A single hair layer in head space (back hair behind the body, fringe over the eyes). */
+function HairLayer({ rig, which }: { rig: PuppetRig; which: 'hairBack' | 'hairFront' }) {
+  const id = rig.appearance?.[which];
+  return id ? <Sprite id={id} tint={rig.appearance?.tints?.hair ?? null} /> : null;
 }
 
 export const HeroPortrait = memo(function HeroPortrait({ rig, images }: { rig: PuppetRig; images: ReturnType<typeof usePartImages> }) {
@@ -129,10 +150,82 @@ export const HeroPortrait = memo(function HeroPortrait({ rig, images }: { rig: P
       <ArtContext.Provider value={images}>
         <Skin.Provider value={rig.skin}>
           <Group transform={[{ translateX: 23 }, { translateY: 121 }]}>
+            <HairLayer rig={rig} which="hairBack" />
             <BodyArt part={rig.head} />
             <Features rig={rig} />
             <Shapes shapes={rig.eyes} />
+            <HairLayer rig={rig} which="hairFront" />
             <Shapes shapes={rig.headgear} />
+            <OverHat rig={rig} />
+          </Group>
+        </Skin.Provider>
+      </ArtContext.Provider>
+    </Canvas>
+  );
+});
+
+type Transform = { translateX: number } | { translateY: number } | { scaleX: number } | { scaleY: number };
+
+/**
+ * Static placement of each limb for a rig's build: stretch the limb around its pivot and move the
+ * pivot to where the stretched parent puts it. Null when the rig has no build (drawn as authored).
+ */
+function buildPlacement(rig: PuppetRig) {
+  const b = rig.build;
+  if (!b) return null;
+  const hipY = rig.torso.pivot.y;
+  const newHipY = hipY * b.legLength;
+  const at = (p: { x: number; y: number }, sx: number, sy: number, nx: number, ny: number): Transform[] => [
+    { translateX: nx },
+    { translateY: ny },
+    { scaleX: sx },
+    { scaleY: sy },
+    { translateX: -p.x },
+    { translateY: -p.y },
+  ];
+  // Points on the upper body follow the torso's stretch around the hip.
+  const onTorso = (p: { x: number; y: number }, scale: number) =>
+    at(p, scale, scale, p.x * b.torsoWidth, newHipY + (p.y - hipY) * b.torsoLength);
+  const leg = (p: { x: number; y: number }) => at(p, b.legWidth, b.legLength, p.x * b.torsoWidth, p.y * b.legLength);
+  return {
+    hipY: newHipY,
+    legBack: leg(rig.legBack.pivot),
+    legFront: leg(rig.legFront.pivot),
+    torso: at(rig.torso.pivot, b.torsoWidth, b.torsoLength, 0, newHipY),
+    armBack: onTorso(rig.armBack.pivot, b.armScale),
+    armFront: onTorso(rig.armFront.pivot, b.armScale),
+    head: onTorso(rig.head.pivot, b.headScale),
+  };
+}
+
+/**
+ * A head-and-shoulders portrait of a rig for choice cards (no animation, no build stretch).
+ * `size` is in points; the head fills about two thirds of it.
+ */
+export const Bust = memo(function Bust({
+  rig,
+  size,
+  images,
+}: {
+  rig: PuppetRig;
+  size: number;
+  images: ReturnType<typeof usePartImages> | null;
+}) {
+  const k = size / 62;
+  return (
+    <Canvas style={{ width: size, height: size }} pointerEvents="none">
+      <ArtContext.Provider value={images}>
+        <Skin.Provider value={rig.skin}>
+          <Group transform={[{ translateX: size * 0.47 - 3 * k }, { translateY: size * 0.5 + 92 * k }, { scale: k }]}>
+            <HairLayer rig={rig} which="hairBack" />
+            <BodyArt part={rig.torso} />
+            <Shapes shapes={rig.outfit} />
+            <BodyArt part={rig.head} />
+            <Features rig={rig} />
+            <Shapes shapes={rig.eyes} />
+            <HairLayer rig={rig} which="hairFront" />
+            <Shapes shapes={rig.headgear} />
+            <OverHat rig={rig} />
           </Group>
         </Skin.Provider>
       </ArtContext.Provider>
@@ -181,6 +274,8 @@ function StunStar({ index, clock, cx, cy }: { index: number; clock: SharedValue<
 
 export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusFx }: PuppetProps) {
   const phase = rig.idlePhase;
+  const place = buildPlacement(rig);
+  const hipY = place?.hipY ?? rig.torso.pivot.y;
   const s = rig.scale * sceneScale * size;
 
   const world = useDerivedValue(() => {
@@ -278,7 +373,13 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusF
     },
   ]);
 
-  const eyeScale = useDerivedValue(() => [{ scale: 1 + anim.eyes.value * 0.7 }]);
+  // Eyes widen before big hits, and blink now and then (a different rhythm per character).
+  const eyeScale = useDerivedValue(() => {
+    const k = 1 + anim.eyes.value * 0.7;
+    const cycle = (clock.value + phase * 1700) % 4300;
+    const blink = cycle < 70 ? 1 - cycle / 70 : cycle < 150 ? (cycle - 70) / 80 : 1;
+    return [{ scaleX: k }, { scaleY: k * (0.1 + 0.9 * blink) }];
+  });
   const illustrated = !!rig.wide;
   const expression = useDerivedValue(() => {
     if (anim.dead.value > 0.25) return 'dead';
@@ -337,19 +438,37 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusF
           }
         >
           <Group transform={deathTilt}>
-            <Group origin={vec(0, rig.torso.pivot.y)} transform={upper}>
-              <Shapes shapes={rig.cape} />
+            <Group origin={vec(0, hipY)} transform={upper}>
+              <Group transform={place?.torso}>
+                <Shapes shapes={rig.cape} />
+              </Group>
+              {rig.appearance?.hairBack && (
+                <Group transform={place?.head}>
+                  <Group origin={vec(rig.head.pivot.x, rig.head.pivot.y)} transform={head}>
+                    <HairLayer rig={rig} which="hairBack" />
+                  </Group>
+                </Group>
+              )}
             </Group>
-            <PartGroup part={rig.legBack} rotation={legBack} />
-            <Group origin={vec(0, rig.torso.pivot.y)} transform={upper}>
-              <PartGroup part={rig.armBack} rotation={armBack}>
-                <Shapes shapes={rig.offHand} />
-              </PartGroup>
+            <Group transform={place?.legBack}>
+              <PartGroup part={rig.legBack} rotation={legBack} />
             </Group>
-            <PartGroup part={rig.legFront} rotation={legFront} />
-            <Group origin={vec(0, rig.torso.pivot.y)} transform={upper}>
-              <BodyArt part={rig.torso} />
-              <Shapes shapes={rig.outfit} />
+            <Group origin={vec(0, hipY)} transform={upper}>
+              <Group transform={place?.armBack}>
+                <PartGroup part={rig.armBack} rotation={armBack}>
+                  <Shapes shapes={rig.offHand} />
+                </PartGroup>
+              </Group>
+            </Group>
+            <Group transform={place?.legFront}>
+              <PartGroup part={rig.legFront} rotation={legFront} />
+            </Group>
+            <Group origin={vec(0, hipY)} transform={upper}>
+              <Group transform={place?.torso}>
+                <BodyArt part={rig.torso} />
+                <Shapes shapes={rig.outfit} />
+              </Group>
+              <Group transform={place?.head}>
               <PartGroup part={rig.head} rotation={head}>
                 <Features rig={rig} />
                 <Group opacity={rage}>
@@ -381,23 +500,28 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusF
                 <Group opacity={deadEyesOpacity}>
                   <Shapes shapes={rig.deadEyes} />
                 </Group>
+                <HairLayer rig={rig} which="hairFront" />
                 {rig.headgear && (
                   <Group origin={vec(0, -110)} transform={headgear}>
                     <Shapes shapes={rig.headgear} />
                   </Group>
                 )}
+                <OverHat rig={rig} />
                 <Group opacity={starOpacity}>
                   {[0, 1, 2].map((i) => (
                     <StunStar key={i} index={i} clock={clock} cx={rig.eyeCenter.x - 6} cy={rig.eyeCenter.y - 26} />
                   ))}
                 </Group>
               </PartGroup>
+              </Group>
+              <Group transform={place?.armFront}>
               <PartGroup part={rig.armFront} rotation={armFront}>
                 <Group origin={vec(-6, rig.losesTooth ? -41 : -49)} transform={rig.grip ? wrist : undefined}>
                   <Shapes shapes={rig.mainHand} />
                   <Shapes shapes={rig.grip} />
                 </Group>
               </PartGroup>
+              </Group>
             </Group>
           </Group>
         </Group>

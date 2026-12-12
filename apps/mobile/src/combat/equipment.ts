@@ -118,6 +118,17 @@ export const ITEMS: Record<string, ItemArt> = {
   },
 
   // Class starter kits
+  saucepan_helmet: { id: 'saucepan_helmet', name: 'Saucepan', slot: 'head', drawnFor: 'hero', art: 'items/saucepan_helmet' },
+  chicken_shield: { id: 'chicken_shield', name: 'Chicken Shield', slot: 'offHand', drawnFor: 'hero', art: 'items/chicken_shield' },
+  kitchen_knife: { id: 'kitchen_knife', name: 'Kitchen Knife', slot: 'mainHand', drawnFor: 'hero', art: 'items/kitchen_knife' },
+  kitchen_knife_small: {
+    id: 'kitchen_knife_small',
+    name: 'Smaller Kitchen Knife',
+    slot: 'offHand',
+    drawnFor: 'hero',
+    art: 'items/kitchen_knife_small',
+  },
+  bent_bow: { id: 'bent_bow', name: 'Bent Bow', slot: 'mainHand', drawnFor: 'hero', art: 'items/bent_bow' },
   apprentice_robe: {
     id: 'apprentice_robe',
     name: 'Apprentice Robe',
@@ -205,6 +216,8 @@ export const ITEMS: Record<string, ItemArt> = {
   worn_bow: { id: 'worn_bow', name: 'Worn Bow', slot: 'mainHand', drawnFor: 'goblin', art: 'items/worn_bow' },
   green_hood: { id: 'green_hood', name: 'Green Hood', slot: 'head', drawnFor: 'goblin', art: 'items/green_hood' },
 
+  bucket_helmet: { id: 'bucket_helmet', name: 'Bucket', slot: 'head', drawnFor: 'goblin', art: 'items/bucket_helmet' },
+  goblin_club: { id: 'goblin_club', name: 'Goblin Club', slot: 'mainHand', drawnFor: 'goblin', art: 'items/goblin_club' },
   pot_lid_shield: { id: 'pot_lid_shield', name: 'Pot Lid', slot: 'offHand', drawnFor: 'goblin', art: 'items/pot_lid_shield' },
   management_stick: {
     id: 'management_stick',
@@ -266,9 +279,9 @@ export interface ClassKit {
   starter?: Pick<Loadout, 'chest' | 'legs'>;
 }
 export const CLASS_KITS: Record<HeroClassKey, ClassKit> = {
-  warrior: { weapons: { mainHand: 'rusty_work_sword', offHand: 'plank_shield' }, hat: 'cooking_pot_helmet', ranged: false },
+  warrior: { weapons: { mainHand: 'rusty_work_sword', offHand: 'chicken_shield' }, hat: 'saucepan_helmet', ranged: false },
   rogue: {
-    weapons: { mainHand: 'rusty_dagger', offHand: 'rusty_dagger_off' },
+    weapons: { mainHand: 'kitchen_knife', offHand: 'kitchen_knife_small' },
     hat: 'rogue_bandana',
     ranged: false,
     starter: { chest: 'scoundrel_leathers', legs: 'soft_boots' },
@@ -280,7 +293,7 @@ export const CLASS_KITS: Record<HeroClassKey, ClassKit> = {
     starter: { chest: 'apprentice_robe', legs: 'robe_hem' },
   },
   ranger: {
-    weapons: { mainHand: 'hunters_bow', offHand: null },
+    weapons: { mainHand: 'bent_bow', offHand: null },
     hat: 'ranger_hood',
     ranged: true,
     starter: { chest: 'woodland_jerkin', legs: 'trail_breeches' },
@@ -302,4 +315,39 @@ export function classLoadout(cls: HeroClassKey, outfit: number): Loadout {
   const kit = CLASS_KITS[cls];
   const o = HERO_LOADOUTS[outfit]!.loadout;
   return { head: kit.hat, ...o, ...(outfit === 0 ? kit.starter : undefined), ...kit.weapons };
+}
+
+/**
+ * Gameplay slot → the layer that shows it. Feet items use the legs layer (trousers and boots are
+ * one drawing). Hands, ring and amulet have no layer yet: add one here when gloves get art.
+ */
+export const VISUAL_LAYER = {
+  head: 'head',
+  chest: 'chest',
+  feet: 'legs',
+  mainHand: 'mainHand',
+  offHand: 'offHand',
+  hands: null,
+  ring: null,
+  amulet: null,
+} as const satisfies Record<string, EquipSlot | null>;
+
+/**
+ * What a hero looks like wearing their equipment. `visual` maps an item definition id to its
+ * cosmetic item (game-data ITEMS[id].visual). Empty slots show the bare body.
+ */
+export function wornLoadout(
+  equipped: Partial<Record<keyof typeof VISUAL_LAYER, string>>,
+  visual: (itemId: string) => string | undefined,
+  showHelmet = true,
+): Loadout {
+  const out: Loadout = { head: null, chest: null, legs: null, mainHand: null, offHand: null };
+  for (const [slot, layer] of Object.entries(VISUAL_LAYER) as [keyof typeof VISUAL_LAYER, EquipSlot | null][]) {
+    const id = equipped[slot];
+    const look = id ? visual(id) : undefined;
+    if (!layer || !look || !ITEMS[look] || ITEMS[look].slot !== layer) continue;
+    out[layer] = look;
+  }
+  if (!showHelmet) out.head = null;
+  return out;
 }

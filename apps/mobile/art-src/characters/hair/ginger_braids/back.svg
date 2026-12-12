@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-44 -99 38 66" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#f27020" stroke="#201516" stroke-width="1.4" d="M-18 -96Q-25 -91 -28 -83L-17 -74 -8 -88Z"/>
+  <g transform="translate(-24 -85) rotate(17) scale(.93)">
+    <path fill="#f27020" stroke="#201516" stroke-width="1.26" d="M-4 0Q-8 3 -5 6q-2 4 1 7q-3 3 0 7 q-3 3 0 7 q-3 3 0 7l4 4 4 -4q3 -4 0 -7 q3 -4 0 -7 q3 -4 0 -7 q3 -4 0 -7Q7 2 4 0Z"/>
+    <g transform="translate(0 0)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 7)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 14)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 21)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 28)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 35)">
+      <path fill="#f27020" stroke="#201516" stroke-width="1.22" d="M-2 1Q-7 6 -4 11L-1 8 0 12 5 9 3 2Z"/>
+      <path fill="#a63518" d="M-2 3L3 3 4 9 1 6 0 9Z"/>
+      <path fill="#f27020" stroke="#201516" stroke-width="1.1" d="M-4 -1L4 -2 4 3 -4 4Z"/>
+      <path fill="#ffb344" d="M-2 0L1 -.5 0 2 -2 2Z"/>
+      <path fill="#201516" d="M3 -1l-1 4 -1 -1Z"/>
+    </g>
+  </g>
+  <g transform="translate(-15 -85) rotate(4) scale(1.05)">
+    <path fill="#f27020" stroke="#201516" stroke-width="1.26" d="M-4 0Q-8 3 -5 6q-2 4 1 7q-3 3 0 7 q-3 3 0 7 q-3 3 0 7l4 4 4 -4q3 -4 0 -7 q3 -4 0 -7 q3 -4 0 -7 q3 -4 0 -7Q7 2 4 0Z"/>
+    <g transform="translate(0 0)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 7)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 14)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 21)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 28)">
+      <path fill="#a63518" d="M-4 0L1 3 4 1 4 5 0 8 -4 5 -1 5Z"/>
+      <path fill="#201516" d="M-5 0Q1 2 4 6L0 4 -4 7 -2 3ZM0 3L5 0 3 3Z"/>
+      <path fill="#ffb344" d="M-4 2l3 2 -2 1ZM1 5l3 -2 -.4 2 -2 1Z"/>
+    </g>
+    <g transform="translate(0 35)">
+      <path fill="#f27020" stroke="#201516" stroke-width="1.22" d="M-2 1Q-7 6 -4 11L-1 8 0 12 5 9 3 2Z"/>
+      <path fill="#a63518" d="M-2 3L3 3 4 9 1 6 0 9Z"/>
+      <path fill="#f27020" stroke="#201516" stroke-width="1.1" d="M-4 -1L4 -2 4 3 -4 4Z"/>
+      <path fill="#ffb344" d="M-2 0L1 -.5 0 2 -2 2Z"/>
+      <path fill="#201516" d="M3 -1l-1 4 -1 -1Z"/>
+    </g>
+  </g>
+</svg>

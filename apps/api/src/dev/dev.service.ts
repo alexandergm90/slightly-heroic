@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@
 import { ConfigService } from '@nestjs/config';
 import { simulateBattle, type BattleResult } from '@slightly-heroic/combat';
 import { DEV_HERO, enemySpec, heroSpec } from '@slightly-heroic/game-data';
-import type { CharacterDto } from '@slightly-heroic/shared';
+import { nameKey, type CharacterDto } from '@slightly-heroic/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DEV_ACCOUNT_EMAIL, DEV_CHARACTER_NAME } from './dev.constants.js';
 
@@ -44,7 +44,7 @@ export class DevService implements OnApplicationBootstrap {
     const existing = await this.prisma.character.findFirst({ where: { accountId: account.id } });
     if (!existing) {
       await this.prisma.character.create({
-        data: { accountId: account.id, name: DEV_CHARACTER_NAME, template: DEV_HERO.key, gold: 3 },
+        data: { accountId: account.id, name: DEV_CHARACTER_NAME, nameKey: nameKey(DEV_CHARACTER_NAME), template: DEV_HERO.key, gold: 3 },
       });
       this.logger.log(`Seeded dev account ${DEV_ACCOUNT_EMAIL} with ${DEV_CHARACTER_NAME}`);
     }

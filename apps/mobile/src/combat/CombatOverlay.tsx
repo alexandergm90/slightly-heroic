@@ -373,6 +373,8 @@ export function AbilityButton({
   const compact = useWindowDimensions().width < 365;
   const remaining = Math.max(0, ability.readyAt - now);
   const ready = remaining <= 0;
+  // Reactive abilities have no real cooldown: once spent, they're done for the fight.
+  const spent = !!ability.reactive && !ready;
   const pulse = useSharedValue(0);
   useEffect(() => {
     pulse.value =
@@ -381,7 +383,8 @@ export function AbilityButton({
 
   const curtain = useAnimatedStyle(() => {
     const left = Math.max(0, ability.readyAt - battleTime.value);
-    return { height: `${Math.min(1, left / ability.cooldownMs) * 100}%` };
+    const share = left <= 0 ? 0 : ability.cooldownMs > 0 ? Math.min(1, left / ability.cooldownMs) : 1;
+    return { height: `${share * 100}%` };
   });
   const ring = useAnimatedStyle(() => ({
     transform: [{ scale: 1 + pulse.value * 0.06 }],
@@ -389,7 +392,7 @@ export function AbilityButton({
   const alert = useAnimatedStyle(() => ({ opacity: pulse.value }));
 
   return (
-    <Pressable onPress={onPress} disabled={disabled || !ready} style={{ flex: 1 }}>
+    <Pressable onPress={onPress} disabled={disabled || !ready || !!ability.reactive} style={{ flex: 1 }}>
       <Animated.View style={[styles.ability, ring, ready ? styles.ready : { opacity: 0.85 }]}>
         {urgent && ready && <Animated.View style={[styles.urgent, alert]} />}
         {ready && <Image source={ui.card_glow} style={fillImage} resizeMode="stretch" />}
@@ -398,7 +401,7 @@ export function AbilityButton({
           <Image source={icon} style={fillImage} resizeMode="cover" />
           {ready && <Image source={ui.card_glow} style={[fillImage, { opacity: urgent ? 0.42 : 0.13 }]} resizeMode="stretch" />}
           <Animated.View pointerEvents="none" style={[styles.curtain, curtain]} />
-          {!ready && <InkText text={Math.ceil(remaining / 1000) + 's'} weight={2.2} style={styles.cooldown} />}
+          {!ready && <InkText text={spent ? 'USED' : Math.ceil(remaining / 1000) + 's'} weight={2.2} style={styles.cooldown} />}
         </View>
         <NineSlice name="card_frame" />
         <Text style={[styles.abilityName, compact && { fontSize: 13 }]} numberOfLines={1}>

@@ -132,6 +132,362 @@ export const ABILITIES = {
       taunt: true,
     },
   },
+
+  // ── Unlocked later (Lv 3 / 5 / 8). Built only from effects the engine already has. ──
+
+  cleave: {
+    id: 'cleave',
+    name: 'Cleave',
+    cooldownMs: 8000,
+    windupMs: 480,
+    damageMultiplier: 1.2,
+    area: true,
+  },
+  battle_cry: {
+    id: 'battle_cry',
+    name: 'Battle Cry',
+    cooldownMs: 18000,
+    windupMs: 350,
+    targetSelf: true,
+    initialCooldownMs: 1500,
+    selfStatus: [
+      { id: 'empowered', durationMs: 6000, percent: 0.3 },
+      { id: 'hasted', durationMs: 6000, percent: 0.2 },
+    ],
+  },
+  iron_skin: {
+    id: 'iron_skin',
+    name: 'Iron Skin',
+    cooldownMs: 16000,
+    windupMs: 250,
+    targetSelf: true,
+    selfStatus: { id: 'fortified', durationMs: 5000, percent: 0.45 },
+    // Saved for when it's needed: wasted at full health.
+    autoBelowHp: 0.85,
+  },
+  unreasonable_shove: {
+    id: 'unreasonable_shove',
+    name: 'Unreasonable Shove',
+    cooldownMs: 12000,
+    windupMs: 380,
+    damageMultiplier: 1.5,
+    stunMs: 2500,
+    pierce: 1,
+    pierceMultiplier: 0.8,
+  },
+
+  shiv_flurry: {
+    id: 'shiv_flurry',
+    name: 'Shiv Flurry',
+    cooldownMs: 8000,
+    windupMs: 260,
+    damageMultiplier: 0.75,
+    hits: 4,
+    hitIntervalMs: 130,
+  },
+  pocket_sand: {
+    id: 'pocket_sand',
+    name: 'Pocket Sand',
+    cooldownMs: 13000,
+    windupMs: 260,
+    damageMultiplier: 0.3,
+    area: true,
+    status: { id: 'blind', durationMs: 3500 },
+  },
+  sugar_rush: {
+    id: 'sugar_rush',
+    name: 'Sugar Rush',
+    cooldownMs: 16000,
+    windupMs: 150,
+    targetSelf: true,
+    initialCooldownMs: 1500,
+    selfStatus: { id: 'hasted', durationMs: 5000, percent: 0.6 },
+  },
+  hidden_blade: {
+    id: 'hidden_blade',
+    name: 'Hidden Blade',
+    cooldownMs: 14000,
+    windupMs: 220,
+    damageMultiplier: 3.4,
+    initialCooldownMs: 3000,
+  },
+
+  arc_spark: {
+    id: 'arc_spark',
+    name: 'Arc Spark',
+    cooldownMs: 7000,
+    windupMs: 450,
+    damageMultiplier: 1.3,
+    stunMs: 400,
+    pierce: 2,
+    pierceMultiplier: 0.8,
+  },
+  ignite_everything: {
+    id: 'ignite_everything',
+    name: 'Ignite Everything',
+    cooldownMs: 11000,
+    windupMs: 650,
+    damageMultiplier: 0.5,
+    area: true,
+    status: { id: 'burn', durationMs: 6000, tickDamage: 5, tickMs: 1000 },
+  },
+  read_the_manual: {
+    id: 'read_the_manual',
+    name: 'Read the Manual',
+    cooldownMs: 18000,
+    windupMs: 400,
+    targetSelf: true,
+    initialCooldownMs: 1500,
+    selfStatus: { id: 'empowered', durationMs: 6000, percent: 0.4 },
+  },
+  small_meteor: {
+    id: 'small_meteor',
+    name: 'Small Meteor',
+    cooldownMs: 18000,
+    windupMs: 1100,
+    damageMultiplier: 2.2,
+    area: true,
+    stunMs: 1000,
+    initialCooldownMs: 4000,
+  },
+
+  pinning_shot: {
+    id: 'pinning_shot',
+    name: 'Pinning Shot',
+    cooldownMs: 10000,
+    windupMs: 500,
+    damageMultiplier: 1,
+    stunMs: 1800,
+  },
+  fire_arrow: {
+    id: 'fire_arrow',
+    name: 'Fire Arrow',
+    cooldownMs: 7000,
+    windupMs: 600,
+    damageMultiplier: 1.5,
+    status: { id: 'burn', durationMs: 5000, tickDamage: 6, tickMs: 1000 },
+  },
+  trail_mix: {
+    id: 'trail_mix',
+    name: 'Trail Mix',
+    cooldownMs: 18000,
+    windupMs: 300,
+    targetSelf: true,
+    initialCooldownMs: 1500,
+    selfStatus: [
+      { id: 'hasted', durationMs: 6000, percent: 0.4 },
+      { id: 'empowered', durationMs: 6000, percent: 0.15 },
+    ],
+  },
+  second_chicken: {
+    id: 'second_chicken',
+    name: 'Second Chicken',
+    cooldownMs: 20000,
+    windupMs: 450,
+    targetSelf: true,
+    initialCooldownMs: 6000,
+    // Same summon id as Fowl Play: one chicken on the field at a time, this one just angrier.
+    summon: {
+      id: 'chicken',
+      name: 'Even Angrier Chicken',
+      maxHp: 110,
+      damageMin: 4,
+      damageMax: 7,
+      attackIntervalMs: 850,
+      windupMs: 280,
+      durationMs: 9000,
+      taunt: true,
+    },
+  },
+
+  // ── Lv 35–95: the later abilities (see docs/ability-roadmap.md). ──
+
+  // Warrior
+  nasty_gash: {
+    id: 'nasty_gash',
+    name: 'Nasty Gash',
+    cooldownMs: 9000,
+    windupMs: 420,
+    damageMultiplier: 1,
+    status: { id: 'bleed', durationMs: 6000, tickPercent: 0.25 },
+  },
+  finish_the_job: {
+    id: 'finish_the_job',
+    name: 'Finish the Job',
+    cooldownMs: 10000,
+    windupMs: 450,
+    damageMultiplier: 1.2,
+    bonusVs: { multiplier: 3, belowHp: 0.3 },
+    autoForBonus: true,
+  },
+  grudge: {
+    id: 'grudge',
+    name: 'Grudge',
+    cooldownMs: 14000,
+    windupMs: 200,
+    targetSelf: true,
+    selfStatus: { id: 'grudge', durationMs: 5000, percent: 0.8 },
+  },
+  second_helping: {
+    id: 'second_helping',
+    name: 'Second Helping',
+    cooldownMs: 18000,
+    windupMs: 300,
+    targetSelf: true,
+    selfStatus: { id: 'lifesteal', durationMs: 7000, percent: 0.35 },
+  },
+  absolutely_not: {
+    id: 'absolutely_not',
+    name: 'Absolutely Not',
+    cooldownMs: 0,
+    windupMs: 0,
+    trigger: 'fatal',
+    selfStatus: { id: 'fortified', durationMs: 3000, percent: 0.8 },
+  },
+
+  // Rogue
+  poisoned_shivs: {
+    id: 'poisoned_shivs',
+    name: 'Poisoned Shivs',
+    cooldownMs: 10000,
+    windupMs: 260,
+    damageMultiplier: 0.6,
+    hits: 3,
+    hitIntervalMs: 140,
+    status: { id: 'poison', durationMs: 6000, tickPercent: 0.12 },
+  },
+  cheap_shot: {
+    id: 'cheap_shot',
+    name: 'Cheap Shot',
+    cooldownMs: 12000,
+    windupMs: 240,
+    damageMultiplier: 0.4,
+    stunMs: 1500,
+    status: { id: 'vulnerable', durationMs: 5000, percent: 0.25 },
+  },
+  back_pocket_knife: {
+    id: 'back_pocket_knife',
+    name: 'Back Pocket Knife',
+    cooldownMs: 9000,
+    windupMs: 240,
+    damageMultiplier: 1.8,
+    alwaysCrit: true,
+  },
+  collect_the_debt: {
+    id: 'collect_the_debt',
+    name: 'Collect the Debt',
+    cooldownMs: 12000,
+    windupMs: 300,
+    damageMultiplier: 0.5,
+    detonate: { status: 'poison', bonus: 0.5 },
+    // Only worth it on a poisoned target.
+    bonusVs: { multiplier: 1, statuses: ['poison'] },
+    autoForBonus: true,
+  },
+  lights_out: {
+    id: 'lights_out',
+    name: 'Lights Out',
+    cooldownMs: 20000,
+    windupMs: 150,
+    targetSelf: true,
+    selfStatus: [
+      { id: 'focused', durationMs: 6000, percent: 0.4 },
+      { id: 'empowered', durationMs: 6000, percent: 0.2 },
+    ],
+  },
+
+  // Wizard
+  pointy_icicle: {
+    id: 'pointy_icicle',
+    name: 'Pointy Icicle',
+    cooldownMs: 7000,
+    windupMs: 500,
+    damageMultiplier: 1.5,
+    bonusVs: { multiplier: 2, statuses: ['chill'] },
+  },
+  oops_combustion: {
+    id: 'oops_combustion',
+    name: 'Oops, Combustion',
+    cooldownMs: 12000,
+    windupMs: 550,
+    area: true,
+    detonate: { status: 'burn', bonus: 0.5 },
+    bonusVs: { multiplier: 1, statuses: ['burn'] },
+    autoForBonus: true,
+  },
+  skip_ahead: {
+    id: 'skip_ahead',
+    name: 'Skip Ahead',
+    cooldownMs: 22000,
+    windupMs: 300,
+    targetSelf: true,
+    cooldownCutMs: 5000,
+    initialCooldownMs: 4000,
+  },
+  unstable_power: {
+    id: 'unstable_power',
+    name: 'Unstable Power',
+    cooldownMs: 20000,
+    windupMs: 300,
+    targetSelf: true,
+    selfStatus: [
+      { id: 'empowered', durationMs: 6000, percent: 0.6 },
+      { id: 'vulnerable', durationMs: 6000, percent: 0.3 },
+    ],
+  },
+  medium_meteor: {
+    id: 'medium_meteor',
+    name: 'Medium Meteor',
+    cooldownMs: 25000,
+    windupMs: 1800,
+    damageMultiplier: 5,
+    area: true,
+    stunMs: 2000,
+    initialCooldownMs: 5000,
+  },
+
+  // Ranger
+  panic_shooting: {
+    id: 'panic_shooting',
+    name: 'Panic Shooting',
+    cooldownMs: 12000,
+    windupMs: 450,
+    damageMultiplier: 0.65,
+    hits: 5,
+    hitIntervalMs: 150,
+  },
+  big_red_circle: {
+    id: 'big_red_circle',
+    name: 'Big Red Circle',
+    cooldownMs: 12000,
+    windupMs: 400,
+    damageMultiplier: 0.3,
+    status: { id: 'vulnerable', durationMs: 6000, percent: 0.25 },
+  },
+  suspicious_arrow: {
+    id: 'suspicious_arrow',
+    name: 'Suspicious Arrow',
+    cooldownMs: 10000,
+    windupMs: 550,
+    damageMultiplier: 0.8,
+    status: { id: 'poison', durationMs: 6000, tickPercent: 0.12, stacks: 3 },
+  },
+  through_the_visor: {
+    id: 'through_the_visor',
+    name: 'Through the Visor',
+    cooldownMs: 9000,
+    windupMs: 600,
+    damageMultiplier: 2,
+    armorPierce: 0.7,
+  },
+  squint_really_hard: {
+    id: 'squint_really_hard',
+    name: 'Squint Really Hard',
+    cooldownMs: 20000,
+    windupMs: 200,
+    targetSelf: true,
+    selfStatus: { id: 'focused', durationMs: 4000, percent: 1 },
+  },
 } satisfies Record<string, AbilitySpec>;
 
 export type AbilityKey = keyof typeof ABILITIES;
@@ -151,7 +507,112 @@ export const ABILITY_RARITY: Record<string, AbilityRarity> = {
   piercing_shot: 'common',
   arrow_volley: 'common',
   distracting_chicken: 'common',
+  cleave: 'common',
+  battle_cry: 'common',
+  iron_skin: 'common',
+  sugar_rush: 'common',
+  read_the_manual: 'common',
+  trail_mix: 'common',
+  nasty_gash: 'common',
+  poisoned_shivs: 'common',
+  pointy_icicle: 'common',
+  panic_shooting: 'common',
+  finish_the_job: 'rare',
+  grudge: 'rare',
+  second_helping: 'rare',
+  cheap_shot: 'rare',
+  back_pocket_knife: 'rare',
+  collect_the_debt: 'rare',
+  oops_combustion: 'rare',
+  skip_ahead: 'rare',
+  unstable_power: 'rare',
+  big_red_circle: 'rare',
+  suspicious_arrow: 'rare',
+  through_the_visor: 'rare',
+  absolutely_not: 'epic',
+  lights_out: 'epic',
+  medium_meteor: 'epic',
+  squint_really_hard: 'epic',
+  unreasonable_shove: 'rare',
+  shiv_flurry: 'common',
+  pocket_sand: 'common',
+  hidden_blade: 'rare',
+  arc_spark: 'common',
+  ignite_everything: 'common',
+  small_meteor: 'rare',
+  pinning_shot: 'common',
+  fire_arrow: 'common',
+  second_chicken: 'rare',
 };
+
+/**
+ * Unlock levels, the same for every class: three at the start, quick ones early, then one every
+ * 15 levels from 20 (passives fill the levels in between: see PASSIVE_LEVELS).
+ */
+export const ABILITY_LEVELS = [1, 1, 1, 3, 6, 10, 20, 35, 50, 65, 80, 95];
+const unlocks = (ids: AbilityKey[]) => ids.map((id, i) => ({ id, level: ABILITY_LEVELS[i]! }));
+
+/** Every class has twelve abilities, unlocked at ABILITY_LEVELS. */
+export const ABILITY_UNLOCKS: Record<HeroClass, { id: AbilityKey; level: number }[]> = {
+  warrior: unlocks(['heavy_swing', 'shield_bash', 'second_wind', 'cleave', 'battle_cry', 'iron_skin', 'unreasonable_shove', 'nasty_gash', 'finish_the_job', 'grudge', 'second_helping', 'absolutely_not']),
+  rogue: unlocks(['twin_strike', 'dirty_trick', 'evasion', 'shiv_flurry', 'pocket_sand', 'sugar_rush', 'hidden_blade', 'poisoned_shivs', 'cheap_shot', 'back_pocket_knife', 'collect_the_debt', 'lights_out']),
+  wizard: unlocks(['fireball', 'frost_nova', 'arcane_barrier', 'arc_spark', 'ignite_everything', 'read_the_manual', 'small_meteor', 'pointy_icicle', 'oops_combustion', 'skip_ahead', 'unstable_power', 'medium_meteor']),
+  ranger: unlocks(['piercing_shot', 'arrow_volley', 'distracting_chicken', 'pinning_shot', 'fire_arrow', 'trail_mix', 'second_chicken', 'panic_shooting', 'big_red_circle', 'suspicious_arrow', 'through_the_visor', 'squint_really_hard']),
+};
+
+/** How many abilities a hero takes into a fight. */
+export const MAX_ACTIVE_ABILITIES = 3;
+
+/** Unlock list for a class; empty for an unknown class (a bad DB value shouldn't crash anything). */
+const unlocksOf = (cls: HeroClass) => ABILITY_UNLOCKS[cls] ?? [];
+
+export function unlockedAbilities(cls: HeroClass, level: number): AbilityKey[] {
+  return unlocksOf(cls)
+    .filter((u) => u.level <= level)
+    .map((u) => u.id);
+}
+
+/** Abilities that unlock after `from` up to and including `to` (for the level-up popup). */
+export function abilitiesUnlockedBetween(cls: HeroClass, from: number, to: number): AbilityKey[] {
+  return unlocksOf(cls)
+    .filter((u) => u.level > from && u.level <= to)
+    .map((u) => u.id);
+}
+
+/** The next ability still locked at this level, if any. */
+export function nextAbilityUnlock(cls: HeroClass, level: number): { id: AbilityKey; level: number } | null {
+  return unlocksOf(cls).find((u) => u.level > level) ?? null;
+}
+
+export type LoadoutProblem = 'not_a_list' | 'empty' | 'too_many' | 'duplicate' | 'unknown_ability' | 'locked';
+
+/** Why a chosen loadout isn't allowed, or null if it is. The server uses this; the client mirrors it. */
+export function loadoutProblem(cls: HeroClass, level: number, ids: unknown): LoadoutProblem | null {
+  if (!Array.isArray(ids)) return 'not_a_list';
+  if (ids.length === 0) return 'empty';
+  if (ids.length > MAX_ACTIVE_ABILITIES) return 'too_many';
+  if (new Set(ids).size !== ids.length) return 'duplicate';
+  for (const id of ids) {
+    const u = typeof id === 'string' ? unlocksOf(cls).find((x) => x.id === id) : undefined;
+    if (!u) return 'unknown_ability';
+    if (u.level > level) return 'locked';
+  }
+  return null;
+}
+
+/**
+ * The abilities the hero actually fights with. A saved loadout is used as far as it's still valid
+ * (unknown or locked ids are dropped); with nothing usable left, the first three unlocked.
+ */
+export function activeLoadout(cls: HeroClass, level: number, saved?: readonly string[] | null): AbilityKey[] {
+  const unlocked = unlockedAbilities(cls, level);
+  const kept: AbilityKey[] = [];
+  for (const id of saved ?? []) {
+    const k = unlocked.find((u) => u === id);
+    if (k && !kept.includes(k) && kept.length < MAX_ACTIVE_ABILITIES) kept.push(k);
+  }
+  return kept.length ? kept : unlocked.slice(0, MAX_ACTIVE_ABILITIES);
+}
 
 // ─── Heroes ─────────────────────────────────────────────────────────────────
 
@@ -293,6 +754,8 @@ export const ENEMIES = {
     critChance: 0.05,
     blockChance: 0.08,
     size: 1.8,
+    // Stuns still interrupt his tantrums, but last half as long on him.
+    stunResist: 0.5,
     special: {
       id: 'royal_tantrum',
       name: 'Royal Tantrum',

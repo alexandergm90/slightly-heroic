@@ -191,6 +191,16 @@ export const STATUS_ICONS: Record<string, number> = {
   blind: require('../../assets/art/status/blind.png'),
   evasive: require('../../assets/art/status/evasive.png'),
   barrier: require('../../assets/art/status/barrier.png'),
+  empowered: require('../../assets/art/status/empowered.png'),
+  hasted: require('../../assets/art/status/hasted.png'),
+  fortified: require('../../assets/art/status/fortified.png'),
+  bleed: require('../../assets/art/status/bleed.png'),
+  poison: require('../../assets/art/status/poison.png'),
+  vulnerable: require('../../assets/art/status/vulnerable.png'),
+  weakened: require('../../assets/art/status/weakened.png'),
+  focused: require('../../assets/art/status/focused.png'),
+  lifesteal: require('../../assets/art/status/lifesteal.png'),
+  grudge: require('../../assets/art/status/grudge.png'),
 };
 
 /** Player strip: portrait, name, level, status badges, HP with numbers. */
@@ -269,35 +279,35 @@ export function PauseMenu({
   onResume,
   onRestart,
   onNew,
-  outfit,
-  onOutfit,
-  tier,
-  onTier,
-  heroClass,
-  onClass,
+  dev,
   onLeave,
 }: {
   onResume: () => void;
   onRestart: () => void;
-  onNew: () => void;
-  outfit: string;
-  onOutfit: () => void;
-  /** Dev preview of rare/epic ability effects. */
-  tier: string;
-  onTier: () => void;
-  /** Dev: switch class and restart the room. */
-  heroClass: string;
-  onClass: () => void;
+  onNew?: () => void;
+  /** Playground-only switches (class, outfit, ability FX preview). */
+  dev?: {
+    outfit: string;
+    onOutfit: () => void;
+    tier: string;
+    onTier: () => void;
+    heroClass: string;
+    onClass: () => void;
+  };
   onLeave: () => void;
 }) {
   return (
     <Sheet title="Paused" onClose={onResume}>
       <MenuButton label="Resume" onPress={onResume} primary />
       <MenuButton label="↺ Restart fight" onPress={onRestart} />
-      <MenuButton label="⚔ New fight" onPress={onNew} />
-      <MenuButton label={`Class: ${heroClass}`} onPress={onClass} />
-      <MenuButton label={`Outfit: ${outfit}`} onPress={onOutfit} />
-      <MenuButton label={`Ability FX: ${tier[0]!.toUpperCase() + tier.slice(1)}`} onPress={onTier} />
+      {onNew && <MenuButton label="⚔ New fight" onPress={onNew} />}
+      {dev && (
+        <>
+          <MenuButton label={`Class: ${dev.heroClass}`} onPress={dev.onClass} />
+          <MenuButton label={`Outfit: ${dev.outfit}`} onPress={dev.onOutfit} />
+          <MenuButton label={`Ability FX: ${dev.tier[0]!.toUpperCase() + dev.tier.slice(1)}`} onPress={dev.onTier} />
+        </>
+      )}
       <MenuButton label="Leave dungeon" onPress={onLeave} />
     </Sheet>
   );

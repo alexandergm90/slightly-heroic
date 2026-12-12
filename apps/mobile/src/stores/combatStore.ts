@@ -1,13 +1,28 @@
 import { create } from 'zustand';
 import {
   Battle,
+  BUFF_STATUSES,
   type AttackStyle,
   type BattleOutcome,
   type CombatEvent,
   type StatusId,
   type Team,
 } from '@slightly-heroic/combat';
-import { ENEMIES, HERO_CLASSES, SCENARIOS, scenarioSetup, type HeroClass, type Scenario } from '@slightly-heroic/game-data';
+import {
+  ENCOUNTER_BY_KEY,
+  encounterSetup,
+  ENEMIES,
+  HERO_CLASSES,
+  SCENARIOS,
+  scenarioSetup,
+  type Encounter,
+  type HeroClass,
+  type HeroStats,
+  type Scenario,
+} from '@slightly-heroic/game-data';
+import type { BattleResultDto } from '@slightly-heroic/shared';
+import { api, ApiError } from '../api/client';
+import { useHero } from './heroStore';
 
 export type FloaterKind = 'damage' | 'crit' | 'big' | 'heal' | 'miss' | 'block' | 'info' | 'warn' | 'dot' | 'status';
 
@@ -40,6 +55,8 @@ export interface AbilityState {
   name: string;
   cooldownMs: number;
   readyAt: number;
+  /** Fires by itself, once per fight (Absolutely Not): not pressable. */
+  reactive?: boolean;
 }
 
 export interface Cast {
@@ -58,9 +75,35 @@ export interface LogEntry {
   tone: 'normal' | 'good' | 'bad' | 'warn';
 }
 
+/**
+ * practice: the dev playground (any class, any room, nothing saved).
+ * encounter: a real fight for the selected hero. The server picked the seed and the hero's stats,
+ * and checks the result when it ends (see finishEncounter).
+ */
+export type CombatMode = 'practice' | 'encounter';
+
+/** A server-checked fight in progress. */
+export interface EncounterRun {
+  encounter: Encounter;
+  battleId: string;
+  heroSpec: HeroStats['spec'];
+  /** Auto state when the fight began (the replay starts from it). */
+  startAuto: boolean;
+}
+
+export type ResultStatus = 'idle' | 'sending' | 'done' | 'error';
+
 interface CombatState {
   /** Increments on every (re)start so views reset their animations. */
   runId: number;
+  mode: CombatMode;
+  run: EncounterRun | null;
+  /** Asking the server for a new fight. */
+  starting: boolean;
+  startError: string | null;
+  /** The server's verdict and rewards for the finished encounter. */
+  result: BattleResultDto | null;
+  resultStatus: ResultStatus;
   scenario: Scenario;
   seed: number;
   speed: Speed;
@@ -88,6 +131,12 @@ interface CombatState {
   cleared: string[];
 
   start: (opts?: { scenarioKey?: string; seed?: number; heroClass?: HeroClass }) => void;
+  /** Start a real fight for the selected hero. */
+  startEncounter: (key: string) => Promise<void>;
+  /** Send the finished fight to the server (safe to retry: the server pays out once). */
+  submitResult: () => Promise<void>;
+  /** Leaving the screen: back to an idle practice fight. */
+  leave: () => void;
   setSpeed: (s: Speed) => void;
   setAuto: (enabled: boolean) => void;
   castAbility: (id: string) => void;
@@ -114,7 +163,18 @@ const STATUS_LABEL: Record<StatusId, string> = {
   blind: 'BLINDED',
   evasive: 'EVASIVE',
   barrier: 'BARRIER',
+  empowered: 'EMPOWERED',
+  hasted: 'HASTED',
+  fortified: 'FORTIFIED',
+  bleed: 'BLEEDING',
+  poison: 'POISONED',
+  vulnerable: 'VULNERABLE',
+  weakened: 'WEAKENED',
+  focused: 'FOCUSED',
+  lifesteal: 'LIFESTEAL',
+  grudge: 'GRUDGE',
 };
+const DOT_VERB: Record<string, string> = { burn: 'burns', bleed: 'bleeds', poison: 'suffers from poison' };
 /** Give each new number the lowest lane its target isn't using yet. */
 function addFloaters(live: Floater[], added: Floater[]): Floater[] {
   const out = [...live];
@@ -128,8 +188,17 @@ function addFloaters(live: Floater[], added: Floater[]): Floater[] {
   return out;
 }
 
-function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroClass) {
-  battle = new Battle(scenarioSetup(scenario, seed, { autoAbilities: auto, heroClass }));
+/** The room-track shape of an encounter. */
+export function encounterScenario(e: Encounter): Scenario {
+  return { key: e.key, label: e.name, description: e.description, enemies: e.enemies };
+}
+
+function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroClass, run: EncounterRun | null = null) {
+  battle = new Battle(
+    run
+      ? encounterSetup(run.encounter, run.heroSpec, seed, { autoAbilities: auto })
+      : scenarioSetup(scenario, seed, { autoAbilities: auto, heroClass }),
+  );
   const start = battle.events[0];
   if (start?.type !== 'BATTLE_START') throw new Error('Battle log must open with BATTLE_START');
   const visual: Record<string, { rig: string; size: number }> = { hero: { rig: HERO_CLASSES[heroClass].rig, size: 1 } };
@@ -141,6 +210,10 @@ function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroC
   }
   const hero = start.combatants.find((c) => c.team === 'hero')!;
   return {
+    mode: (run ? 'encounter' : 'practice') as CombatMode,
+    run,
+    result: null,
+    resultStatus: 'idle' as ResultStatus,
     scenario,
     seed,
     fighters,
@@ -170,12 +243,13 @@ function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | 
   const ability = (id?: string) => s.abilities.find((a) => a.id === id)?.name;
   switch (e.type) {
     case 'ATTACK': {
-      if (e.kind === 'dot') return { text: `${name(e.targetId)} burns for ${e.damage}.`, tone: e.targetId === 'hero' ? 'bad' : 'good' };
+      if (e.kind === 'dot')
+        return { text: `${name(e.targetId)} ${DOT_VERB[e.actionId ?? ''] ?? 'burns'} for ${e.damage}.`, tone: e.targetId === 'hero' ? 'bad' : 'good' };
       const hero = e.sourceId === 'hero';
       const what =
         e.kind === 'special' ? s.casts[e.sourceId]?.name : e.kind === 'ability' ? (ability(e.actionId) ?? 'an ability') : undefined;
       if (e.dodged) return { text: `${name(e.targetId)} dodges ${name(e.sourceId)}'s ${what ?? 'attack'}.`, tone: hero ? 'bad' : 'good' };
-      const by = what ? `${name(e.sourceId)}'s ${what}` : name(e.sourceId);
+      const by = e.kind === 'counter' ? `${name(e.sourceId)} strikes back and` : what ? `${name(e.sourceId)}'s ${what}` : name(e.sourceId);
       const crit = e.critical ? ' Critical hit!' : '';
       const blocked = e.blocked ? ' (blocked)' : '';
       return {
@@ -194,8 +268,18 @@ function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | 
         blind: 'is blinded',
         evasive: 'becomes very hard to hit',
         barrier: `is shielded (${e.amount ?? 0})`,
+        empowered: `hits ${e.amount ?? 0}% harder`,
+        hasted: `attacks ${e.amount ?? 0}% faster`,
+        fortified: `takes ${e.amount ?? 0}% less damage`,
+        bleed: 'is bleeding',
+        poison: `is poisoned${e.stacks && e.stacks > 1 ? ` (×${e.stacks})` : ''}`,
+        vulnerable: `takes ${e.amount ?? 0}% more damage`,
+        weakened: `deals ${e.amount ?? 0}% less damage`,
+        focused: `gets +${e.amount ?? 0}% critical chance`,
+        lifesteal: `heals for ${e.amount ?? 0}% of damage dealt`,
+        grudge: 'is holding a grudge',
       };
-      const good = e.status === 'evasive' || e.status === 'barrier' ? e.targetId === 'hero' : e.targetId !== 'hero';
+      const good = BUFF_STATUSES.includes(e.status) ? e.targetId === 'hero' : e.targetId !== 'hero';
       return { text: `${name(e.targetId)} ${what[e.status]}.`, tone: good ? 'good' : 'bad' };
     }
     case 'HEAL':
@@ -223,20 +307,63 @@ export const useCombatStore = create<CombatState>((set, get) => ({
   speed: 1,
   auto: true,
   cleared: [],
+  starting: false,
+  startError: null,
   ...fresh(SCENARIOS[0]!, randomSeed(), true, 'warrior'),
 
   removeFloater: (id) => set((s) => ({ floaters: s.floaters.filter((f) => f.id !== id) })),
   setNow: (now) => set({ now }),
-  finish: (outcome) =>
+  finish: (outcome) => {
     set((s) => ({
       outcome,
       cleared: outcome === 'victory' && !s.cleared.includes(s.scenario.key) ? [...s.cleared, s.scenario.key] : s.cleared,
-    })),
+    }));
+    if (get().mode === 'encounter') void get().submitResult();
+  },
 
   start: ({ scenarioKey, seed, heroClass } = {}) => {
     const s = get();
     const scenario = SCENARIOS.find((x) => x.key === scenarioKey) ?? s.scenario;
     set({ ...fresh(scenario, seed ?? randomSeed(), s.auto, heroClass ?? s.heroClass), runId: s.runId + 1 });
+  },
+
+  startEncounter: async (key) => {
+    const hero = useHero.getState().hero;
+    const encounter = ENCOUNTER_BY_KEY[key];
+    if (!hero || !encounter || get().starting) return;
+    set({ starting: true, startError: null });
+    try {
+      const res = await api.startBattle(hero.id, key);
+      const s = get();
+      const run: EncounterRun = { encounter, battleId: res.battleId, heroSpec: res.hero as HeroStats['spec'], startAuto: s.auto };
+      const heroClass = hero.look.cls as HeroClass;
+      set({ ...fresh(encounterScenario(encounter), res.seed, s.auto, heroClass, run), runId: s.runId + 1, starting: false });
+    } catch (err) {
+      set({ starting: false, startError: err instanceof ApiError ? err.message : "Can't reach the Guild. Check your connection." });
+    }
+  },
+
+  leave: () => {
+    const s = get();
+    if (s.mode !== 'encounter') return;
+    set({ ...fresh(SCENARIOS[0]!, randomSeed(), s.auto, s.heroClass), runId: s.runId + 1, startError: null, starting: false, paused: false });
+  },
+
+  submitResult: async () => {
+    const s = get();
+    const hero = useHero.getState().hero;
+    if (s.mode !== 'encounter' || !s.run || !battle?.finished || !hero || s.resultStatus === 'sending' || s.resultStatus === 'done') return;
+    const runId = s.runId;
+    set({ resultStatus: 'sending' });
+    try {
+      const { actions } = battle.runToEnd();
+      const result = await api.finishBattle(hero.id, s.run.battleId, { actions, autoAbilities: s.run.startAuto });
+      if (get().runId !== runId) return;
+      set({ result, resultStatus: 'done' });
+      useHero.getState().applyBattleResult(result);
+    } catch {
+      if (get().runId === runId) set({ resultStatus: 'error' });
+    }
   },
 
   setSpeed: (speed) => set({ speed }),
@@ -280,7 +407,8 @@ function applyState(e: CombatEvent) {
             out.push(floater(e.targetId, `-${e.damage}`, 'dot'));
           } else {
             const kind: FloaterKind = e.kind === 'special' ? 'warn' : e.critical ? 'crit' : e.kind === 'ability' ? 'big' : 'damage';
-            if (e.damage > 0 || !e.absorbed) out.push(floater(e.targetId, `-${e.damage}${e.critical ? '!' : ''}`, kind));
+            // Damage-free abilities (Battle Cry) show their stun/status instead of a "-0".
+            if (e.damage > 0 || (!e.absorbed && e.kind !== 'ability')) out.push(floater(e.targetId, `-${e.damage}${e.critical ? '!' : ''}`, kind));
           }
           if (e.absorbed) out.push(floater(e.targetId, `(${e.absorbed})`, 'status'));
           const casts = { ...s.casts };
@@ -291,6 +419,9 @@ function applyState(e: CombatEvent) {
           return { ...hpUpdate(e.targetId, e.targetHp), floaters: addFloaters(s.floaters, [floater(e.targetId, `+${e.amount}`, 'heal')]) };
         case 'ABILITY_USED':
           return { abilities: s.abilities.map((a) => (a.id === e.abilityId ? { ...a, readyAt: e.readyAt } : a)) };
+        case 'COOLDOWNS':
+          if (e.sourceId !== 'hero') return {};
+          return { abilities: s.abilities.map((a) => (e.readyAt[a.id] !== undefined ? { ...a, readyAt: e.readyAt[a.id]! } : a)) };
         case 'CHARGE':
           return {
             casts: { ...s.casts, [e.sourceId]: { name: e.name, start: e.timestamp, impactAt: e.impactAt } },

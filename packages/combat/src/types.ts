@@ -8,16 +8,55 @@ export type AttackStyle = 'melee' | 'ranged';
  * - blind: 70% of its attacks (basic and specials) miss.
  * - evasive: dodges every incoming hit, specials included.
  * - barrier: absorbs damage up to `absorbPercent` of max HP.
+ * - bleed: like burn (its own look).
+ * - poison: like burn, but stacks (up to `maxStacks`); every application adds stacks and refreshes it.
+ * Timed buffs and debuffs (`percent` says how strong):
+ * - empowered: deals `percent` more damage (direct hits).
+ * - hasted: attacks `percent` faster.
+ * - fortified: takes `percent` less damage (after armour, damage over time too).
+ * - vulnerable: takes `percent` more damage (damage over time too).
+ * - weakened: deals `percent` less damage (direct hits).
+ * - focused: `percent` more crit chance.
+ * - lifesteal: heals for `percent` of the direct damage it deals.
+ * - grudge: every direct hit taken is answered with a counter-attack for `percent` of a basic hit.
  */
-export type StatusId = 'burn' | 'chill' | 'blind' | 'evasive' | 'barrier';
+export type StatusId =
+  | 'burn'
+  | 'bleed'
+  | 'poison'
+  | 'chill'
+  | 'blind'
+  | 'evasive'
+  | 'barrier'
+  | 'empowered'
+  | 'hasted'
+  | 'fortified'
+  | 'vulnerable'
+  | 'weakened'
+  | 'focused'
+  | 'lifesteal'
+  | 'grudge';
+
+/** Statuses that help whoever has them. */
+export const BUFF_STATUSES: readonly StatusId[] = ['evasive', 'barrier', 'empowered', 'hasted', 'fortified', 'focused', 'lifesteal', 'grudge'];
+/** Damage-over-time statuses. */
+export const DOT_STATUSES: readonly StatusId[] = ['burn', 'bleed', 'poison'];
+/** Poison stops stacking here. */
+export const MAX_POISON_STACKS = 5;
 
 export interface StatusSpec {
   id: StatusId;
   durationMs: number;
   tickDamage?: number;
+  /** Damage over time scaled to the source: each tick deals this share of its average basic hit (instead of `tickDamage`). */
+  tickPercent?: number;
   /** Defaults to 1000. */
   tickMs?: number;
+  /** Poison: stacks added per application (default 1). */
+  stacks?: number;
   absorbPercent?: number;
+  /** Buff strength, 0..1 (empowered, hasted, fortified). */
+  percent?: number;
 }
 
 /** A temporary ally (the Ranger's chicken). Taunting summons draw every enemy's attacks. */
@@ -53,9 +92,56 @@ export interface AbilityEffect {
   pierceMultiplier?: number;
   /** Applied to everyone the effect hits (unless they dodge). */
   status?: StatusSpec;
-  /** Applied to the user (self-targeted abilities). */
-  selfStatus?: StatusSpec;
+  /** Applied to the user: on cast for self-targeted abilities, on the first hit landing otherwise. */
+  selfStatus?: StatusSpec | StatusSpec[];
   summon?: SummonSpec;
+  /** Always a critical hit. */
+  alwaysCrit?: boolean;
+  /** Ignores this share (0..1) of the target's armour. */
+  armorPierce?: number;
+  /** Extra damage multiplier against targets that are low on health, stunned, or have one of `statuses`. */
+  bonusVs?: { multiplier: number; belowHp?: number; stunned?: boolean; statuses?: StatusId[] };
+  /** Ends this damage-over-time on each target hit: all its remaining damage at once, times (1 + bonus). */
+  detonate?: { status: StatusId; bonus: number };
+  /** Takes this long off the user's other ability cooldowns. */
+  cooldownCutMs?: number;
+}
+
+/**
+ * Always-on effects (a hero's equipped passive). Plain stat passives are folded into the
+ * combatant's stats before the fight; these are the ones that react to what happens in it.
+ */
+export interface PassiveSpec {
+  id: string;
+  name: string;
+  /** Applied to yourself when the fight starts. */
+  onStart?: StatusSpec[];
+  /** Once per fight, the first time HP drops below `belowHp` (0..1). */
+  onLowHp?: { belowHp: number; statuses: StatusSpec[] };
+  /** Every Nth basic attack deals `multiplier` damage. */
+  everyNthBasic?: { n: number; multiplier: number };
+  /** Your critical hits apply this to the target. */
+  onCritApply?: StatusSpec;
+  /** Blocking a hit strikes back for this share of a basic hit. */
+  counterOnBlock?: number;
+  /** Applied to yourself whenever you dodge a hit. */
+  onDodge?: StatusSpec[];
+  /** Each kill takes this long off every ability cooldown. */
+  onKillCooldownCutMs?: number;
+  /** Chance (0..1) that an ability doesn't go on cooldown. */
+  cooldownRefundChance?: number;
+  /** Extra damage multiplier, optionally only for abilities, area abilities, the first ability of the fight, or against some targets. */
+  damageBonus?: {
+    multiplier: number;
+    abilitiesOnly?: boolean;
+    areaOnly?: boolean;
+    firstAbilityOnly?: boolean;
+    vs?: { stunned?: boolean; statuses?: StatusId[] };
+  };
+  /** Your damage-over-time of this kind lasts and hurts longer. */
+  dotBoost?: { status: StatusId; durationMultiplier: number; damageMultiplier: number };
+  /** Extra crit chance on abilities. */
+  abilityCritChance?: number;
 }
 
 export interface AbilitySpec extends AbilityEffect {
@@ -70,6 +156,13 @@ export interface AbilitySpec extends AbilityEffect {
   initialCooldownMs?: number;
   /** Auto only casts it below this fraction of max HP (heals default to 0.5). */
   autoBelowHp?: number;
+  /** Auto waits until a target qualifies for `bonusVs` (executes). */
+  autoForBonus?: boolean;
+  /**
+   * Reactive: never cast, it fires by itself. `fatal`: once per fight, a hit that would kill
+   * leaves the user at 1 HP instead (then `selfStatus` is applied).
+   */
+  trigger?: 'fatal';
 }
 
 /**
@@ -107,6 +200,11 @@ export interface CombatantSpec {
   dodgeChance?: number;
   /** 0..1 chance to block, halving the damage. */
   blockChance?: number;
+  /** 0..0.9 share of every incoming hit that armour soaks up (hits still deal at least 1). Defaults to 0. */
+  damageReduction?: number;
+  /** 0..1: stuns on this combatant are this much shorter (bosses). */
+  stunResist?: number;
+  passives?: PassiveSpec[];
   abilities?: AbilitySpec[];
   special?: SpecialSpec;
   /** Optional HP to start at (defaults to maxHp). */
@@ -135,8 +233,8 @@ export interface BattleSetup {
 }
 
 export type BattleOutcome = 'victory' | 'defeat' | 'timeout';
-/** `dot` = a damage-over-time tick (burn); it has no wind-up. */
-export type AttackKind = 'basic' | 'ability' | 'special' | 'dot';
+/** `dot` = a damage-over-time tick; `counter` = a strike back (no wind-up either). */
+export type AttackKind = 'basic' | 'ability' | 'special' | 'dot' | 'counter';
 
 interface BaseEvent {
   /** Battle time in ms. */
@@ -154,7 +252,8 @@ export interface BattleStartEvent extends BaseEvent {
     hp: number;
     maxHp: number;
     style: AttackStyle;
-    abilities: { id: string; name: string; cooldownMs: number; readyAt: number }[];
+    /** `reactive`: fires by itself (e.g. on a fatal hit), once; can't be pressed. */
+    abilities: { id: string; name: string; cooldownMs: number; readyAt: number; reactive?: boolean }[];
   }[];
   targetId: string | null;
   autoAbilities: boolean;
@@ -222,6 +321,13 @@ export interface AbilityUsedEvent extends BaseEvent {
   auto: boolean;
 }
 
+/** Cooldowns moved without a cast (cut by an ability, a kill, a refund). */
+export interface CooldownsEvent extends BaseEvent {
+  type: 'COOLDOWNS';
+  sourceId: string;
+  readyAt: Record<string, number>;
+}
+
 export interface StunEvent extends BaseEvent {
   type: 'STUNNED';
   targetId: string;
@@ -258,16 +364,18 @@ export interface StatusAppliedEvent extends BaseEvent {
   sourceId: string;
   status: StatusId;
   until: number;
-  /** Barrier: absorb amount. Burn: damage per tick. */
+  /** Barrier: absorb amount. Damage over time: damage per tick. Buffs and debuffs: percent. */
   amount?: number;
+  /** Poison: current stacks. */
+  stacks?: number;
 }
 
 export interface StatusEndedEvent extends BaseEvent {
   type: 'STATUS_ENDED';
   targetId: string;
   status: StatusId;
-  /** `broken`: a barrier was used up. */
-  reason: 'expired' | 'broken';
+  /** `broken`: a barrier was used up. `consumed`: detonated. */
+  reason: 'expired' | 'broken' | 'consumed';
 }
 
 export interface SummonedEvent extends BaseEvent {
@@ -302,6 +410,7 @@ export type CombatEvent =
   | AttackEvent
   | HealEvent
   | AbilityUsedEvent
+  | CooldownsEvent
   | StunEvent
   | StunEndEvent
   | InterruptEvent

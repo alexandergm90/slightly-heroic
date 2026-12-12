@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 300" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#99522c" stroke="#201516" stroke-width="4.7" d="M17 224L242 221 238 291 20 293Z"/>
+  <path fill="#61312a" d="M21 230L238 226 237 244 226 240 224 286 214 287 213 245 47 247 43 290 24 290Z"/>
+  <path fill="#d88a41" d="M49 250L202 246 113 252 126 255 50 255ZM49 277l57 -5 -12 4 58 2 -102 4Z"/>
+  <path fill="none" stroke="#201516" stroke-width="2.5" d="M40 239l-2 48m181 -47 1 43M49 264l158 -4m-147 -6 22 1m82 17 42 -3"/>
+  <path fill="#b86932" stroke="#201516" stroke-width="4.7" d="M9 211L246 209 251 231 7 234Z"/>
+  <path fill="#f4aa52" d="M12 213L242 212 244 217 104 221 111 218 13 222Z"/>
+  <path fill="#201516" d="M14 229l83 -4 -38 4ZM211 225l21 -4 -4 3ZM33 238l8 3 -8 3ZM208 287l4 -8 1 8Z"/>
+  <path fill="none" stroke="#201516" stroke-width="1.6" d="M16 225l5 -5m0 6 6 -6m1 6 5 -6m185 10 5 -5m1 5 5 -5"/>
+  <path fill="#62352d" stroke="#201516" stroke-width="3.3" d="M99 205L230 201 239 217 98 220Z"/>
+  <path fill="#f5dda1" stroke="#201516" stroke-width="3" d="M104 213L110 193Q135 188 164 203Q192 188 222 196L230 212Q191 209 164 217Q138 210 104 213Z"/>
+  <path fill="#bf9464" d="M112 207Q139 201 162 212L162 215 137 210 110 211ZM165 205Q185 194 206 197L173 204 168 213Z"/>
+  <path fill="#201516" d="M163 202l2 13 2 -14ZM119 196l28 3 -19 0ZM117 201l31 3 -12 1ZM182 202l31 -3 -20 4ZM178 207l38 -3 -15 3Z"/>
+  <path fill="#ac2430" stroke="#201516" stroke-width="1.7" d="M194 210l8 -1 4 23 -6 -4 -5 5Z"/>
+  <path fill="#554070" stroke="#201516" stroke-width="3.8" d="M29 190L32 182 54 182 55 191 64 199 61 215 23 215 21 199Z"/>
+  <path fill="#302338" d="M24 200L34 205 61 199 58 213 25 212Z"/>
+  <path fill="#b9a2d4" d="M26 199l7 -6 6 0 -7 8Z"/>
+  <path fill="#ffbf35" stroke="#201516" stroke-width="2.7" d="M28 181Q40 176 57 180L57 188 28 189Z"/>
+  <path fill="#201516" d="M32 182q10 -4 22 0l-10 2Z"/>
+  <path fill="#e7b961" stroke="#201516" stroke-width="3.5" d="M62 221L71 190 139 190 148 220Z"/>
+  <path fill="#fff1c8" stroke="#201516" stroke-width="2.6" d="M70 219L76 189 139 189 145 219Z"/>
+  <path fill="none" stroke="#201516" stroke-width="3.6" d="M81 212l1 -15 9 15 1 -15M107 197h-9v15h9m-9 -8h7M113 197l10 15m0 -15 -10 15M128 197h11m-6 0 1 15"/>
+</svg>

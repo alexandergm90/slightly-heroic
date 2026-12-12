@@ -14,7 +14,7 @@ import type { PartId } from './art/manifest';
 
 export type Shape =
   /** An illustrated part. `dx`/`dy` shift art drawn for another body onto this one (see equipment.ts). */
-  | { kind: 'image'; part: PartId; dx?: number; dy?: number }
+  | { kind: 'image'; part: PartId; dx?: number; dy?: number; tint?: Tint | null }
   | { kind: 'rect'; x: number; y: number; w: number; h: number; r?: number; color: string; outline?: boolean }
   | { kind: 'circle'; cx: number; cy: number; r: number; color: string; outline?: boolean }
   | { kind: 'oval'; x: number; y: number; w: number; h: number; color: string; outline?: boolean }
@@ -28,12 +28,40 @@ export interface Appearance {
   face?: PartId;
   /** RGB multipliers. Face inherits the body tint unless overridden. */
   tints?: Partial<Record<'hair' | 'beard' | 'face', Tint>>;
+  /** Hair drawn instead of `hair` while headgear is worn, so big hair doesn't poke through hats. */
+  hatHair?: PartId;
+  /** Long hair and ponytails, in head space but drawn behind the whole body. Kept under hats. */
+  hairBack?: PartId;
+  /** Fringe over the forehead, drawn over the eyes and under the hat. */
+  hairFront?: PartId;
+  /** Side locks and braids that stay visible over hats. */
+  hairSide?: PartId;
+  /** Ears drawn over the headgear (elves). Skin-tinted. */
+  ears?: PartId;
+  /** Jewellery or a patch, untinted, drawn over the ears and headgear. */
+  accessory?: PartId;
+}
+
+/**
+ * Body proportions on the shared hero frame. Each limb is stretched around its own pivot, and the
+ * pivots move with the parts they hang off, so armour overlays and held items follow automatically.
+ * 1 = the human frame as drawn. Keep each factor within about ±20% or painted outlines visibly thicken.
+ */
+export interface Build {
+  legLength: number;
+  legWidth: number;
+  torsoWidth: number;
+  torsoLength: number;
+  armScale: number;
+  headScale: number;
 }
 
 export interface Part {
   /** Rotation pivot, in puppet space. */
   pivot: { x: number; y: number };
   shapes: Shape[];
+  /** Untinted underclothes over the skin, hidden when armour covers the base. */
+  under?: PartId;
   armour?: { part: PartId; coversBase: boolean };
 }
 
@@ -53,6 +81,8 @@ export interface PuppetRig {
   /** Low-HP face. */
   worried?: Shape[];
   rage?: Shape[];
+  /** Race and body-type proportions (player heroes only). */
+  build?: Build;
   /** Overall size multiplier (bosses get big numbers here). */
   scale: number;
   /** Approximate height in puppet units, used to place HP bars / numbers. */
@@ -374,6 +404,8 @@ function illustrated(
   const limb = (slot: 'legBack' | 'legFront' | 'armBack' | 'armFront' | 'head' | 'torso', x: number, y: number): Part => ({
     pivot: { x, y },
     shapes: img(`characters/${body}/${slot}`),
+    // The hero's body is bare skin; underclothes are a separate, untinted layer.
+    under: hero && slot !== 'head' ? (`characters/hero/under_${slot}` as PartId) : undefined,
   });
   return {
     ...base,
@@ -409,6 +441,7 @@ export const HERO_RIG: PuppetRig = {
   ...illustrated(HERO_BASE, 'hero', {}),
   appearance: {
     hair: 'characters/hero/hair',
+    hatHair: 'characters/hero/hair_hat',
     beard: 'characters/hero/beard',
     face: 'characters/hero/face',
   },

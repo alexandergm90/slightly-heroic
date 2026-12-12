@@ -63,4 +63,29 @@ export const NineSlice = memo(function NineSlice({ name }: { name: keyof typeof 
   );
 });
 
+/**
+ * Two frames kept mounted and cross-switched with opacity, so pressed / selected states
+ * never swap image sources (which re-decodes and flickers on Android).
+ */
+export const NineSliceSwap = memo(function NineSliceSwap({
+  off,
+  on,
+  active,
+}: {
+  off: keyof typeof frames;
+  on: keyof typeof frames;
+  active: boolean;
+}) {
+  return (
+    <>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: active ? 0 : 1 }]}>
+        <NineSlice name={off} />
+      </View>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: active ? 1 : 0 }]}>
+        <NineSlice name={on} />
+      </View>
+    </>
+  );
+});
+
 export const fillImage = { ...StyleSheet.absoluteFill, width: '100%', height: '100%' } as const;

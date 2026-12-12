@@ -23,3 +23,6 @@ export interface CharacterDto {
   updatedAt: string | Date;
   stats: CharacterStatsDto;
 }
+
+export * from './names.js';
+export * from './heroes.js';
