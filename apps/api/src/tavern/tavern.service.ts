@@ -150,6 +150,20 @@ export class TavernService {
     return this.prisma.$transaction(async (tx) => {
       await this.refresh(tx, hero.id);
       const adventure = await this.arrived(tx, hero.id);
+      // An unfinished fight (left, restarted, or knocked out by starting a dungeon fight) is resumed
+      // as it was: same seed, same hero. Only a real defeat earns a fresh fight, so walking away
+      // can't be used as a free reroll.
+      if (adventure.battleId) {
+        const open = await tx.battle.findFirst({
+          where: { id: adventure.battleId, characterId: hero.id, status: { in: ['started', 'abandoned'] } },
+        });
+        if (open) {
+          await tx.battle.updateMany({ where: { characterId: hero.id, status: 'started', id: { not: open.id } }, data: { status: 'abandoned', finishedAt: new Date() } });
+          await tx.battle.update({ where: { id: open.id }, data: { status: 'started', finishedAt: null } });
+          const snap = open.heroSpec as unknown as Snapshot;
+          return { battleId: open.id, encounter: open.encounter, seed: open.seed, hero: snap.spec, adventure: this.toActive(adventure) };
+        }
+      }
       // A retry takes the hero as they are now: gear and abilities may have changed.
       const { stats } = bonusesOf(hero);
       const snapshot: Snapshot = { spec: stats.spec, cls: hero.heroClass as HeroClass, goldBonus: stats.combat.goldBonus, xpBonus: stats.combat.xpBonus };

@@ -134,7 +134,7 @@ export function RoadCard({
       </Pressable>
       {arrived ? (
         <>
-          <Text style={styles.roadSub}>You have reached {place}. {active.defeats > 0 ? `${active.retriesLeft} free retry left.` : 'Trouble is waiting.'}</Text>
+          <Text style={styles.roadSub}>You have reached {place}. {active.defeats === 0 ? 'Trouble is waiting.' : active.retriesLeft > 0 ? 'Round two. On the house.' : 'Last try. Lose again and you keep 30%.'}</Text>
           <View style={styles.roadButtons}>
             <Pressable accessibilityRole="button" disabled={busy} onPress={onFight} style={({ pressed }) => [styles.fight, pressed && { transform: [{ translateY: 2 }] }]}>
               <NineSlice name="cc_begin" />

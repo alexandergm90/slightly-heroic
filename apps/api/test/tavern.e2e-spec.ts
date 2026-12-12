@@ -76,8 +76,20 @@ describe('Tavern (e2e)', () => {
     await expect(tavern.fight(accountId, heroId)).rejects.toMatchObject({ response: { code: 'still_travelling' } });
   });
 
-  it('a victory pays in full, once, and brings three new offers', async () => {
+  it('walking away from a fight resumes it rather than rerolling it', async () => {
     later(TAVERN.introTravelSeconds);
+    const first = await tavern.fight(accountId, heroId);
+    const again = await tavern.fight(accountId, heroId);
+    expect(again.battleId).toBe(first.battleId);
+    expect(again.seed).toBe(first.seed);
+    // Starting a dungeon fight abandons it; coming back still resumes the same one.
+    await prisma.battle.update({ where: { id: first.battleId }, data: { status: 'abandoned', finishedAt: new Date() } });
+    const back = await tavern.fight(accountId, heroId);
+    expect(back.battleId).toBe(first.battleId);
+    expect((await prisma.battle.findUniqueOrThrow({ where: { id: first.battleId } })).status).toBe('started');
+  });
+
+  it('a victory pays in full, once, and brings three new offers', async () => {
     const before = await prisma.character.findUniqueOrThrow({ where: { id: heroId } });
     const expected = t.active!.rewards;
     const result = await fightAndFinish();

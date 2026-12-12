@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { BattleRewardsDto, TavernDto } from '@slightly-heroic/shared';
+import type { ActiveAdventureDto, BattleRewardsDto, TavernDto, TavernFightResultDto } from '@slightly-heroic/shared';
 import { api, ApiError, OfflineError } from '../api/client';
 import { useHero } from './heroStore';
 
@@ -22,6 +22,10 @@ interface TavernState {
   offset: number;
   /** How the last adventure ended (Gunther comments on it). */
   last: LastOutcome;
+  /** A finished adventure fight, shown as the victory / defeat screen until dismissed. */
+  result: { fight: TavernFightResultDto; adventure: ActiveAdventureDto } | null;
+  showResult: (fight: TavernFightResultDto, adventure: ActiveAdventureDto) => void;
+  dismissResult: () => void;
   load: (force?: boolean) => Promise<void>;
   accept: (offerId: string) => Promise<boolean>;
   reroll: () => Promise<void>;
@@ -62,12 +66,25 @@ export const useTavern = create<TavernState>((set, get) => {
     error: null,
     offset: 0,
     last: null,
+    result: null,
+    showResult(fight, adventure) {
+      const last: LastOutcome =
+        fight.status === 'won'
+          ? { kind: 'won', dangerous: adventure.specialization === 'dangerous' }
+          : fight.status === 'retreated' && fight.rewards
+            ? { kind: 'retreated', rewards: fight.rewards }
+            : get().last;
+      take(fight.tavern, { result: { fight, adventure }, last });
+    },
+    dismissResult() {
+      set({ result: null });
+    },
     async load(force) {
       const hero = useHero.getState().hero;
       if (!hero) return;
       const s = get();
       if (!force && s.heroId === hero.id && s.tavern) return;
-      if (s.heroId !== hero.id) set({ tavern: null, last: null });
+      if (s.heroId !== hero.id) set({ tavern: null, last: null, result: null });
       set({ status: get().tavern ? 'ready' : 'loading' });
       try {
         const t = await api.tavern(hero.id);

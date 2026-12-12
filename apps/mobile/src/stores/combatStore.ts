@@ -9,20 +9,24 @@ import {
   type Team,
 } from '@slightly-heroic/combat';
 import {
+  adventureEncounter,
   ENCOUNTER_BY_KEY,
   encounterSetup,
   ENEMIES,
   HERO_CLASSES,
   SCENARIOS,
   scenarioSetup,
+  type AdventureTier,
   type Encounter,
   type HeroClass,
   type HeroStats,
   type Scenario,
+  type Specialization,
 } from '@slightly-heroic/game-data';
-import type { BattleResultDto } from '@slightly-heroic/shared';
+import type { ActiveAdventureDto, BattleResultDto, TavernFightResultDto } from '@slightly-heroic/shared';
 import { api, ApiError } from '../api/client';
 import { useHero } from './heroStore';
+import { useTavern } from './tavernStore';
 
 export type FloaterKind = 'damage' | 'crit' | 'big' | 'heal' | 'miss' | 'block' | 'info' | 'warn' | 'dot' | 'status';
 
@@ -89,6 +93,8 @@ export interface EncounterRun {
   heroSpec: HeroStats['spec'];
   /** Auto state when the fight began (the replay starts from it). */
   startAuto: boolean;
+  /** Set for a Tavern adventure's fight (its result goes back to the Tipsy Hen). */
+  adventure?: ActiveAdventureDto;
 }
 
 export type ResultStatus = 'idle' | 'sending' | 'done' | 'error';
@@ -133,6 +139,10 @@ interface CombatState {
   start: (opts?: { scenarioKey?: string; seed?: number; heroClass?: HeroClass }) => void;
   /** Start a real fight for the selected hero. */
   startEncounter: (key: string) => Promise<void>;
+  /** Fight the Tavern adventure the hero has arrived at (or resume that fight). */
+  startAdventure: () => Promise<void>;
+  /** The Tavern's verdict on an adventure fight. */
+  adventureResult: TavernFightResultDto | null;
   /** Send the finished fight to the server (safe to retry: the server pays out once). */
   submitResult: () => Promise<void>;
   /** Leaving the screen: back to an idle practice fight. */
@@ -213,6 +223,7 @@ function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroC
     mode: (run ? 'encounter' : 'practice') as CombatMode,
     run,
     result: null,
+    adventureResult: null,
     resultStatus: 'idle' as ResultStatus,
     scenario,
     seed,
@@ -343,6 +354,25 @@ export const useCombatStore = create<CombatState>((set, get) => ({
     }
   },
 
+  startAdventure: async () => {
+    const hero = useHero.getState().hero;
+    if (!hero || get().starting) return;
+    set({ starting: true, startError: null });
+    try {
+      const res = await api.tavernFight(hero.id);
+      const a = res.adventure;
+      const encounter = adventureEncounter(
+        { templateId: a.templateId, tier: a.tier as AdventureTier, specialization: a.specialization as Specialization },
+        a.level,
+      );
+      const s = get();
+      const run: EncounterRun = { encounter, battleId: res.battleId, heroSpec: res.hero as HeroStats['spec'], startAuto: s.auto, adventure: a };
+      set({ ...fresh(encounterScenario(encounter), res.seed, s.auto, hero.look.cls as HeroClass, run), runId: s.runId + 1, starting: false });
+    } catch (err) {
+      set({ starting: false, startError: err instanceof ApiError ? err.message : "Can't reach the Guild. Check your connection." });
+    }
+  },
+
   leave: () => {
     const s = get();
     if (s.mode !== 'encounter') return;
@@ -357,6 +387,22 @@ export const useCombatStore = create<CombatState>((set, get) => ({
     set({ resultStatus: 'sending' });
     try {
       const { actions } = battle.runToEnd();
+      if (s.run.adventure) {
+        const r = await api.tavernFinish(hero.id, s.run.battleId, { actions, autoAbilities: s.run.startAuto });
+        if (get().runId !== runId) return;
+        set({ adventureResult: r, resultStatus: 'done' });
+        useHero.getState().applyBattleResult({
+          battleId: r.battleId,
+          encounter: s.run.encounter.key,
+          outcome: r.outcome,
+          rewards: r.rewards,
+          levelBefore: r.levelBefore,
+          levelAfter: r.levelAfter,
+          hero: r.tavern.hero,
+        });
+        useTavern.getState().showResult(r, s.run.adventure);
+        return;
+      }
       const result = await api.finishBattle(hero.id, s.run.battleId, { actions, autoAbilities: s.run.startAuto });
       if (get().runId !== runId) return;
       set({ result, resultStatus: 'done' });

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BARKEEP_LINES, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
@@ -8,6 +9,7 @@ import { useToast } from '../game/toast';
 import { BREE, C } from '../intro/palette';
 import { useHero } from '../stores/heroStore';
 import { serverNow, useTavern, type LastOutcome } from '../stores/tavernStore';
+import { AdventureOutcome } from './AdventureOutcome';
 import { Hourglass, OfferCard, RoadCard } from './cards';
 import { GiverOnStage, QuestDetails } from './QuestDetails';
 import { TavernStage } from './TavernStage';
@@ -28,7 +30,9 @@ export function TipsyHen() {
   const busy = useTavern((s) => s.busy);
   const error = useTavern((s) => s.error);
   const last = useTavern((s) => s.last);
-  const { load, accept, reroll, retreat, clearError } = useTavern.getState();
+  const result = useTavern((s) => (s.heroId === hero?.id ? s.result : null));
+  const { load, accept, reroll, retreat, clearError, dismissResult } = useTavern.getState();
+  const fight = () => router.push({ pathname: '/combat', params: { adventure: '1' } });
   const toast = useToast((s) => s.show);
   const insets = useGameInsets();
   const gameW = useGameWidth();
@@ -89,6 +93,21 @@ export function TipsyHen() {
               <Text style={styles.wait}>{status === 'error' ? "Can't reach the Tipsy Hen. The door is stuck." : 'Pushing open the door…'}</Text>
             ) : !tavern.unlocked ? (
               <Text style={styles.wait}>The Tipsy Hen opens its quest board at level {tavern.unlockLevel}.</Text>
+            ) : result ? (
+              <AdventureOutcome
+                fight={result.fight}
+                adventure={result.adventure}
+                busy={busy}
+                onDone={dismissResult}
+                onRetry={() => {
+                  dismissResult();
+                  fight();
+                }}
+                onRetreat={() => {
+                  dismissResult();
+                  void retreat();
+                }}
+              />
             ) : open && hero ? (
               <QuestDetails
                 offer={open}
@@ -108,7 +127,7 @@ export function TipsyHen() {
                     now={now}
                     busy={busy}
                     onPress={() => toast(arrived ? 'You have arrived. Fight, or think better of it.' : 'The travel view is on its way. Your hero is not.')}
-                    onFight={() => toast('Adventure fights are the next thing being built. For now, you can retreat.')}
+                    onFight={fight}
                     onRetreat={() => void retreat()}
                   />
                 )}

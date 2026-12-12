@@ -13,10 +13,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { BUFF_STATUSES, type CombatEvent, type StatusId } from '@slightly-heroic/combat';
-import { ABILITY_RARITY, DUNGEONS, ENCOUNTERS, HERO_CLASSES, SCENARIOS, type AbilityRarity, type HeroClass } from '@slightly-heroic/game-data';
+import { ABILITY_RARITY, DUNGEONS, ENCOUNTERS, HERO_CLASSES, SCENARIOS, TEMPLATE_BY_ID, type AbilityRarity, type HeroClass } from '@slightly-heroic/game-data';
 import { heroRig as savedHeroRig } from '../character/heroRig';
 import { getBattle, useCombatStore, type Speed } from '../stores/combatStore';
 import { useHero } from '../stores/heroStore';
+import { AdventureEnd } from './AdventureEnd';
 import { BattleResults } from './BattleResults';
 import { useDevCharacter } from '../stores/devCharacterStore';
 import { colors } from '../theme';
@@ -141,8 +142,11 @@ const TANTRUM_LINES = ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', '
 
 type Images = ReturnType<typeof usePartImages>;
 export function CombatPlayground() {
-  const { encounter } = useLocalSearchParams<{ encounter?: string }>();
+  const { encounter: encounterKey, adventure } = useLocalSearchParams<{ encounter?: string; adventure?: string }>();
+  // Either a dungeon room or the Tavern adventure the hero has arrived at.
+  const encounter = encounterKey ?? (adventure ? 'adventure' : undefined);
   const startEncounter = useCombatStore((s) => s.startEncounter);
+  const startAdventure = useCombatStore((s) => s.startAdventure);
   const starting = useCombatStore((s) => s.starting);
   const startError = useCombatStore((s) => s.startError);
   const runKey = useCombatStore((s) => (s.mode === 'encounter' ? s.run?.encounter.key : null));
@@ -157,9 +161,10 @@ export function CombatPlayground() {
   useEffect(() => {
     if (encounter && hasHero && !asked.current) {
       asked.current = true;
-      void startEncounter(encounter);
+      if (adventure) void startAdventure();
+      else void startEncounter(encounter);
     }
-  }, [encounter, hasHero, startEncounter]);
+  }, [encounter, adventure, hasHero, startEncounter, startAdventure]);
   // Leaving drops the fight (the server counts it as abandoned), so coming back always starts fresh.
   const leave = useCombatStore((s) => s.leave);
   useEffect(() => () => leave(), [leave]);
@@ -216,6 +221,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
       mode: s.mode,
       run: s.run,
       startEncounter: s.startEncounter,
+      startAdventure: s.startAdventure,
       setPaused: s.setPaused,
       start: s.start,
       setSpeed: s.setSpeed,
@@ -254,8 +260,10 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
   /** Encounter mode: start the same room again as a new server fight. */
   const again = (key = run?.encounter.key) => {
     store.setPaused(false);
-    if (key) void store.startEncounter(key);
+    if (run?.adventure) void store.startAdventure();
+    else if (key) void store.startEncounter(key);
   };
+  const adventureTitle = run?.adventure ? TEMPLATE_BY_ID[run.adventure.templateId]?.title : undefined;
   const dungeon = run ? DUNGEONS.find((d) => d.key === run.encounter.dungeon) : undefined;
   const rooms = run ? ENCOUNTERS.filter((x) => x.dungeon === run.encounter.dungeon).sort((a, b) => a.room - b.room) : null;
   const switchClass = () => {
@@ -872,9 +880,9 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
         <FramedButton label="‹" onPress={() => router.back()} size={compact ? 40 : 46} />
         <View style={styles.headerMid}>
           <Text style={[styles.dungeon, compact && { fontSize: 18 }]} numberOfLines={1}>
-            {dungeon?.name ?? 'The Questionable Caverns'}
+            {adventureTitle ?? dungeon?.name ?? 'The Questionable Caverns'}
           </Text>
-          {rooms ? (
+          {adventureTitle ? null : rooms ? (
             <RoomTrack
               rooms={rooms.map((r) => ({ key: r.key, label: r.name, done: cleared.includes(r.key), current: r.key === scenario.key, boss: !!r.boss }))}
               onPick={(key) => (outcome || key !== scenario.key ? again(key) : undefined)}
@@ -1142,7 +1150,8 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
           }}
         />
       )}
-      {real && outcome && (
+      {real && outcome && run?.adventure && <AdventureEnd key={runId} outcome={outcome} />}
+      {real && outcome && !run?.adventure && (
         <BattleResults
           key={runId}
           outcome={outcome}
