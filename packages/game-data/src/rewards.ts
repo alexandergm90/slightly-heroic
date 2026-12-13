@@ -74,6 +74,9 @@ const GRUBBERT = pool(
   ['signet_of_middle_management', 8],
 );
 
+/** The Mine's pools, reused by the Abandoned Mine's rooms (dungeons.ts) until its own catalog lands. */
+export const MINE_POOLS = { common: MINE_COMMON, uncommon: MINE_UNCOMMON, shiftUncommon: SHIFT_UNCOMMON, rares: RARES, grubbert: GRUBBERT, crown: pool(['grubbert_crown', 1]) };
+
 export const LOOT_TABLES: Record<string, LootTable> = {
   mine_1: { xp: 25, gold: [4, 8], rolls: [{ chance: 0.45, pool: MINE_COMMON }] },
   mine_2: { xp: 32, gold: [5, 10], rolls: [{ chance: 0.45, pool: MINE_COMMON }, { chance: 0.15, pool: MINE_UNCOMMON }] },
@@ -131,10 +134,26 @@ export interface Encounter {
   description: string;
   /** Enemy level: scales their health and damage. */
   level: number;
-  enemies: { key: EnemyKey; id: string }[];
+  enemies: EncounterEnemy[];
   loot: string;
   boss?: boolean;
 }
+
+/** Elites and mini-bosses: a base enemy with more health and damage, and its own name. */
+export type EnemyRank = 'elite' | 'miniboss';
+
+export interface EncounterEnemy {
+  key: EnemyKey;
+  id: string;
+  rank?: EnemyRank;
+  /** Shown instead of the base enemy's name ("Foreman Grit"). */
+  name?: string;
+}
+
+export const RANK_SCALING: Record<EnemyRank, { hp: number; damage: number }> = {
+  elite: { hp: 1.35, damage: 1.15 },
+  miniboss: { hp: 2.0, damage: 1.25 },
+};
 
 const e = (key: EnemyKey, id: string) => ({ key, id });
 
@@ -156,12 +175,14 @@ export const ENCOUNTER_BY_KEY: Record<string, Encounter> = Object.fromEntries(EN
 /** Enemy growth per level above 1. */
 export const ENEMY_SCALING = { hp: 0.25, damage: 0.18 };
 
-export function enemySpecAt(key: EnemyKey, id: string, level: number): CombatantSpec {
+export function enemySpecAt(key: EnemyKey, id: string, level: number, rank?: EnemyRank, name?: string): CombatantSpec {
   const s = enemySpec(key, id);
-  const hp = 1 + ENEMY_SCALING.hp * (level - 1);
-  const dmg = 1 + ENEMY_SCALING.damage * (level - 1);
+  const r = rank ? RANK_SCALING[rank] : { hp: 1, damage: 1 };
+  const hp = (1 + ENEMY_SCALING.hp * (level - 1)) * r.hp;
+  const dmg = (1 + ENEMY_SCALING.damage * (level - 1)) * r.damage;
   return {
     ...s,
+    ...(name ? { name } : {}),
     maxHp: Math.round(s.maxHp * hp),
     damageMin: Math.round(s.damageMin * dmg),
     damageMax: Math.round(s.damageMax * dmg),
@@ -178,13 +199,13 @@ export function encounterSetup(
   return {
     seed,
     ...opts,
-    combatants: [{ ...hero, id: 'hero', team: 'hero' }, ...encounter.enemies.map((x) => enemySpecAt(x.key, x.id, encounter.level))],
+    combatants: [{ ...hero, id: 'hero', team: 'hero' }, ...encounter.enemies.map((x) => enemySpecAt(x.key, x.id, encounter.level, x.rank, x.name))],
   };
 }
 
 /** Enemy display names, for the victory screen and logs. */
 export function encounterEnemyNames(encounter: Encounter): string[] {
-  return encounter.enemies.map((x) => ENEMIES[x.key].name);
+  return encounter.enemies.map((x) => x.name ?? ENEMIES[x.key].name);
 }
 
 // ─── Reward rolls ───────────────────────────────────────────────────────────
@@ -222,10 +243,17 @@ export function rollRewards(
   const gold = Math.round(rng.int(table.gold[0], table.gold[1]) * (1 + (hero.goldBonus ?? 0)));
   const xp = Math.round(table.xp * (1 + (hero.xpBonus ?? 0)));
   const items = [...(table.items ?? [])].filter((id) => canUse(id, hero.cls));
-  for (const roll of table.rolls) {
+  items.push(...rollLoot(rng, table.rolls, hero.cls));
+  return { xp, gold, items };
+}
+
+/** Each roll in turn: with its chance, one item from its pool (only items the class can use). */
+export function rollLoot(rng: Rng, rolls: readonly LootRoll[], cls: HeroClass): string[] {
+  const items: string[] = [];
+  for (const roll of rolls) {
     if (!rng.chance(roll.chance)) continue;
-    const id = pick(rng, roll.pool.filter((x) => ITEMS[x.item] && canUse(x.item, hero.cls)));
+    const id = pick(rng, roll.pool.filter((x) => ITEMS[x.item] && canUse(x.item, cls)));
     if (id) items.push(id);
   }
-  return { xp, gold, items };
+  return items;
 }

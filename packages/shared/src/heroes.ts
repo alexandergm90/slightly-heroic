@@ -130,7 +130,15 @@ export interface HeroErrorBody {
     | 'meal_eaten'
     | 'not_enough_gold'
     | 'talk_first'
-    | 'bad_choice';
+    | 'bad_choice'
+    | 'bad_dungeon'
+    | 'run_active'
+    | 'no_keys'
+    | 'treasure_room'
+    | 'not_treasure'
+    | 'no_run'
+    | 'stale_battle'
+    | 'bad_run';
   message: string;
   suggestion?: string;
 }
@@ -341,4 +349,91 @@ export interface TavernRetreatDto {
   levelBefore: number;
   levelAfter: number;
   tavern: TavernDto;
+}
+
+// ─── Dungeons ───────────────────────────────────────────────────────────────
+
+/** Mirrors game-data RoomKind. */
+export type DungeonRoomKindDto = 'normal' | 'elite' | 'random' | 'miniboss' | 'treasure' | 'boss';
+
+export interface DungeonCardDto {
+  key: string;
+  name: string;
+  emoji: string;
+  levels: [number, number];
+  blurb: string;
+  enemyFamily: string;
+  bossName: string;
+  /** Hero level needed to enter. */
+  unlockLevel: number;
+  /** False for dungeons on the roadmap that have no rooms yet. */
+  playable: boolean;
+  locked: boolean;
+  /** Runs that reached the end. */
+  clears: number;
+  /** The boss's daily chest hasn't been opened today. */
+  chestReady: boolean;
+  /** The loot collection: items found here at least once, of all it can drop. */
+  loot: { found: string[]; total: number };
+}
+
+export interface DungeonRoomDto {
+  id: string;
+  kind: DungeonRoomKindDto;
+  name: string;
+  description: string;
+  level: number;
+  /** Enemy display names (empty for treasure rooms). */
+  enemies: string[];
+}
+
+export interface DungeonRunDto {
+  id: string;
+  dungeon: string;
+  /** active → cleared | failed | abandoned */
+  status: 'active' | 'cleared' | 'failed' | 'abandoned';
+  level: number;
+  intro: boolean;
+  rooms: DungeonRoomDto[];
+  /** Index of the room to play next (rooms.length once cleared). */
+  room: number;
+  defeats: number;
+  retriesLeft: number;
+}
+
+/** GET /characters/:id/dungeons */
+export interface DungeonsDto {
+  /**
+   * Keys as of `at`; one comes back every `regenMinutes` while below `max`. `nextAt` is when the
+   * next one arrives (null when full).
+   */
+  keys: { value: number; at: string; max: number; regenMinutes: number; nextAt: string | null };
+  /** The next run is the hero's first: free and short. */
+  introFree: boolean;
+  dungeons: DungeonCardDto[];
+  run: DungeonRunDto | null;
+  hero: HeroDto;
+  serverTime: string;
+}
+
+/** POST /characters/:id/dungeons/fight */
+export interface DungeonFightStartDto<HeroSpec = Record<string, unknown>> extends BattleStartDto<HeroSpec> {
+  run: DungeonRunDto;
+}
+
+/** POST /characters/:id/dungeons/fight/:battleId/finish and POST /characters/:id/dungeons/open */
+export interface DungeonRoomResultDto {
+  /** null for a treasure room. */
+  battleId: string | null;
+  outcome: 'victory' | 'defeat' | 'timeout';
+  /** next: on to the next room. cleared: that was the boss. retry: lost, may fight again. failed: the run is over. */
+  status: 'next' | 'cleared' | 'retry' | 'failed';
+  rewards: BattleRewardsDto | null;
+  /** The boss's daily chest opened (its items are in rewards). */
+  chest: boolean;
+  /** Items found here for the first time. */
+  discovered: string[];
+  levelBefore: number;
+  levelAfter: number;
+  dungeons: DungeonsDto;
 }

@@ -66,6 +66,11 @@ model Character {
   freeRerollDay       String?
   /// Adventures finished (won or retreated): new heroes travel faster for the first few.
   adventuresCompleted Int       @default(0)
+  /// Dungeon keys (0..3) as of dungeonKeysAt; they regenerate over time (game-data keysNow).
+  dungeonKeys         Int       @default(3)
+  dungeonKeysAt       DateTime  @default(now())
+  /// Item ids ever found in a dungeon: the loot collection ("8/12 discovered").
+  dungeonLoot         String[]  @default([])
   /// Set when the player deletes the hero: restorable for 7 days (name and slot stay reserved), then purged.
   deletedAt           DateTime?
   createdAt           DateTime  @default(now())
@@ -74,6 +79,7 @@ model Character {
   items      ItemInstance[]
   battles    Battle[]
   adventures Adventure[]
+  dungeonRuns DungeonRun[]
 
   @@index([accountId])
 }
@@ -154,4 +160,35 @@ model Adventure {
   finishedAt     DateTime?
 
   @@index([characterId, status])
+}
+
+/// A dungeon run: rooms fought one after another, progress saved after each (docs/dungeon-spec.md).
+/// Dungeon and room content comes from @slightly-heroic/game-data (dungeons.ts).
+model DungeonRun {
+  id          String    @id @default(uuid()) @db.Uuid
+  characterId String    @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  dungeon     String
+  /// active → cleared | failed | abandoned. One active run per hero.
+  status      String    @default("active")
+  /// The run level: the hero's level clamped to the dungeon's bracket, frozen at entry.
+  level       Int
+  /// The hero's first run: the short intro layout.
+  intro       Boolean   @default(false)
+  /// No key was spent (the intro run).
+  free        Boolean   @default(false)
+  /// Room ids in order, picked at entry (the random-encounter room is rolled then).
+  rooms       String[]
+  /// Index into rooms of the room to play next (rooms.length once cleared).
+  room        Int       @default(0)
+  defeats     Int       @default(0)
+  /// The current or last fight (a Battle with encounter "dungeon:<dungeon>:<room>").
+  battleId    String?   @db.Uuid
+  /// The game day the boss's daily chest was opened by this run.
+  chestDay    String?
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([characterId, status])
+  @@index([characterId, dungeon, chestDay])
 }
