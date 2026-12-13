@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BARKEEP_LINES, TEMPLATE_BY_ID, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
 import type { TavernDto } from '@slightly-heroic/shared';
@@ -13,6 +13,7 @@ import { AdventureOutcome } from './AdventureOutcome';
 import { Hourglass, OfferCard, RoadCard } from './cards';
 import { GiverOnStage, QuestDetails } from './QuestDetails';
 import { TavernStage } from './TavernStage';
+import { TravelPanel, TravelScene, useTravelLines } from './Travel';
 
 const SIDE = 10;
 const PANEL_PAD = 16;
@@ -39,6 +40,8 @@ export function TipsyHen() {
   const { height } = useWindowDimensions();
   const [w, setW] = useState(gameW);
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The travel view is open (over the list) while an adventure runs. */
+  const [onRoad, setOnRoad] = useState(false);
 
   useEffect(() => {
     void load(true);
@@ -52,6 +55,9 @@ export function TipsyHen() {
   const now = useServerClock(!!tavern?.active);
   const active = tavern?.active ?? null;
   const arrived = !!active && now >= Date.parse(active.arrivesAt);
+  const travelling = onRoad && !!active && !result;
+  const trip = useTravelLines(travelling ? active : null, hero, now);
+  const critterCue = useMemo(() => (trip.critter ? { key: trip.critter, id: trip.n } : null), [trip.critter, trip.n]);
   const open = tavern?.offers.find((o) => o.id === openId) ?? null;
 
   // Gunther comments on whatever just happened.
@@ -63,7 +69,10 @@ export function TipsyHen() {
 
   const start = async () => {
     if (!open) return;
-    if (await accept(open.id)) setOpenId(null);
+    if (await accept(open.id)) {
+      setOpenId(null);
+      setOnRoad(true);
+    }
   };
   const explainHourglass = () =>
     toast(
@@ -75,13 +84,17 @@ export function TipsyHen() {
   return (
     <View style={styles.root} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={[styles.body, { paddingTop: insets.top, paddingBottom: insets.bottom + 6 }]}>
-        <TavernStage w={w} h={stageH} hero={hero} line={open || result ? null : line} onGunther={pickLine} dim={!!open || !!result}>
-          {result ? (
-            <GiverOnStage giver={TEMPLATE_BY_ID[result.adventure.templateId]?.giver ?? ''} height={stageH} happy={result.fight.status === 'won'} />
-          ) : open ? (
-            <GiverOnStage giver={TEMPLATE_BY_ID[open.templateId]?.giver ?? ''} height={stageH} />
-          ) : null}
-        </TavernStage>
+        {travelling && active ? (
+          <TravelScene w={w} h={stageH} hero={hero} active={active} walking={!arrived} critterCue={critterCue} />
+        ) : (
+          <TavernStage w={w} h={stageH} hero={hero} line={open || result ? null : line} onGunther={pickLine} dim={!!open || !!result}>
+            {result ? (
+              <GiverOnStage giver={TEMPLATE_BY_ID[result.adventure.templateId]?.giver ?? ''} height={stageH} happy={result.fight.status === 'won'} />
+            ) : open ? (
+              <GiverOnStage giver={TEMPLATE_BY_ID[open.templateId]?.giver ?? ''} height={stageH} />
+            ) : null}
+          </TavernStage>
+        )}
 
         {tavern && (
           <View style={styles.hourglass}>
@@ -92,11 +105,31 @@ export function TipsyHen() {
         <View style={styles.panel}>
           <NineSlice name="sheet_parchment" />
           <View style={styles.wash} pointerEvents="none" />
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            // A new key per view, so each one opens scrolled to the top.
+            key={travelling ? 'road' : result ? 'result' : open ? `details:${open.id}` : 'list'}
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+          >
             {!tavern ? (
               <Text style={styles.wait}>{status === 'error' ? "Can't reach the Tipsy Hen. The door is stuck." : 'Pushing open the door…'}</Text>
             ) : !tavern.unlocked ? (
               <Text style={styles.wait}>The Tipsy Hen opens its quest board at level {tavern.unlockLevel}.</Text>
+            ) : travelling && active ? (
+              <TravelPanel
+                active={active}
+                now={now}
+                hero={hero}
+                line={trip.text}
+                busy={busy}
+                onClose={() => setOnRoad(false)}
+                onFight={fight}
+                onRetreat={() => {
+                  setOnRoad(false);
+                  void retreat();
+                }}
+              />
             ) : result ? (
               <AdventureOutcome
                 fight={result.fight}
@@ -130,7 +163,7 @@ export function TipsyHen() {
                     active={active}
                     now={now}
                     busy={busy}
-                    onPress={() => toast(arrived ? 'You have arrived. Fight, or think better of it.' : 'The travel view is on its way. Your hero is not.')}
+                    onPress={() => setOnRoad(true)}
                     onFight={fight}
                     onRetreat={() => void retreat()}
                   />

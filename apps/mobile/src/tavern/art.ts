@@ -43,6 +43,92 @@ export const TAVERN_UI = {
   hourglassEmpty: require('../../assets/ui/tavern/hourglass_empty.png') as ImageSourcePropType,
   clock: require('../../assets/ui/tavern/clock.png') as ImageSourcePropType,
   gearChance: require('../../assets/ui/tavern/gear_chance.png') as ImageSourcePropType,
+  /** 128 × 48, two prints: the route between the tavern and the destination. */
+  footprints: require('../../assets/ui/tavern/footprints.png') as ImageSourcePropType,
+  /** 160 × 180 ring with a point; the hero's head goes inside. */
+  pin: require('../../assets/ui/tavern/pin.png') as ImageSourcePropType,
+  tavernIcon: require('../../assets/art/locations/tavern_icon.png') as ImageSourcePropType,
+};
+
+export interface RoadArt {
+  /** 1290 × 1180, still. */
+  sky: ImageSourcePropType;
+  /** 2580 × 1180 seamless strips, scrolled at 0.15×, 0.4× and 1×. */
+  far: ImageSourcePropType;
+  mid: ImageSourcePropType;
+  near: ImageSourcePropType;
+  /** 2580 × 260, along the bottom, at 1×. */
+  ground: ImageSourcePropType;
+  arrival: ImageSourcePropType;
+  icon: ImageSourcePropType;
+}
+
+/** Per location key (game-data LOCATIONS). Metro needs literal require paths. */
+export const ROAD_ART: Record<string, RoadArt> = {
+  sewers: {
+    sky: require('../../assets/art/locations/sewers/travel_sky.jpg'),
+    far: require('../../assets/art/locations/sewers/travel_far.png'),
+    mid: require('../../assets/art/locations/sewers/travel_mid.png'),
+    near: require('../../assets/art/locations/sewers/travel_near.png'),
+    ground: require('../../assets/art/locations/sewers/travel_ground.png'),
+    arrival: require('../../assets/art/locations/sewers/arrival.jpg'),
+    icon: require('../../assets/art/locations/sewers/icon.png'),
+  },
+  market: {
+    sky: require('../../assets/art/locations/market/travel_sky.jpg'),
+    far: require('../../assets/art/locations/market/travel_far.png'),
+    mid: require('../../assets/art/locations/market/travel_mid.png'),
+    near: require('../../assets/art/locations/market/travel_near.png'),
+    ground: require('../../assets/art/locations/market/travel_ground.png'),
+    arrival: require('../../assets/art/locations/market/arrival.jpg'),
+    icon: require('../../assets/art/locations/market/icon.png'),
+  },
+  farms: {
+    sky: require('../../assets/art/locations/farms/travel_sky.jpg'),
+    far: require('../../assets/art/locations/farms/travel_far.png'),
+    mid: require('../../assets/art/locations/farms/travel_mid.png'),
+    near: require('../../assets/art/locations/farms/travel_near.png'),
+    ground: require('../../assets/art/locations/farms/travel_ground.png'),
+    arrival: require('../../assets/art/locations/farms/arrival.jpg'),
+    icon: require('../../assets/art/locations/farms/icon.png'),
+  },
+  woods: {
+    sky: require('../../assets/art/locations/woods/travel_sky.jpg'),
+    far: require('../../assets/art/locations/woods/travel_far.png'),
+    mid: require('../../assets/art/locations/woods/travel_mid.png'),
+    near: require('../../assets/art/locations/woods/travel_near.png'),
+    ground: require('../../assets/art/locations/woods/travel_ground.png'),
+    arrival: require('../../assets/art/locations/woods/arrival.jpg'),
+    icon: require('../../assets/art/locations/woods/icon.png'),
+  },
+  bridge: {
+    sky: require('../../assets/art/locations/bridge/travel_sky.jpg'),
+    far: require('../../assets/art/locations/bridge/travel_far.png'),
+    mid: require('../../assets/art/locations/bridge/travel_mid.png'),
+    near: require('../../assets/art/locations/bridge/travel_near.png'),
+    ground: require('../../assets/art/locations/bridge/travel_ground.png'),
+    arrival: require('../../assets/art/locations/bridge/arrival.jpg'),
+    icon: require('../../assets/art/locations/bridge/icon.png'),
+  },
+  quarry: {
+    sky: require('../../assets/art/locations/quarry/travel_sky.jpg'),
+    far: require('../../assets/art/locations/quarry/travel_far.png'),
+    mid: require('../../assets/art/locations/quarry/travel_mid.png'),
+    near: require('../../assets/art/locations/quarry/travel_near.png'),
+    ground: require('../../assets/art/locations/quarry/travel_ground.png'),
+    arrival: require('../../assets/art/locations/quarry/arrival.jpg'),
+    icon: require('../../assets/art/locations/quarry/icon.png'),
+  },
+};
+
+export type CritterKey = 'duck' | 'goat' | 'snail' | 'pigeon';
+
+/** 320 × 320, two frames, facing left. `speed`: their own pace in design px/s on top of the road's. */
+export const CRITTERS: Record<CritterKey, { frames: ImageSourcePropType[]; speed: number; frameMs: number }> = {
+  duck: { frames: [require('../../assets/art/critters/duck_a.png'), require('../../assets/art/critters/duck_b.png')], speed: 70, frameMs: 220 },
+  goat: { frames: [require('../../assets/art/critters/goat_a.png'), require('../../assets/art/critters/goat_b.png')], speed: 0, frameMs: 900 },
+  snail: { frames: [require('../../assets/art/critters/snail_a.png'), require('../../assets/art/critters/snail_b.png')], speed: -30, frameMs: 600 },
+  pigeon: { frames: [require('../../assets/art/critters/pigeon_a.png'), require('../../assets/art/critters/pigeon_b.png')], speed: 40, frameMs: 180 },
 };
 
 /** Design-pixel placement of the scene's pieces in tavern_bg (x, y, w, h). */
