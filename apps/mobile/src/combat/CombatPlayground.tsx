@@ -17,6 +17,7 @@ import { ABILITY_RARITY, DUNGEONS, ENCOUNTERS, HERO_CLASSES, SCENARIOS, TEMPLATE
 import { heroRig as savedHeroRig } from '../character/heroRig';
 import { getBattle, useCombatStore, type Speed } from '../stores/combatStore';
 import { useHero } from '../stores/heroStore';
+import { ROAD_ART } from '../tavern/art';
 import { AdventureEnd } from './AdventureEnd';
 import { BattleResults } from './BattleResults';
 import { useDevCharacter } from '../stores/devCharacterStore';
@@ -176,7 +177,12 @@ export function CombatPlayground() {
     setFailed(true);
   };
   const images = usePartImages(onError);
-  const mine = useImage(require('../../assets/art/mine.webp'), onError);
+  // A Tavern adventure fights where it travelled to (the location's arrival scene); dungeons, in the
+  // mine. The adventure is known once the fight has started, and the loading screen waits for it.
+  const adventureTemplate = useCombatStore((s) => s.run?.adventure?.templateId);
+  const location = adventureTemplate ? TEMPLATE_BY_ID[adventureTemplate]?.location : undefined;
+  const scene = adventure ? (adventureTemplate ? (ROAD_ART[location ?? '']?.arrival ?? ROAD_ART.sewers!.arrival) : null) : require('../../assets/art/mine.webp');
+  const mine = useImage(scene, onError);
   const [fonts, fontError] = useFonts({ Bree: BreeSerif_400Regular });
   if (encounter && startError) {
     return (
@@ -189,14 +195,14 @@ export function CombatPlayground() {
   if (waiting || (!fonts && !fontError) || (!failed && (!mine || Object.values(images).some((image) => !image)))) {
     return (
       <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Text style={styles.dim}>Entering the mine…</Text>
+        <Text style={styles.dim}>{adventure ? 'Getting into position…' : 'Entering the mine…'}</Text>
       </View>
     );
   }
-  return <Battle images={failed ? null : images} mine={mine} />;
+  return <Battle images={failed ? null : images} mine={mine} cave={!adventure} />;
 }
 
-function Battle({ images, mine }: { images: Images | null; mine: SkImage | null }) {
+function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage | null; cave: boolean }) {
   const insets = useSafeAreaInsets();
   // Everything except the 10×/s cooldown clock (`now`), which only the ability bar reads.
   // Re-rendering this whole screen (and the Skia scene) on every tick was the source of the lag.
@@ -911,6 +917,7 @@ function Battle({ images, mine }: { images: Images | null; mine: SkImage | null 
             <SceneCanvas
               images={images}
               mine={mine}
+              cave={cave}
               heroRig={heroRig}
               runId={runId}
               layout={layout}
@@ -1182,6 +1189,7 @@ type ShakeTransform = SharedValue<{ translateX: number }[] | ({ translateX: numb
 const SceneCanvas = memo(function SceneCanvas({
   images,
   mine,
+  cave,
   heroRig,
   runId,
   layout,
@@ -1200,6 +1208,8 @@ const SceneCanvas = memo(function SceneCanvas({
 }: {
   images: Images | null;
   mine: SkImage | null;
+  /** The dungeon mine (lantern glow, dripping rock); off for a Tavern adventure's outdoor scene. */
+  cave: boolean;
   /** The hero dressed in the current loadout. */
   heroRig: PuppetRig;
   runId: number;
@@ -1228,7 +1238,7 @@ const SceneCanvas = memo(function SceneCanvas({
       <ArtContext.Provider value={images}>
         <Group transform={camTransform}>
           <Group transform={shakeTransform as never}>
-            <CaveBackground mine={mine} width={w} height={h} groundY={layout.groundY} clock={clock} />
+            <CaveBackground mine={mine} lanterns={cave} width={w} height={h} groundY={layout.groundY} clock={clock} />
             {everyone.map((s) => (
               <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
             ))}
@@ -1260,7 +1270,7 @@ const SceneCanvas = memo(function SceneCanvas({
               pool={fxPool}
               use={{ elements: heroClass !== 'warrior', slashes: heroClass === 'warrior', quakes: !!layout.enemies.some((e) => e.rig.tantrums), rare: fancyFx }}
             />
-            <CaveForeground width={w} height={h} clock={clock} />
+            {cave && <CaveForeground width={w} height={h} clock={clock} />}
           </Group>
         </Group>
       </ArtContext.Provider>

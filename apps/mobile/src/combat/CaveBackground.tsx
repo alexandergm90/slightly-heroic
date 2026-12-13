@@ -4,7 +4,8 @@ import { svgPath } from './paths';
 
 type Scene = { width: number; height: number; clock: SharedValue<number> };
 
-export function CaveBackground({ width, height, clock, mine }: Scene & { groundY: number; mine: SkImage | null }) {
+/** The painted scene behind a fight: the mine, or a Tavern adventure's arrival scene (same format). */
+export function CaveBackground({ width, height, clock, mine, lanterns = true }: Scene & { groundY: number; mine: SkImage | null; lanterns?: boolean }) {
   // Preserve the painted floor line on wide screens. Centre-crop the side galleries on phones.
   const h = height + 12;
   const w = Math.max(width + 24, Math.min(h * 1.65, width * 1.57));
@@ -22,9 +23,10 @@ export function CaveBackground({ width, height, clock, mine }: Scene & { groundY
           positions={[0, 0.55, 1]}
         />
       </Rect>
-      {[0.288, 0.716].map((u) => (
-        <Lantern key={u} x={x + w * u} y={h * 0.318 - 6} radius={h * 0.16} clock={clock} />
-      ))}
+      {lanterns &&
+        [0.288, 0.716].map((u) => (
+          <Lantern key={u} x={x + w * u} y={h * 0.318 - 6} radius={h * 0.16} clock={clock} />
+        ))}
     </Group>
   );
 }
