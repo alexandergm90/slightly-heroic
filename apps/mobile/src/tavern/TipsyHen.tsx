@@ -9,9 +9,9 @@ import { useToast } from '../game/toast';
 import { BREE, C } from '../intro/palette';
 import { useHero } from '../stores/heroStore';
 import { useTavern, type LastOutcome } from '../stores/tavernStore';
-import { AdventureOutcome } from './AdventureOutcome';
+import { AdventureOutcome, OutcomeActions } from './AdventureOutcome';
 import { Hourglass, OfferCard, RoadCard } from './cards';
-import { GiverOnStage, QuestDetails } from './QuestDetails';
+import { GiverOnStage, QuestDetails, StartButton } from './QuestDetails';
 import { useServerClock } from './clock';
 import { TavernStage } from './TavernStage';
 import { TravelPanel, TravelScene, useTravelLines } from './Travel';
@@ -111,7 +111,8 @@ export function TipsyHen() {
             key={travelling ? 'road' : result ? 'result' : open ? `details:${open.id}` : 'list'}
             style={{ flex: 1 }}
             contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}
+            // Some views run longer than the panel: show that there's more below.
+            showsVerticalScrollIndicator
           >
             {!tavern ? (
               <Text style={styles.wait}>{status === 'error' ? "Can't reach the Tipsy Hen. The door is stuck." : 'Pushing open the door…'}</Text>
@@ -132,30 +133,9 @@ export function TipsyHen() {
                 }}
               />
             ) : result ? (
-              <AdventureOutcome
-                fight={result.fight}
-                adventure={result.adventure}
-                busy={busy}
-                onDone={dismissResult}
-                onRetry={() => {
-                  dismissResult();
-                  fight();
-                }}
-                onRetreat={() => {
-                  dismissResult();
-                  void retreat();
-                }}
-              />
+              <AdventureOutcome fight={result.fight} adventure={result.adventure} />
             ) : open && hero ? (
-              <QuestDetails
-                offer={open}
-                heroLevel={hero.level}
-                minutesLeft={tavern.hourglass.minutes}
-                busyOnRoad={!!active}
-                busy={busy}
-                onStart={() => void start()}
-                onClose={() => setOpenId(null)}
-              />
+              <QuestDetails offer={open} heroLevel={hero.level} onClose={() => setOpenId(null)} />
             ) : (
               <>
                 <Text style={styles.heading}>Adventures</Text>
@@ -188,6 +168,28 @@ export function TipsyHen() {
               </>
             )}
           </ScrollView>
+          {tavern?.unlocked && !travelling && result ? (
+            <View style={styles.footer}>
+              <OutcomeActions
+                fight={result.fight}
+                adventure={result.adventure}
+                busy={busy}
+                onDone={dismissResult}
+                onRetry={() => {
+                  dismissResult();
+                  fight();
+                }}
+                onRetreat={() => {
+                  dismissResult();
+                  void retreat();
+                }}
+              />
+            </View>
+          ) : tavern?.unlocked && !travelling && open ? (
+            <View style={styles.footer}>
+              <StartButton offer={open} minutesLeft={tavern.hourglass.minutes} busyOnRoad={!!active} busy={busy} onStart={() => void start()} />
+            </View>
+          ) : null}
         </View>
       </View>
     </View>
@@ -224,9 +226,10 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#1a0f0a', overflow: 'hidden' },
   body: { flex: 1, gap: 8 },
   hourglass: { marginHorizontal: SIDE + 6 },
-  panel: { flex: 1, marginHorizontal: SIDE, paddingHorizontal: PANEL_PAD, paddingTop: PANEL_PAD - 2, paddingBottom: PANEL_PAD - 6 },
+  panel: { flex: 1, marginHorizontal: SIDE, paddingHorizontal: PANEL_PAD + 2, paddingTop: PANEL_PAD, paddingBottom: PANEL_PAD - 2 },
   wash: { position: 'absolute', left: 12, right: 12, top: 12, bottom: 12, borderRadius: 6, backgroundColor: '#f6ead0', opacity: 0.4 },
-  content: { gap: 10, paddingBottom: 10, paddingTop: 4 },
+  content: { gap: 14, paddingBottom: 12, paddingTop: 10, paddingHorizontal: 6 },
+  footer: { paddingTop: 10, paddingHorizontal: 6, paddingBottom: 4, borderTopWidth: 1.5, borderTopColor: '#a8865a66' },
   heading: { fontFamily: BREE, fontSize: 13, color: C.muted, textTransform: 'uppercase', letterSpacing: 1 },
   wait: { fontFamily: BREE, fontSize: 14, color: C.inkSoft, textAlign: 'center', paddingVertical: 18 },
   reroll: { height: 46, alignSelf: 'center', minWidth: 200, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center', marginTop: 2 },

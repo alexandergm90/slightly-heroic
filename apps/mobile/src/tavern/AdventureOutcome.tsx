@@ -19,21 +19,7 @@ import { GiverBadge } from './cards';
  * loot (tap to inspect). A defeat with a retry left: what went wrong and the two ways on. The last
  * defeat: the consolation 30% and a title for the occasion.
  */
-export function AdventureOutcome({
-  fight,
-  adventure,
-  onDone,
-  onRetry,
-  onRetreat,
-  busy,
-}: {
-  fight: TavernFightResultDto;
-  adventure: ActiveAdventureDto;
-  onDone: () => void;
-  onRetry: () => void;
-  onRetreat: () => void;
-  busy: boolean;
-}) {
+export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResultDto; adventure: ActiveAdventureDto }) {
   const hero = useHero((s) => s.hero);
   const [inspect, setInspect] = useState<OwnedItemDto | null>(null);
   const [title] = useState(() => DEFEAT_TITLES[Math.floor(Math.random() * DEFEAT_TITLES.length)]!);
@@ -42,7 +28,6 @@ export function AdventureOutcome({
   const won = fight.status === 'won';
   const retry = fight.status === 'retry';
   const rewards = fight.rewards;
-  const keep = adventure.rewards;
 
   return (
     <View style={styles.root}>
@@ -107,20 +92,38 @@ export function AdventureOutcome({
         </View>
       )}
 
-      {retry ? (
-        <View style={{ gap: 8 }}>
-          <Text style={styles.small}>
-            One more go is free. Or walk away with {compactBalance(Math.floor(keep.xp * 0.3))} XP and {compactBalance(Math.floor(keep.gold * 0.3))} gold.
-          </Text>
-          <View style={styles.buttons}>
-            <Btn label="↺ Try again" primary disabled={busy} onPress={onRetry} />
-            <Btn label="Retreat" disabled={busy} onPress={onRetreat} />
-          </View>
-        </View>
-      ) : (
-        <Btn label="Back to the Tipsy Hen" primary onPress={onDone} />
-      )}
       {inspect && hero && <ItemSheet owned={inspect} hero={hero} onClose={() => setInspect(null)} />}
+    </View>
+  );
+}
+
+/** The ways on from an outcome, pinned under the panel so they never scroll away. */
+export function OutcomeActions({
+  fight,
+  adventure,
+  onDone,
+  onRetry,
+  onRetreat,
+  busy,
+}: {
+  fight: TavernFightResultDto;
+  adventure: ActiveAdventureDto;
+  onDone: () => void;
+  onRetry: () => void;
+  onRetreat: () => void;
+  busy: boolean;
+}) {
+  const keep = adventure.rewards;
+  if (fight.status !== 'retry') return <Btn label="Back to the Tipsy Hen" primary onPress={onDone} />;
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.small}>
+        One more go is free. Or walk away with {compactBalance(Math.floor(keep.xp * 0.3))} XP and {compactBalance(Math.floor(keep.gold * 0.3))} gold.
+      </Text>
+      <View style={styles.buttons}>
+        <Btn label="↺ Try again" primary disabled={busy} onPress={onRetry} />
+        <Btn label="Retreat" disabled={busy} onPress={onRetreat} />
+      </View>
     </View>
   );
 }
@@ -142,10 +145,10 @@ function Btn({ label, onPress, primary, disabled }: { label: string; onPress: ()
 const shadow = { textShadowColor: '#120c0a', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } };
 
 const styles = StyleSheet.create({
-  root: { gap: 12 },
-  stamp: { alignSelf: 'center', width: 260, height: 86, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
-  stampText: { fontFamily: BREE, fontSize: 30, textAlign: 'center', ...shadow },
-  title: { fontFamily: BREE, fontSize: 19, color: C.ink, textAlign: 'center' },
+  root: { gap: 10 },
+  stamp: { alignSelf: 'center', width: 210, height: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 26 },
+  stampText: { fontFamily: BREE, fontSize: 24, textAlign: 'center', ...shadow },
+  title: { fontFamily: BREE, fontSize: 18, color: C.ink, textAlign: 'center', marginTop: -2 },
   quote: { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 10, borderRadius: 10, backgroundColor: '#5a3a2214' },
   who: { fontFamily: BREE, fontSize: 13, color: C.inkSoft },
   says: { fontFamily: BREE, fontSize: 14.5, color: C.ink, fontStyle: 'italic' },
@@ -160,6 +163,6 @@ const styles = StyleSheet.create({
   lootItem: { width: 78, alignItems: 'center', gap: 4 },
   lootName: { fontFamily: BREE, fontSize: 12, textAlign: 'center' },
   buttons: { flexDirection: 'row', gap: 10 },
-  btn: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
+  btn: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
   btnText: { fontFamily: BREE, fontSize: 17, color: C.cream, ...shadow },
 });

@@ -6,6 +6,7 @@ import { compactBalance } from '../game/hudValues';
 import { STAT_ICON } from '../gear/art';
 import { BREE, C } from '../intro/palette';
 import { GIVER_COLOR, GIVER_PORTRAIT, RIBBON, TAVERN_UI } from './art';
+import type { TipItem } from './Tips';
 
 /** "10 s", "3 min", "1 h 5 min". */
 export function duration(seconds: number): string {
@@ -45,11 +46,41 @@ export function Ribbon({ spec, style }: { spec: Specialization; style?: object }
   return (
     <View style={[styles.ribbon, style]}>
       <Image source={r.art} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="stretch" />
-      <Text style={[styles.ribbonText, { color: r.fg }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+      <Text style={[styles.ribbonText, { color: r.fg }]} numberOfLines={1}>
         {SPECIALIZATION_INFO[spec].label}
       </Text>
     </View>
   );
+}
+
+/** What each reward means, for the tap-to-explain notes. */
+export function rewardTips(rewards: AdventureRewardsPreviewDto): TipItem[] {
+  const pct = Math.round(rewards.gearChance * 100);
+  const size = 24;
+  return [
+    {
+      key: 'xp',
+      label: `${compactBalance(rewards.xp)} XP`,
+      tip: 'Experience for your hero. Fill the bar at the top to reach the next level.',
+      node: <Reward icon={STAT_ICON.xp} text={`${compactBalance(rewards.xp)} XP`} size={size} />,
+    },
+    {
+      key: 'gold',
+      label: `${compactBalance(rewards.gold)} gold`,
+      tip: 'Paid on victory. Spend it at the Smithy and the Market, or on rerolling offers.',
+      node: <Reward icon={STAT_ICON.gold} text={compactBalance(rewards.gold)} size={size} />,
+    },
+    ...(rewards.gearChance > 0
+      ? [
+          {
+            key: 'gear',
+            label: `${pct}% gear chance`,
+            tip: `A ${pct}% chance the giver throws in a piece of gear for your class when you win. Longer and Well-equipped adventures raise it.`,
+            node: <Reward icon={TAVERN_UI.gearChance} text={`${pct}%`} size={size} soft />,
+          },
+        ]
+      : []),
+  ];
 }
 
 /** XP, gold and gear chance, in a row. */
@@ -81,7 +112,7 @@ export function OfferCard({ offer, onPress, locked }: { offer: AdventureOfferDto
       accessibilityRole="button"
       accessibilityLabel={`${t?.title ?? 'Adventure'}, ${offer.minutes} minutes, ${offer.rewards.xp} XP, ${offer.rewards.gold} gold`}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, locked && { opacity: 0.72 }, pressed && { transform: [{ scale: 0.985 }] }]}
+      style={({ pressed }) => [styles.card, RIBBON[offer.specialization as Specialization] && styles.cardRibboned, locked && { opacity: 0.72 }, pressed && { transform: [{ scale: 0.985 }] }]}
     >
       <NineSlice name="card_hero" />
       <GiverBadge giver={t?.giver ?? ''} size={52} />
@@ -192,12 +223,14 @@ const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffs
 const styles = StyleSheet.create({
   medallion: { alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: C.ink },
   medallionText: { fontFamily: BREE, color: C.cream, ...shadow },
-  ribbon: { width: 116, height: 30, paddingLeft: 30, paddingRight: 14, paddingBottom: 2, justifyContent: 'center' },
-  ribbonText: { fontFamily: BREE, fontSize: 11.5, ...shadow, textShadowColor: '#00000055' },
+  ribbon: { width: 128, height: 30, paddingLeft: 30, paddingRight: 16, paddingBottom: 2, justifyContent: 'center' },
+  ribbonText: { fontFamily: BREE, fontSize: 11, ...shadow, textShadowColor: '#00000055' },
   rewards: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   reward: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   rewardText: { fontFamily: BREE, color: C.ink },
   card: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, minHeight: 74 },
+  // The ribbon hangs over the top edge: start the content below it, clear of the clock.
+  cardRibboned: { paddingTop: 24 },
   cardBody: { flex: 1, gap: 4 },
   cardTitle: { fontFamily: BREE, fontSize: 16, color: C.ink },
   cardTime: { alignItems: 'center', minWidth: 52 },
@@ -205,7 +238,7 @@ const styles = StyleSheet.create({
   time: { fontFamily: BREE, fontSize: 13.5, color: C.ink },
   costRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   cost: { fontFamily: BREE, fontSize: 10.5, color: C.muted },
-  cardRibbon: { position: 'absolute', top: -12, right: 6 },
+  cardRibbon: { position: 'absolute', top: -8, right: 6 },
   road: { paddingHorizontal: 12, paddingVertical: 11, gap: 7 },
   roadGlow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, margin: 3, borderRadius: 10, borderWidth: 2.5, borderColor: C.gold },
   roadTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },

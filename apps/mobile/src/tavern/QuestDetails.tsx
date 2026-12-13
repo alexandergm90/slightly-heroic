@@ -13,10 +13,10 @@ import {
 import type { AdventureOfferDto } from '@slightly-heroic/shared';
 import { ui } from '../combat/art/ui';
 import { fillImage, NineSlice } from '../combat/NineSlice';
-import { STAT_ICON } from '../gear/art';
 import { BREE, C } from '../intro/palette';
-import { ENEMY_PORTRAIT, GIVER_POSE, TAVERN_ART } from './art';
-import { duration, GiverBadge, Ribbon, RewardRow } from './cards';
+import { ENEMY_PORTRAIT, GIVER_POSE, TAVERN_ART, TAVERN_UI } from './art';
+import { duration, GiverBadge, Ribbon, rewardTips } from './cards';
+import { TipRow } from './Tips';
 
 /** Over the dimmed tavern: whoever is asking (or thanking you), with their name plate. */
 export function GiverOnStage({ giver: key, height, happy }: { giver: string; height: number; happy?: boolean }) {
@@ -43,31 +43,12 @@ export function GiverOnStage({ giver: key, height, happy }: { giver: string; hei
 }
 
 /** What the giver wants, who's in the way, and what it pays. */
-export function QuestDetails({
-  offer,
-  heroLevel,
-  minutesLeft,
-  busyOnRoad,
-  busy,
-  onStart,
-  onClose,
-}: {
-  offer: AdventureOfferDto;
-  heroLevel: number;
-  minutesLeft: number;
-  /** Another adventure is under way. */
-  busyOnRoad: boolean;
-  busy: boolean;
-  onStart: () => void;
-  onClose: () => void;
-}) {
+export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOfferDto; heroLevel: number; onClose: () => void }) {
   const t = TEMPLATE_BY_ID[offer.templateId];
   if (!t) return null;
   const spec = offer.specialization as Specialization;
   const encounter = adventureEncounter({ templateId: t.id, tier: offer.tier as AdventureTier, specialization: spec }, heroLevel);
   const foes = countFoes(t.enemies);
-  const short = minutesLeft < offer.minutes;
-  const blocked = busyOnRoad || short;
   const shortened = offer.travelSeconds < offer.minutes * 60;
 
   return (
@@ -80,11 +61,28 @@ export function QuestDetails({
         </Pressable>
       </View>
       <Text style={styles.desc}>{t.description}</Text>
-      <View style={styles.chips}>
-        <Chip text={`📍 ${LOCATIONS[t.location]?.name ?? t.location}`} />
-        <Chip text={`🕑 ${shortened ? duration(offer.travelSeconds) : `${offer.minutes} min`}`} />
-        {spec !== 'dangerous' && <Ribbon spec={spec} />}
-      </View>
+      <TipRow
+        gap={4}
+        items={[
+          {
+            key: 'where',
+            label: LOCATIONS[t.location]?.name ?? t.location,
+            tip: 'Where the trouble is. Your hero walks there, then fights whatever is waiting.',
+            node: <Chip text={`📍 ${LOCATIONS[t.location]?.name ?? t.location}`} />,
+          },
+          {
+            key: 'time',
+            label: shortened ? `${duration(offer.travelSeconds)} walk (costs ${offer.minutes} min)` : `${offer.minutes} min walk`,
+            tip: shortened
+              ? `New heroes get a shortcut: ${duration(offer.travelSeconds)} instead of ${offer.minutes} min for their first few adventures. It still uses ${offer.minutes} min of Adventure Time.`
+              : `Travel time. It uses ${offer.minutes} min of today's Adventure Time.`,
+            node: <Chip text={`🕑 ${shortened ? duration(offer.travelSeconds) : `${offer.minutes} min`}`} />,
+          },
+          ...(spec !== 'dangerous' && spec !== 'standard'
+            ? [{ key: 'spec', label: SPECIALIZATION_INFO[spec].label, tip: `${SPECIALIZATION_INFO[spec].blurb} on this one.`, node: <Ribbon spec={spec} /> }]
+            : []),
+        ]}
+      />
 
       <Text style={styles.section}>Foes</Text>
       {foes.map(([key, n]) => (
@@ -105,8 +103,31 @@ export function QuestDetails({
       </View>
 
       <Text style={styles.section}>Rewards</Text>
-      <RewardRow rewards={offer.rewards} size={24} />
+      <TipRow items={rewardTips(offer.rewards)} gap={12} />
+      <Text style={styles.hint}>Tap a reward to see what it does.</Text>
+    </View>
+  );
+}
 
+/** Start Adventure, pinned under the details so it never scrolls away. */
+export function StartButton({
+  offer,
+  minutesLeft,
+  busyOnRoad,
+  busy,
+  onStart,
+}: {
+  offer: AdventureOfferDto;
+  minutesLeft: number;
+  /** Another adventure is under way. */
+  busyOnRoad: boolean;
+  busy: boolean;
+  onStart: () => void;
+}) {
+  const short = minutesLeft < offer.minutes;
+  const blocked = busyOnRoad || short;
+  return (
+    <View style={{ gap: 4 }}>
       <Pressable
         accessibilityRole="button"
         disabled={blocked || busy}
@@ -116,7 +137,7 @@ export function QuestDetails({
         <NineSlice name="cc_begin" />
         <Text style={styles.startText}>Start Adventure</Text>
         <View style={styles.startCost}>
-          <Image source={STAT_ICON.speed} style={{ width: 20, height: 20 }} />
+          <Image source={TAVERN_UI.hourglass} style={{ width: 20, height: 20 }} />
           <Text style={styles.startText}>{offer.minutes} min</Text>
         </View>
       </Pressable>
@@ -150,7 +171,6 @@ const styles = StyleSheet.create({
   close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   closeX: { fontFamily: BREE, fontSize: 18, color: C.cream, ...shadow },
   desc: { fontFamily: BREE, fontSize: 14.5, color: C.inkSoft, lineHeight: 20 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   chip: {
     fontFamily: BREE,
     fontSize: 12.5,
@@ -172,7 +192,8 @@ const styles = StyleSheet.create({
   diffChip: { fontFamily: BREE, fontSize: 12, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 8, overflow: 'hidden', color: C.cream },
   diffNormal: { backgroundColor: '#3f7f3a' },
   diffDanger: { backgroundColor: '#b0302a' },
-  start: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 8 },
+  hint: { fontFamily: BREE, fontSize: 12, color: C.muted, fontStyle: 'italic' },
+  start: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
   startText: { fontFamily: BREE, fontSize: 18, color: C.cream, ...shadow },
   startCost: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 12, borderLeftWidth: 1.5, borderLeftColor: '#fff4dc66' },
   why: { fontFamily: BREE, fontSize: 12.5, color: '#a0402a', textAlign: 'center' },

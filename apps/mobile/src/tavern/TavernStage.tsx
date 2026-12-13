@@ -99,19 +99,29 @@ export function TavernStage({
           key={line.text}
           entering={FadeIn.duration(220)}
           exiting={FadeOut.duration(200)}
-          style={[styles.bubbleWrap, { left: 12, top: Math.max(58, (TAVERN_LAYOUT.gunther[1] - cropTop) * s - 70), maxWidth: w * 0.62 }]}
+          style={[styles.bubbleWrap, bubbleAt(w, s, cropTop)]}
           pointerEvents="none"
         >
+          <View style={styles.bubbleTail} />
           <View style={styles.bubble}>
-            <Text style={styles.bubbleName}>Gunther</Text>
             <Text style={styles.bubbleText}>{line.text}</Text>
           </View>
-          <View style={styles.bubbleTail} />
         </Animated.View>
       )}
       {children}
     </View>
   );
+}
+
+/**
+ * Gunther's speech bubble sits beside his head, its tail at his mouth, so it covers neither his
+ * face nor the hero. Kept narrow: the lines are short.
+ */
+function bubbleAt(w: number, s: number, cropTop: number) {
+  const [gx, gy, gw, gh] = TAVERN_LAYOUT.gunther;
+  const mouthY = (gy + gh * 0.36 - cropTop) * s;
+  const left = (gx + gw * 0.76) * s;
+  return { left, top: Math.max(6, mouthY - 22), width: Math.min(210, w * 0.5) };
 }
 
 const AMBIENT_MIN_MS = 8_000;
@@ -240,24 +250,26 @@ function HeroOnRug({ hero, x, y, scale }: { hero: HeroDto | null; x: number; y: 
 
 const styles = StyleSheet.create({
   stage: { overflow: 'hidden', backgroundColor: '#2a1810' },
-  bubbleWrap: { position: 'absolute', alignItems: 'flex-start' },
+  bubbleWrap: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-start' },
   bubble: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 14,
+    flexShrink: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
     backgroundColor: C.cream,
     borderWidth: 2,
     borderColor: '#3b2716',
   },
-  bubbleName: { fontFamily: BREE, fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: 0.8 },
-  bubbleText: { fontFamily: BREE, fontSize: 13.5, color: C.ink, lineHeight: 18 },
+  bubbleText: { fontFamily: BREE, fontSize: 12.5, color: C.ink, lineHeight: 16 },
+  // A diamond tucked under the bubble's left edge, showing two borders: a tail pointing left.
   bubbleTail: {
     width: 12,
     height: 12,
-    marginTop: -7,
-    marginLeft: 30,
+    marginTop: 16,
+    marginRight: -7,
+    zIndex: 1,
     backgroundColor: C.cream,
-    borderRightWidth: 2,
+    borderLeftWidth: 2,
     borderBottomWidth: 2,
     borderColor: '#3b2716',
     transform: [{ rotate: '45deg' }],
