@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { fillImage, NineSlice } from '../combat/NineSlice';
 import { ui } from '../combat/art/ui';
-import { BREE, C } from '../intro/palette';
+import { BREE, C, onGoldShadow } from '../intro/palette';
 import { useGameInsets } from './insets';
 
 const BG = require('../../assets/art/town/town_backdrop.jpg');
@@ -97,5 +97,5 @@ const styles = StyleSheet.create({
   section: { fontFamily: BREE, fontSize: 13, color: C.muted, textTransform: 'uppercase', letterSpacing: 1, marginTop: 6 },
   para: { fontFamily: BREE, fontSize: 15, color: C.inkSoft, lineHeight: 21 },
   big: { height: 54, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
-  bigText: { fontFamily: BREE, fontSize: 19, color: C.cream, ...shadow },
+  bigText: { fontFamily: BREE, fontSize: 19, color: C.onGold, ...onGoldShadow },
 });

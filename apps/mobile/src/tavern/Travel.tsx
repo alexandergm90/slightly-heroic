@@ -11,7 +11,7 @@ import { compactBalance } from '../game/hudValues';
 import { ArtContext, Bust, Puppet } from '../combat/Puppet';
 import { heroRig } from '../character/heroRig';
 import { useSharedPartImages } from '../game/partImages';
-import { BREE, C } from '../intro/palette';
+import { BREE, C, onGoldShadow } from '../intro/palette';
 import { useFrame } from '../intro/scene';
 import { CRITTERS, ROAD_ART, TAVERN_UI, type CritterKey } from './art';
 import { clock } from './cards';
@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
   line: { fontFamily: BREE, fontSize: 14.5, color: C.ink, textAlign: 'center', fontStyle: 'italic' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   fight: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center' },
-  fightText: { fontFamily: BREE, fontSize: 20, color: C.cream, ...shadow },
+  fightText: { fontFamily: BREE, fontSize: 20, color: C.onGold, ...onGoldShadow },
   retreat: { alignItems: 'center', paddingHorizontal: 6 },
   retreatText: { fontFamily: BREE, fontSize: 15, color: C.ink, textDecorationLine: 'underline' },
   keep: { fontFamily: BREE, fontSize: 11, color: C.muted },

@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import { Image, type ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LOCATIONS, QUEST_GIVERS, SPECIALIZATION_INFO, TEMPLATE_BY_ID, type Specialization } from '@slightly-heroic/game-data';
 import type { ActiveAdventureDto, AdventureOfferDto, AdventureRewardsPreviewDto } from '@slightly-heroic/shared';
 import { NineSlice } from '../combat/NineSlice';
 import { compactBalance } from '../game/hudValues';
 import { STAT_ICON } from '../gear/art';
-import { BREE, C } from '../intro/palette';
+import { BREE, C, onGoldShadow } from '../intro/palette';
 import { GIVER_COLOR, GIVER_PORTRAIT, RIBBON, TAVERN_UI } from './art';
 import { FatigueCost } from './fatigue';
 import type { TipItem } from './Tips';
@@ -41,15 +42,40 @@ export function GiverBadge({ giver, size }: { giver: string; size: number }) {
   );
 }
 
-export function Ribbon({ spec, style }: { spec: Specialization; style?: object }) {
+/** The ribbon art (220 × 80): emblem, a plain middle that can stretch, and the forked tail. */
+const RIBBON_ART = { w: 220, h: 80, emblem: 54, tail: 24 };
+
+/**
+ * A specialization ribbon sized to its label. Drawn in three parts so the emblem and the tail keep
+ * their shape and only the plain middle stretches (stretching the whole image widened the emblem
+ * over the first letters).
+ */
+export function Ribbon({ spec, style, height = 26 }: { spec: Specialization; style?: object; height?: number }) {
   const r = RIBBON[spec];
+  const [mid, setMid] = useState(0);
   if (!r) return null;
+  const k = height / RIBBON_ART.h;
+  const full = RIBBON_ART.w * k;
+  const left = RIBBON_ART.emblem * k;
+  const right = RIBBON_ART.tail * k;
+  const span = RIBBON_ART.w - RIBBON_ART.emblem - RIBBON_ART.tail;
+  // The middle slice, stretched to `mid` wide.
+  const stretch = mid / (span * k);
+  const piece = (w: number, x: number, scaleX: number) => (
+    <View style={{ width: w, height, overflow: 'hidden' }}>
+      <Image source={r.art} resizeMode="stretch" style={{ position: 'absolute', top: 0, left: -x * scaleX, width: full * scaleX, height }} />
+    </View>
+  );
   return (
-    <View style={[styles.ribbon, style]}>
-      <Image source={r.art} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="stretch" />
-      <Text style={[styles.ribbonText, { color: r.fg }]} numberOfLines={1}>
-        {SPECIALIZATION_INFO[spec].label}
-      </Text>
+    <View style={[styles.ribbon, { height }, style]} accessibilityLabel={SPECIALIZATION_INFO[spec].label}>
+      {piece(left, 0, 1)}
+      <View style={{ height, justifyContent: 'center' }} onLayout={(e) => setMid(e.nativeEvent.layout.width)}>
+        <View style={StyleSheet.absoluteFill}>{mid > 0 && piece(mid, left, stretch)}</View>
+        <Text style={[styles.ribbonText, { color: r.fg, fontSize: height * 0.44 }]} numberOfLines={1}>
+          {SPECIALIZATION_INFO[spec].label}
+        </Text>
+      </View>
+      {piece(right, full - right, 1)}
     </View>
   );
 }
@@ -213,8 +239,8 @@ const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffs
 const styles = StyleSheet.create({
   medallion: { alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: C.ink },
   medallionText: { fontFamily: BREE, color: C.cream, ...shadow },
-  ribbon: { width: 128, height: 30, paddingLeft: 30, paddingRight: 16, paddingBottom: 2, justifyContent: 'center' },
-  ribbonText: { fontFamily: BREE, fontSize: 11, ...shadow, textShadowColor: '#00000055' },
+  ribbon: { flexDirection: 'row', alignSelf: 'flex-start' },
+  ribbonText: { fontFamily: BREE, paddingLeft: 3, paddingRight: 2, marginTop: -1, ...shadow, textShadowColor: '#00000055' },
   rewards: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   reward: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   rewardText: { fontFamily: BREE, color: C.ink },
@@ -238,7 +264,7 @@ const styles = StyleSheet.create({
   trackFill: { height: '100%', backgroundColor: C.gold },
   roadButtons: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fight: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },
-  fightText: { fontFamily: BREE, fontSize: 18, color: C.cream, ...shadow },
+  fightText: { fontFamily: BREE, fontSize: 18, color: C.onGold, ...onGoldShadow },
   retreat: { alignItems: 'center', paddingHorizontal: 8 },
   retreatText: { fontFamily: BREE, fontSize: 15, color: C.teal, textDecorationLine: 'underline' },
   retreatSub: { fontFamily: BREE, fontSize: 10.5, color: C.muted },

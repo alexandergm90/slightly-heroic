@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
-import { BREE, C } from '../intro/palette';
+import { BREE, C, onGoldShadow } from '../intro/palette';
 import { useCombatStore } from '../stores/combatStore';
 import { colors } from '../theme';
 import { NineSlice } from './NineSlice';
@@ -52,5 +52,5 @@ const styles = StyleSheet.create({
   stampText: { fontFamily: BREE, fontSize: 40, ...shadow },
   note: { fontFamily: BREE, fontSize: 15, color: C.cream, ...shadow },
   retry: { height: 52, paddingHorizontal: 26, alignItems: 'center', justifyContent: 'center' },
-  retryText: { fontFamily: BREE, fontSize: 16, color: C.cream, ...shadow },
+  retryText: { fontFamily: BREE, fontSize: 16, color: C.onGold, ...onGoldShadow },
 });

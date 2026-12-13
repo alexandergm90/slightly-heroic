@@ -8,7 +8,7 @@ import { NineSlice } from '../combat/NineSlice';
 import { Bust } from '../combat/Puppet';
 import { CLASS_INFO, RACE_LABEL } from '../character/creation';
 import { heroRig } from '../character/heroRig';
-import { BREE, C } from '../intro/palette';
+import { BREE, C, onGoldShadow } from '../intro/palette';
 import { useHero } from '../stores/heroStore';
 import { useTownCamera } from '../town/camera';
 import { CHAT, HUD_H, NAV_H, useGameInsets, useGameWidth } from './insets';
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
   sheetTitle: { fontFamily: BREE, fontSize: 22, color: C.ink, textAlign: 'center' },
   sheetDim: { fontFamily: BREE, fontSize: 14, color: C.inkSoft, textAlign: 'center' },
   sheetBtn: { height: 52, alignItems: 'center', justifyContent: 'center' },
-  sheetBtnText: { fontFamily: BREE, fontSize: 18, color: C.cream, ...shadow },
+  sheetBtnText: { fontFamily: BREE, fontSize: 18, color: C.onGold, ...onGoldShadow },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, minHeight: 62 },
   rowPortrait: { width: 48, height: 48 },
   rowPortraitInner: { position: 'absolute', left: 4, top: 4, width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: '#2c6f69', alignItems: 'center', justifyContent: 'center' },

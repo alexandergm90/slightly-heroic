@@ -16,7 +16,7 @@ import {
 import type { AdventureOfferDto } from '@slightly-heroic/shared';
 import { ui } from '../combat/art/ui';
 import { fillImage, NineSlice } from '../combat/NineSlice';
-import { BREE, C } from '../intro/palette';
+import { BREE, C, onGoldShadow } from '../intro/palette';
 import { ENEMY_PORTRAIT, GIVER_POSE, TAVERN_ART } from './art';
 import { duration, GiverBadge, Ribbon, rewardTips } from './cards';
 import { TipRow } from './Tips';
@@ -57,7 +57,9 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
   return (
     <View style={styles.root}>
       <View style={styles.head}>
-        <Text style={styles.title}>{t.title}</Text>
+        <Text style={styles.title} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85}>
+          {t.title}
+        </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
           <Image source={ui.btn_square} style={fillImage} />
           <Text style={styles.closeX}>✕</Text>
@@ -87,33 +89,35 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
             tip: `What it takes out of your hero. Fatigue comes back down on its own, 1 point every ${FATIGUE.recoverEveryMinutes} min; the stew and levelling up help too. At ${FATIGUE.max} your hero stays in.`,
             node: <Chip text={`😓 +${offer.fatigue}`} />,
           },
-          ...(spec !== 'dangerous' && spec !== 'standard'
-            ? [{ key: 'spec', label: SPECIALIZATION_INFO[spec].label, tip: `${SPECIALIZATION_INFO[spec].blurb} on this one.`, node: <Ribbon spec={spec} /> }]
-            : []),
         ]}
       />
 
-      <Text style={styles.section}>Foes</Text>
-      {foes.map(([key, n]) => (
-        <View key={key} style={styles.foe}>
-          <View style={styles.foePortrait}>{ENEMY_PORTRAIT[key] && <Image source={ENEMY_PORTRAIT[key]} style={fillImage} resizeMode="contain" />}</View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.foeName}>
+      <View style={styles.rewardsHead}>
+        <Text style={[styles.section, { flex: 1 }]}>
+          Rewards <Text style={styles.hint}>· tap one to see what it does</Text>
+        </Text>
+        {spec !== 'dangerous' && spec !== 'standard' && (
+          <TipRow items={[{ key: 'spec', label: SPECIALIZATION_INFO[spec].label, tip: `${SPECIALIZATION_INFO[spec].blurb} on this one.`, node: <Ribbon spec={spec} height={24} /> }]} />
+        )}
+      </View>
+      <TipRow items={rewardTips(offer.rewards)} gap={12} />
+
+      <View style={styles.foesHead}>
+        <Text style={[styles.section, { flex: 1 }]}>Foes · level {encounter.level}</Text>
+        <Text style={[styles.diffChip, spec === 'dangerous' ? styles.diffDanger : styles.diffNormal]}>{spec === 'dangerous' ? 'Dangerous' : 'Normal'}</Text>
+      </View>
+      {spec === 'dangerous' && <Text style={styles.foeSub}>{SPECIALIZATION_INFO[spec].blurb}</Text>}
+      <View style={styles.foes}>
+        {foes.map(([key, n]) => (
+          <View key={key} style={styles.foe}>
+            <View style={styles.foePortrait}>{ENEMY_PORTRAIT[key] && <Image source={ENEMY_PORTRAIT[key]} style={fillImage} resizeMode="contain" />}</View>
+            <Text style={[styles.foeName, { flex: 1 }]} numberOfLines={2}>
               {ENEMIES[key].name}
               {n > 1 ? ` ×${n}` : ''}
             </Text>
-            <Text style={styles.foeSub}>Level {encounter.level}</Text>
           </View>
-        </View>
-      ))}
-      <View style={styles.difficulty}>
-        <Text style={[styles.diffChip, spec === 'dangerous' ? styles.diffDanger : styles.diffNormal]}>{spec === 'dangerous' ? 'Dangerous' : 'Normal'}</Text>
-        <Text style={styles.foeSub}>{SPECIALIZATION_INFO[spec].blurb}</Text>
+        ))}
       </View>
-
-      <Text style={styles.section}>Rewards</Text>
-      <TipRow items={rewardTips(offer.rewards)} gap={12} />
-      <Text style={styles.hint}>Tap a reward to see what it does.</Text>
     </View>
   );
 }
@@ -177,17 +181,17 @@ const styles = StyleSheet.create({
   plate: { position: 'absolute', bottom: 8, paddingHorizontal: 26, paddingVertical: 8, alignItems: 'center', maxWidth: '90%' },
   plateName: { fontFamily: BREE, fontSize: 17, color: C.ink },
   plateSub: { fontFamily: BREE, fontSize: 12, color: C.inkSoft, fontStyle: 'italic' },
-  root: { gap: 8 },
+  root: { gap: 7 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { flex: 1, fontFamily: BREE, fontSize: 22, color: C.ink },
+  title: { flex: 1, fontFamily: BREE, fontSize: 19, color: C.ink },
   close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   closeX: { fontFamily: BREE, fontSize: 18, color: C.cream, ...shadow },
-  desc: { fontFamily: BREE, fontSize: 14.5, color: C.inkSoft, lineHeight: 20 },
+  desc: { fontFamily: BREE, fontSize: 14, color: C.inkSoft, lineHeight: 19 },
   chip: {
     fontFamily: BREE,
-    fontSize: 12.5,
+    fontSize: 12,
     color: C.ink,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
     backgroundColor: '#e8d4a8',
@@ -196,17 +200,19 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   section: { fontFamily: BREE, fontSize: 12.5, color: C.muted, textTransform: 'uppercase', letterSpacing: 1, marginTop: 4 },
-  foe: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  foePortrait: { width: 48, height: 48, borderRadius: 10, backgroundColor: '#3b2716', borderWidth: 2, borderColor: C.ink, overflow: 'hidden' },
+  rewardsHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, minHeight: 26 },
+  foesHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  foes: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, columnGap: 10 },
+  foe: { flexBasis: '46%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  foePortrait: { width: 42, height: 42, borderRadius: 10, backgroundColor: '#3b2716', borderWidth: 2, borderColor: C.ink, overflow: 'hidden' },
   foeName: { fontFamily: BREE, fontSize: 16, color: C.ink },
   foeSub: { fontFamily: BREE, fontSize: 12.5, color: C.muted },
-  difficulty: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   diffChip: { fontFamily: BREE, fontSize: 12, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 8, overflow: 'hidden', color: C.cream },
   diffNormal: { backgroundColor: '#3f7f3a' },
   diffDanger: { backgroundColor: '#b0302a' },
-  hint: { fontFamily: BREE, fontSize: 12, color: C.muted, fontStyle: 'italic' },
+  hint: { fontSize: 11.5, textTransform: 'none', letterSpacing: 0, fontStyle: 'italic' },
   start: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
-  startText: { fontFamily: BREE, fontSize: 18, color: C.cream, ...shadow },
-  startCost: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 12, borderLeftWidth: 1.5, borderLeftColor: '#fff4dc66' },
+  startText: { fontFamily: BREE, fontSize: 18, color: C.onGold, ...onGoldShadow },
+  startCost: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 12, borderLeftWidth: 1.5, borderLeftColor: '#3b241040' },
   why: { fontFamily: BREE, fontSize: 12.5, color: '#a0402a', textAlign: 'center' },
 });
