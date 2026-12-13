@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { BlurMask, Canvas, LinearGradient, Oval, Rect, useClock, vec } from '@shopify/react-native-skia';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -78,6 +79,13 @@ export default function HeroPage() {
   const insets = useGameInsets();
   const [w, setW] = useState(gameW);
   const [tab, setTab] = useState<Tab>('bag');
+  // Other screens can open a tab (the Tipsy Hen's "change abilities / gear" buttons).
+  const { tab: wanted } = useLocalSearchParams<{ tab?: string }>();
+  const [lastWanted, setLastWanted] = useState<string | undefined>(undefined);
+  if (wanted !== lastWanted) {
+    setLastWanted(wanted);
+    if (wanted === 'bag' || wanted === 'stats' || wanted === 'abilities') setTab(wanted);
+  }
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<BagFilter>('all');
   const [open, setOpen] = useState<OwnedItemDto | null>(null);

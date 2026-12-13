@@ -1,8 +1,6 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  adventureEncounter,
   canAfford,
-  ENEMIES,
   FATIGUE,
   LOCATIONS,
   QUEST_GIVERS,
@@ -10,14 +8,14 @@ import {
   TEMPLATE_BY_ID,
   TIER_INFO,
   type AdventureTier,
-  type EnemyKey,
   type Specialization,
 } from '@slightly-heroic/game-data';
 import type { AdventureOfferDto } from '@slightly-heroic/shared';
 import { ui } from '../combat/art/ui';
 import { fillImage, NineSlice } from '../combat/NineSlice';
 import { BREE, C, onGoldShadow } from '../intro/palette';
-import { ENEMY_PORTRAIT, GIVER_POSE, TAVERN_ART } from './art';
+import { GIVER_POSE, TAVERN_ART } from './art';
+import { FoeList } from './Encounter';
 import { duration, GiverBadge, Ribbon, rewardTips } from './cards';
 import { TipRow } from './Tips';
 
@@ -50,8 +48,6 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
   const t = TEMPLATE_BY_ID[offer.templateId];
   if (!t) return null;
   const spec = offer.specialization as Specialization;
-  const encounter = adventureEncounter({ templateId: t.id, tier: offer.tier as AdventureTier, specialization: spec }, heroLevel);
-  const foes = countFoes(t.enemies);
   const shortened = offer.travelSeconds < TIER_INFO[offer.tier as AdventureTier].minutes * 60;
 
   return (
@@ -102,22 +98,7 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
       </View>
       <TipRow items={rewardTips(offer.rewards)} gap={12} />
 
-      <View style={styles.foesHead}>
-        <Text style={[styles.section, { flex: 1 }]}>Foes · level {encounter.level}</Text>
-        <Text style={[styles.diffChip, spec === 'dangerous' ? styles.diffDanger : styles.diffNormal]}>{spec === 'dangerous' ? 'Dangerous' : 'Normal'}</Text>
-      </View>
-      {spec === 'dangerous' && <Text style={styles.foeSub}>{SPECIALIZATION_INFO[spec].blurb}</Text>}
-      <View style={styles.foes}>
-        {foes.map(([key, n]) => (
-          <View key={key} style={styles.foe}>
-            <View style={styles.foePortrait}>{ENEMY_PORTRAIT[key] && <Image source={ENEMY_PORTRAIT[key]} style={fillImage} resizeMode="contain" />}</View>
-            <Text style={[styles.foeName, { flex: 1 }]} numberOfLines={2}>
-              {ENEMIES[key].name}
-              {n > 1 ? ` ×${n}` : ''}
-            </Text>
-          </View>
-        ))}
-      </View>
+      <FoeList templateId={t.id} tier={offer.tier} specialization={offer.specialization} level={heroLevel} />
     </View>
   );
 }
@@ -168,11 +149,6 @@ function Chip({ text }: { text: string }) {
   return <Text style={styles.chip}>{text}</Text>;
 }
 
-function countFoes(enemies: EnemyKey[]): [EnemyKey, number][] {
-  const m = new Map<EnemyKey, number>();
-  for (const e of enemies) m.set(e, (m.get(e) ?? 0) + 1);
-  return [...m.entries()];
-}
 
 const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } };
 
@@ -201,15 +177,6 @@ const styles = StyleSheet.create({
   },
   section: { fontFamily: BREE, fontSize: 12.5, color: C.muted, textTransform: 'uppercase', letterSpacing: 1, marginTop: 4 },
   rewardsHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, minHeight: 26 },
-  foesHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  foes: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, columnGap: 10 },
-  foe: { flexBasis: '46%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  foePortrait: { width: 42, height: 42, borderRadius: 10, backgroundColor: '#3b2716', borderWidth: 2, borderColor: C.ink, overflow: 'hidden' },
-  foeName: { fontFamily: BREE, fontSize: 16, color: C.ink },
-  foeSub: { fontFamily: BREE, fontSize: 12.5, color: C.muted },
-  diffChip: { fontFamily: BREE, fontSize: 12, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 8, overflow: 'hidden', color: C.cream },
-  diffNormal: { backgroundColor: '#3f7f3a' },
-  diffDanger: { backgroundColor: '#b0302a' },
   hint: { fontSize: 11.5, textTransform: 'none', letterSpacing: 0, fontStyle: 'italic' },
   start: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
   startText: { fontFamily: BREE, fontSize: 18, color: C.onGold, ...onGoldShadow },

@@ -1,25 +1,31 @@
 import { useEffect } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { ui } from '../combat/art/ui';
 import { NineSlice } from '../combat/NineSlice';
 import { BREE, C } from '../intro/palette';
 
-/** A framed XP bar that fills smoothly to `xp / need`. */
-export function XpBar({ xp, need, height = 18, label = true }: { xp: number; need: number; height?: number; label?: boolean }) {
-  const p = useSharedValue(0);
+const frac = (xp: number, need: number) => Math.max(0, Math.min(1, need > 0 ? xp / need : 0));
+
+/**
+ * A framed XP bar that fills smoothly to `xp / need`. `from` (XP) starts it part-way, so a reward
+ * screen can show the bar growing by what was just earned; `delay` (ms) waits before filling.
+ */
+export function XpBar({ xp, need, height = 18, label = true, from = 0, delay = 0, duration = 700 }: { xp: number; need: number; height?: number; label?: boolean; from?: number; delay?: number; duration?: number }) {
+  const p = useSharedValue(frac(from, need));
   useEffect(() => {
-    p.value = withTiming(Math.max(0, Math.min(1, need > 0 ? xp / need : 0)), { duration: 700, easing: Easing.out(Easing.cubic) });
-  }, [p, xp, need]);
+    fillTo(p, frac(xp, need), delay, duration);
+  }, [p, xp, need, delay, duration]);
   const fill = useAnimatedStyle(() => ({ width: `${p.value * 100}%` }));
   return (
     <View style={{ height, justifyContent: 'center' }}>
+      {/* The frame's middle is solid, so it goes first and the fill sits on it. */}
+      <NineSlice name="bar_frame" />
       <View style={[styles.track, { borderRadius: height / 2 }]}>
         <Animated.View style={[styles.fill, fill]}>
-          <Image source={ui.bar_fill_orange} style={StyleSheet.absoluteFill} resizeMode="stretch" />
+          <Image source={ui.bar_fill_orange} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="stretch" />
         </Animated.View>
       </View>
-      <NineSlice name="bar_frame" />
       {label && (
         <Text style={[styles.text, { fontSize: Math.max(10, height * 0.62) }]}>
           {xp} / {need} XP
@@ -43,3 +49,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
   },
 });
+
+function fillTo(p: { value: number }, to: number, delay: number, duration: number) {
+  p.value = withDelay(delay, withTiming(to, { duration, easing: Easing.out(Easing.cubic) }));
+}

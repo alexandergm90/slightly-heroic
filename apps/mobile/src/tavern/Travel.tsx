@@ -2,19 +2,21 @@ import { BlurMask, Canvas, Group, Oval, useClock } from '@shopify/react-native-s
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
-import Animated, { FadeIn, FadeOut, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
-import { LOCATIONS, TEMPLATE_BY_ID, TRAVEL_LINES, travelLine } from '@slightly-heroic/game-data';
+import Animated, { Easing, FadeIn, FadeOut, useAnimatedReaction, withDelay, withTiming, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { ENEMIES, LOCATIONS, TEMPLATE_BY_ID, TRAVEL_LINES, travelLine } from '@slightly-heroic/game-data';
 import type { ActiveAdventureDto, HeroDto } from '@slightly-heroic/shared';
 import { resetPuppet, usePuppetAnim, type PuppetAnim } from '../combat/animations';
 import { NineSlice } from '../combat/NineSlice';
 import { compactBalance } from '../game/hudValues';
 import { ArtContext, Bust, Puppet } from '../combat/Puppet';
+import { RIGS } from '../combat/rigs';
 import { heroRig } from '../character/heroRig';
 import { useSharedPartImages } from '../game/partImages';
 import { BREE, C, onGoldShadow } from '../intro/palette';
 import { useFrame } from '../intro/scene';
 import { CRITTERS, ROAD_ART, TAVERN_UI, type CritterKey } from './art';
 import { clock } from './cards';
+import { FoeList, LoadoutStrip } from './Encounter';
 
 /** Road art is 1180 design pixels tall; strips are 2580 wide and tile seamlessly. */
 const ART_H = 1180;
@@ -99,6 +101,7 @@ export function TravelScene({
       <Strip source={art.ground} dist={dist} factor={1} tileW={tileW} top={h - GROUND_H * s} height={GROUND_H * s} />
       <Critters w={w} h={h} s={s} dist={dist} feetY={feetY} cue={critterCue} running={walking} />
       <WalkingHero hero={hero} x={w * 0.36} y={feetY} scale={(h * 0.4) / 125} dist={dist} walking={walking} />
+      {!walking && <ArrivalFoes templateId={active.templateId} w={w} feetY={feetY} scale={(h * 0.4) / 125} />}
     </View>
   );
 }
@@ -146,6 +149,53 @@ function WalkingHero({ hero, x, y, scale, dist, walking }: { hero: HeroDto | nul
         </Group>
       </ArtContext.Provider>
     </Canvas>
+  );
+}
+
+/** Spots for up to three foes, right of the hero, as fractions of the width (and a step up for the back row). */
+const FOE_SPOTS: [number, number][] = [
+  [0.68, 0],
+  [0.84, -0.035],
+  [0.95, 0.01],
+];
+
+/** On arrival the foes walk in from the right and square up to the hero. */
+function ArrivalFoes({ templateId, w, feetY, scale }: { templateId: string; w: number; feetY: number; scale: number }) {
+  const { images, ready } = useSharedPartImages();
+  const clk = useClock();
+  const foes = (TEMPLATE_BY_ID[templateId]?.enemies ?? []).slice(0, FOE_SPOTS.length);
+  if (!ready || foes.length === 0) return null;
+  return (
+    <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+      <ArtContext.Provider value={images}>
+        {foes
+          .map((key, i) => ({ key, i, spot: FOE_SPOTS[i]! }))
+          // Back row first, so the front one is drawn over it.
+          .sort((a, b) => a.spot[1] - b.spot[1])
+          .map(({ key, i, spot }) => (
+            <Foe key={`${key}_${i}`} rigKey={ENEMIES[key].rig} size={(ENEMIES[key] as { size?: number }).size ?? 1} x={w * spot[0]} y={feetY + feetY * spot[1]} from={w + 80 + i * 50} delay={250 + i * 300} scale={scale} clock={clk} />
+          ))}
+      </ArtContext.Provider>
+    </Canvas>
+  );
+}
+
+function Foe({ rigKey, size, x, y, from, delay, scale, clock: clk }: { rigKey: string; size: number; x: number; y: number; from: number; delay: number; scale: number; clock: SharedValue<number> }) {
+  const anim = usePuppetAnim();
+  useEffect(() => {
+    walkIn(anim, from, x, y, delay);
+  }, [anim, from, x, y, delay]);
+  return <Puppet rig={RIGS[rigKey] ?? RIGS.goblin!} anim={anim} clock={clk} facing={-1} sceneScale={scale} size={size} />;
+}
+
+function walkIn(a: PuppetAnim, from: number, to: number, y: number, delay: number) {
+  resetPuppet(a, from, y);
+  a.moving.value = 1;
+  a.posX.value = withDelay(
+    delay,
+    withTiming(to, { duration: 1300, easing: Easing.out(Easing.quad) }, (done) => {
+      if (done) a.moving.value = 0;
+    }),
   );
 }
 
@@ -212,39 +262,20 @@ function Critter({ visit, w, s, size, dist, feetY, onGone }: { visit: Visit; w: 
   );
 }
 
-/** The panel while travelling: where, how far along, how long, what's happening. */
-export function TravelPanel({
-  active,
-  now,
-  hero,
-  line,
-  busy,
-  onClose,
-  onFight,
-  onRetreat,
-}: {
-  active: ActiveAdventureDto;
-  now: number;
-  hero: HeroDto | null;
-  line: string | null;
-  busy: boolean;
-  onClose: () => void;
-  onFight: () => void;
-  onRetreat: () => void;
-}) {
+/** The panel while travelling: where, how far along, how long, what's happening; on arrival, who's waiting. */
+export function TravelPanel({ active, now, hero, line, onClose }: { active: ActiveAdventureDto; now: number; hero: HeroDto | null; line: string | null; onClose: () => void }) {
   const road = roadOf(active);
   const t = TEMPLATE_BY_ID[active.templateId];
   const from = Date.parse(active.departedAt);
   const to = Date.parse(active.arrivesAt);
   const arrived = active.arrived || now >= to;
   const progress = arrived ? 1 : Math.min(1, Math.max(0, (now - from) / Math.max(1, to - from)));
-  const keep = { xp: Math.floor(active.rewards.xp * 0.3), gold: Math.floor(active.rewards.gold * 0.3) };
 
   return (
     <View style={styles.panel}>
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.kicker}>{arrived ? 'Arrived' : 'On the road to'}</Text>
+          <Text style={styles.kicker}>{arrived ? (active.defeats > 0 ? 'Round two' : 'Arrived') : 'On the road to'}</Text>
           <Text style={styles.place} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {road.name}
           </Text>
@@ -257,59 +288,87 @@ export function TravelPanel({
         </Pressable>
       </View>
 
-      <Route progress={progress} hero={hero} destination={road.art.icon} />
-
       {arrived ? (
-        <View style={{ gap: 10 }}>
-          <Text style={styles.line}>{hero?.name ?? 'Your hero'} has arrived. Trouble is waiting.</Text>
-          <View style={styles.actions}>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={onFight} style={({ pressed }) => [styles.fight, pressed && { transform: [{ translateY: 2 }] }]}>
-              <NineSlice name="cc_begin" />
-              <Text style={styles.fightText}>{active.defeats > 0 ? 'Retry' : 'Fight!'}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={onRetreat} style={styles.retreat}>
-              <Text style={styles.retreatText}>Retreat</Text>
-              <Text style={styles.keep}>
-                keep {compactBalance(keep.xp)} XP, {compactBalance(keep.gold)} gold
-              </Text>
-            </Pressable>
-          </View>
-        </View>
+        <>
+          <Text style={styles.line}>
+            {active.defeats === 0 ? 'Trouble is waiting.' : active.retriesLeft > 0 ? 'They are still here. Round two is on the house.' : 'Last try. Lose again and you keep 30%.'}
+          </Text>
+          <FoeList templateId={active.templateId} tier={active.tier} specialization={active.specialization} level={active.level} />
+          {hero && <LoadoutStrip hero={hero} />}
+        </>
       ) : (
         <>
-          <Text style={styles.countdown}>{clock(to - now)}</Text>
+          <Route progress={progress} hero={hero} destination={road.art.icon} />
+          <View style={styles.timer}>
+            <NineSlice name="cc_label" />
+            <Text style={styles.timerLabel}>Arriving in</Text>
+            <Text style={styles.countdown}>{clock(to - now)}</Text>
+          </View>
           {line && (
             <Animated.View key={line} entering={FadeIn.duration(300)} style={styles.lineBox}>
               <Text style={styles.line}>{line}</Text>
             </Animated.View>
           )}
-          <Pressable accessibilityRole="button" onPress={() => router.navigate('/town')} style={({ pressed }) => [styles.town, pressed && { transform: [{ translateY: 2 }] }]}>
-            <NineSlice name="cc_subtab_on" />
-            <Text style={styles.townText}>Back to Town</Text>
-          </Pressable>
-          <Text style={styles.note}>The trip goes on without you watching.</Text>
         </>
       )}
     </View>
   );
 }
 
-/** Tavern, footprints, destination; the pin with the hero's head moves along as time passes. */
+/** Under the travel panel, always in view: Back to Town on the road; Fight (and Retreat) on arrival. */
+export function TravelActions({ active, now, busy, onFight, onRetreat }: { active: ActiveAdventureDto; now: number; busy: boolean; onFight: () => void; onRetreat: () => void }) {
+  const arrived = active.arrived || now >= Date.parse(active.arrivesAt);
+  const keep = { xp: Math.floor(active.rewards.xp * 0.3), gold: Math.floor(active.rewards.gold * 0.3) };
+  if (!arrived) {
+    return (
+      <View style={{ gap: 4 }}>
+        <Pressable accessibilityRole="button" onPress={() => router.navigate('/town')} style={({ pressed }) => [styles.town, pressed && { transform: [{ translateY: 2 }] }]}>
+          <NineSlice name="cc_subtab_on" />
+          <Text style={styles.townText}>Back to Town</Text>
+        </Pressable>
+        <Text style={styles.note}>The trip goes on without you watching.</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.actions}>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={onFight} style={({ pressed }) => [styles.fight, pressed && { transform: [{ translateY: 2 }] }]}>
+        <NineSlice name="cc_begin" />
+        <Text style={styles.fightText}>⚔ {active.defeats > 0 ? 'Try again' : 'Fight!'}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={onRetreat} style={styles.retreat}>
+        <Text style={styles.retreatText}>Retreat</Text>
+        <Text style={styles.keep}>
+          keep {compactBalance(keep.xp)} XP, {compactBalance(keep.gold)} gold
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Tavern, footprints, destination; the walked part glows and the pin with the hero's head moves along. */
 function Route({ progress, hero, destination }: { progress: number; hero: HeroDto | null; destination: ImageSourcePropType }) {
   const [width, setWidth] = useState(0);
   const { images } = useSharedPartImages();
   const rig = useMemo(() => (hero ? heroRig(hero.look, hero.equipped) : null), [hero]);
-  const ICON = 44;
-  const PIN = 40;
+  const ICON = 58;
+  const PIN = 42;
   const FACE = PIN * 0.72;
   const track = Math.max(0, width - ICON * 2);
-  const prints = Math.max(0, Math.floor(track / 30));
+  const prints = Math.max(0, Math.floor(track / 26));
   return (
     <View style={styles.route} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <Image source={TAVERN_UI.tavernIcon} style={{ width: ICON, height: ICON }} />
       <View style={styles.prints}>
+        <View style={styles.trail} />
+        <View style={[styles.trail, styles.walked, { width: `${progress * 100}%` }]} />
         {Array.from({ length: prints }, (_, i) => (
-          <Image key={i} source={TAVERN_UI.footprints} style={{ width: 22, height: 8, opacity: (i + 0.5) / prints <= progress ? 0.9 : 0.3 }} resizeMode="contain" />
+          <Image
+            key={i}
+            source={TAVERN_UI.footprints}
+            style={{ width: 20, height: 9, opacity: (i + 0.5) / prints <= progress ? 1 : 0.28, transform: [{ rotate: i % 2 ? '6deg' : '-6deg' }] }}
+            resizeMode="contain"
+          />
         ))}
       </View>
       <Image source={destination} style={{ width: ICON, height: ICON }} />
@@ -328,31 +387,34 @@ function Route({ progress, hero, destination }: { progress: number; hero: HeroDt
   );
 }
 
-const shadow = { textShadowColor: '#120c0a', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } };
 
 const styles = StyleSheet.create({
   scene: { overflow: 'hidden', backgroundColor: '#6f8fb0' },
-  panel: { gap: 12 },
+  panel: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   kicker: { fontFamily: BREE, fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: 1 },
   place: { fontFamily: BREE, fontSize: 20, color: C.ink },
   quest: { fontFamily: BREE, fontSize: 13, color: C.inkSoft, fontStyle: 'italic' },
   close: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   closeText: { fontFamily: BREE, fontSize: 20, color: C.inkSoft },
-  route: { flexDirection: 'row', alignItems: 'center', height: 64, paddingTop: 14 },
-  prints: { flex: 1, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' },
-  pin: { position: 'absolute', top: -4 },
+  route: { flexDirection: 'row', alignItems: 'center', height: 76, paddingTop: 16 },
+  prints: { flex: 1, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', height: 16 },
+  trail: { position: 'absolute', left: 0, right: 0, top: 3, height: 10, borderRadius: 5, backgroundColor: '#5a3a2222' },
+  walked: { right: undefined, backgroundColor: '#f2c14e99', borderWidth: 1, borderColor: '#c8902a88' },
+  pin: { position: 'absolute', top: -2 },
   pinFace: { position: 'absolute', overflow: 'hidden', backgroundColor: '#e8d6b0' },
-  countdown: { fontFamily: BREE, fontSize: 34, color: C.ink, textAlign: 'center' },
+  timer: { alignSelf: 'center', minWidth: 170, paddingHorizontal: 30, paddingVertical: 8, alignItems: 'center' },
+  timerLabel: { fontFamily: BREE, fontSize: 11, color: C.inkSoft, textTransform: 'uppercase', letterSpacing: 1 },
+  countdown: { fontFamily: BREE, fontSize: 30, color: C.ink, lineHeight: 34 },
   lineBox: { padding: 10, borderRadius: 10, backgroundColor: '#5a3a2214' },
   line: { fontFamily: BREE, fontSize: 14.5, color: C.ink, textAlign: 'center', fontStyle: 'italic' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  fight: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center' },
-  fightText: { fontFamily: BREE, fontSize: 20, color: C.onGold, ...onGoldShadow },
+  fight: { flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' },
+  fightText: { fontFamily: BREE, fontSize: 21, color: C.onGold, ...onGoldShadow },
   retreat: { alignItems: 'center', paddingHorizontal: 6 },
   retreatText: { fontFamily: BREE, fontSize: 15, color: C.ink, textDecorationLine: 'underline' },
   keep: { fontFamily: BREE, fontSize: 11, color: C.muted },
   town: { height: 48, alignItems: 'center', justifyContent: 'center' },
-  townText: { fontFamily: BREE, fontSize: 16, color: C.cream, ...shadow },
+  townText: { fontFamily: BREE, fontSize: 16, color: C.onGold, ...onGoldShadow },
   note: { fontFamily: BREE, fontSize: 12, color: C.muted, textAlign: 'center' },
 });

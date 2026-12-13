@@ -6,7 +6,7 @@ import type { TavernDto } from '@slightly-heroic/shared';
 import { NineSlice } from '../combat/NineSlice';
 import { useGameInsets, useGameWidth } from '../game/insets';
 import { useToast } from '../game/toast';
-import { BREE, C } from '../intro/palette';
+import { BREE, C, onGoldShadow } from '../intro/palette';
 import { useHero } from '../stores/heroStore';
 import { serverNow, useTavern, type LastOutcome } from '../stores/tavernStore';
 import { AdventureOutcome, OutcomeActions } from './AdventureOutcome';
@@ -17,7 +17,7 @@ import { GiverOnStage, QuestDetails, StartButton } from './QuestDetails';
 import { useServerClock } from './clock';
 import { TavernStage, type StageSpot } from './TavernStage';
 import { hudArt } from '../game/GameChrome';
-import { TravelPanel, TravelScene, useTravelLines } from './Travel';
+import { TravelActions, TravelPanel, TravelScene, useTravelLines } from './Travel';
 
 const SIDE = 10;
 const PANEL_PAD = 16;
@@ -159,13 +159,7 @@ export function TipsyHen() {
                 now={now}
                 hero={hero}
                 line={trip.text}
-                busy={busy}
                 onClose={() => setOnRoad(false)}
-                onFight={fight}
-                onRetreat={() => {
-                  setOnRoad(false);
-                  void retreat();
-                }}
               />
             ) : result ? (
               <AdventureOutcome fight={result.fight} adventure={result.adventure} />
@@ -219,7 +213,20 @@ export function TipsyHen() {
               </>
             )}
           </ScrollView>
-          {tavern?.unlocked && !travelling && result ? (
+          {tavern?.unlocked && travelling && active ? (
+            <View style={styles.footer}>
+              <TravelActions
+                active={active}
+                now={now}
+                busy={busy}
+                onFight={fight}
+                onRetreat={() => {
+                  setOnRoad(false);
+                  void retreat();
+                }}
+              />
+            </View>
+          ) : tavern?.unlocked && !travelling && result ? (
             <View style={styles.footer}>
               <OutcomeActions
                 fight={result.fight}
@@ -287,5 +294,5 @@ const styles = StyleSheet.create({
   heading: { fontFamily: BREE, fontSize: 13, color: C.muted, textTransform: 'uppercase', letterSpacing: 1 },
   wait: { fontFamily: BREE, fontSize: 14, color: C.inkSoft, textAlign: 'center', paddingVertical: 18 },
   reroll: { height: 46, alignSelf: 'center', minWidth: 200, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  rerollText: { fontFamily: BREE, fontSize: 16, color: C.cream, textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } },
+  rerollText: { fontFamily: BREE, fontSize: 16, color: C.onGold, ...onGoldShadow },
 });
