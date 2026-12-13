@@ -4,6 +4,10 @@ import { frames, ui } from './art/ui';
 
 // Use the same clipping math on Android, iOS and web. Keep shared boundaries
 // on device pixels. Very short bars compress both caps instead of overlapping.
+//
+// The middle stretches when the target is bigger than the art. When it is smaller, squeezing it
+// would crush the painted texture (wood grain, scratches) into streaks, so a centred piece of the
+// middle is shown at the caps' scale instead.
 function cuts(source: number, start: number, end: number, target: number) {
   const scale = source === start + end ? target / source : Math.min(1, target / (start + end));
   const first = PixelRatio.roundToNearestPixel(start * scale);
@@ -13,6 +17,10 @@ function cuts(source: number, start: number, end: number, target: number) {
   return [0, 1, 2].map((i) => {
     const size = dst[i + 1]! - dst[i]!;
     const span = src[i + 1]! - src[i]!;
+    if (i === 1 && span > 0 && size > 0 && size < span * scale) {
+      const from = src[1]! + (span - size / scale) / 2;
+      return { position: dst[1]!, size, offset: -from * scale, full: source * scale };
+    }
     const factor = span ? size / span : 0;
     return { position: dst[i]!, size, offset: -src[i]! * factor, full: source * factor };
   });
