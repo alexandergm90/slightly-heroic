@@ -87,6 +87,8 @@ export function TavernStage({
       )}
       <FlipBook frames={TAVERN_ART.fire} index={flame} style={at(...TAVERN_LAYOUT.fire)} />
       <FlipBook frames={TAVERN_ART.cat} index={tail} style={at(...TAVERN_LAYOUT.cat)} />
+      {/* The sign hangs on the back wall: behind the hero. */}
+      {!dim && <Sign width={Math.min(150, w * 0.34)} right={w * 0.06} />}
       {!dim && (
         <HeroOnRug hero={hero} x={TAVERN_LAYOUT.heroFoot.x * s} y={(TAVERN_LAYOUT.heroFoot.y - cropTop) * s} scale={(HERO_H * s) / 125} tired={tired} />
       )}
@@ -100,7 +102,6 @@ export function TavernStage({
       )}
       {dim && <View style={[StyleSheet.absoluteFill, { backgroundColor: '#140b0899' }]} pointerEvents="none" />}
 
-      {!dim && <Sign width={Math.min(150, w * 0.34)} right={w * 0.06} />}
       {!dim && spots.map((sp, i) => <SpotMarker key={sp.key} spot={sp} x={sp.at[0] * s} y={(sp.at[1] - cropTop) * s} phase={i} />)}
 
       {!dim && line && (
