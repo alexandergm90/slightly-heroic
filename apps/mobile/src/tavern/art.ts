@@ -1,5 +1,5 @@
 import type { ImageSourcePropType } from 'react-native';
-import type { EnemyKey, GuntherMood, Specialization } from '@slightly-heroic/game-data';
+import type { EnemyKey, FatigueStageKey, GuntherMood, Specialization } from '@slightly-heroic/game-data';
 import { ui } from '../combat/art/ui';
 
 /** Art for The Tipsy Hen (docs/tavern-art-prompt.md, delivered in docs/tavern-art-delivery.md). */
@@ -197,3 +197,15 @@ export const RIBBON: Record<Specialization, { art: ImageSourcePropType; fg: stri
   equipment: { art: require('../../assets/ui/tavern/ribbon_equipment.png'), fg: '#fff4dc' },
   dangerous: { art: require('../../assets/ui/tavern/ribbon_dangerous.png'), fg: '#fff4dc' },
 };
+
+/** The same adventurer, more tired at each fatigue stage (docs/tavern-art-prompt.md §7). */
+export const FATIGUE_ART: Record<FatigueStageKey, ImageSourcePropType> = {
+  fresh: require('../../assets/ui/tavern/fatigue/fresh.png'),
+  winded: require('../../assets/ui/tavern/fatigue/winded.png'),
+  sweaty: require('../../assets/ui/tavern/fatigue/sweaty.png'),
+  regretting: require('../../assets/ui/tavern/fatigue/regretting.png'),
+  spite: require('../../assets/ui/tavern/fatigue/spite.png'),
+  done: require('../../assets/ui/tavern/fatigue/done.png'),
+};
+/** The sweat drop beside fatigue costs. */
+export const FATIGUE_DROP: ImageSourcePropType = require('../../assets/ui/tavern/fatigue/drop.png');

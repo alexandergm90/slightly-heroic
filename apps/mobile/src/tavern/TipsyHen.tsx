@@ -137,7 +137,7 @@ export function TipsyHen() {
         {/* Only where it matters: choosing (not on the road, in the details or the result). */}
         {tavern?.unlocked && fatigue && !travelling && !open && !result && !inLounge && (
           <View style={styles.fatigue}>
-            <FatigueBar fatigue={fatigue} hero={hero} onPress={explainFatigue} />
+            <FatigueBar fatigue={fatigue} onPress={explainFatigue} />
           </View>
         )}
 
@@ -171,7 +171,6 @@ export function TipsyHen() {
             ) : inLounge && fatigue ? (
               <Lounge
                 fatigue={fatigue}
-                hero={hero}
                 now={serverNow()}
                 resetsAt={tavern.fatigue.resetsAt}
                 busy={busy}

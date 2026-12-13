@@ -1,6 +1,17 @@
 # The Tipsy Hen art delivery
 
-The [art brief](tavern-art-prompt.md) now has 128 new files under `apps/mobile/assets/` (34.3 MB).
+## Section 7 · Fatigue faces
+
+The [fatigue folder](../apps/mobile/assets/ui/tavern/fatigue/) contains seven new transparent PNGs (117 KB). Built-in ImageGen produced the six expressions on one sheet to keep the adventurer consistent.
+
+- The 192 × 192 portraits are `fresh.png`, `winded.png`, `sweaty.png`, `regretting.png`, `spite.png` and `done.png`.
+- The 64 × 64 cost marker is `drop.png`.
+
+All seven match the requested sizes. The portraits were checked at 32 and 72 px and the drop at 12 px on light and dark backgrounds. The app shows them through `FATIGUE_ART` and `FATIGUE_DROP` in `src/tavern/art.ts`: the stage face on the fatigue meter and in the hero lounge, the drop beside every fatigue cost.
+
+## Sections 1–6 · Original delivery
+
+The original [art brief](tavern-art-prompt.md) delivery included 128 files under `apps/mobile/assets/` (34.3 MB).
 
 | Set | Files | Contents |
 | --- | ---: | --- |
@@ -15,4 +26,4 @@ Built-in ImageGen supplied the painted artwork. The counter uses the original JP
 
 All paths, dimensions and formats were checked. Static composites covered the tavern, both assembled rigs and all six roads. All 24 scrolling strips passed a horizontal edge check. The poses share framing but have small outline changes, especially around moving arms. Live animation and device rendering remain unverified.
 
-The current `src/tavern/art.ts` still binds placeholder art. The new files need explicit imports and placement before they appear in play. The preview places Gunther at (12, 465) in a 446 × 446 box behind the counter. With the sign anchored at (645, 120), the current stage crop can cut off the chains and part of the hen on shorter screens. No app code, game data or existing assets were changed for this delivery.
+The original preview placed Gunther at (12, 465) in a 446 × 446 box behind the counter. With the sign anchored at (645, 120), the preview cropped the chains and part of the hen on shorter screens. The app now imports Gunther, the sign and the WebP version of the counter in `src/tavern/art.ts`.

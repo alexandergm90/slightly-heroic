@@ -3,7 +3,6 @@ import { FATIGUE } from '@slightly-heroic/game-data';
 import { ui } from '../combat/art/ui';
 import { fillImage, NineSlice } from '../combat/NineSlice';
 import { BREE, C } from '../intro/palette';
-import type { HeroDto } from '@slightly-heroic/shared';
 import { FatigueFace, fatigueColor, waitText, type LiveFatigue } from './fatigue';
 
 /**
@@ -12,7 +11,6 @@ import { FatigueFace, fatigueColor, waitText, type LiveFatigue } from './fatigue
  */
 export function Lounge({
   fatigue,
-  hero,
   now,
   resetsAt,
   busy,
@@ -21,7 +19,6 @@ export function Lounge({
   onClose,
 }: {
   fatigue: LiveFatigue;
-  hero: HeroDto | null;
   now: number;
   /** When the next pot of stew is on (the next game day). */
   resetsAt: string;
@@ -42,7 +39,7 @@ export function Lounge({
         </Pressable>
       </View>
       <View style={styles.condition}>
-        <FatigueFace hero={hero} value={fatigue.value} stage={fatigue.stage.key} size={72} />
+        <FatigueFace stage={fatigue.stage.key} size={84} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={styles.stage}>{fatigue.stage.label}</Text>
           <View style={styles.meter}>
