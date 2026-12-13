@@ -1,6 +1,10 @@
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FATIGUE, fatigueNow, fatigueStage, fatigueTimes, type FatigueStage, type FatigueStageKey } from '@slightly-heroic/game-data';
-import type { TavernDto } from '@slightly-heroic/shared';
+import type { HeroDto, TavernDto } from '@slightly-heroic/shared';
+import { heroRig } from '../character/heroRig';
+import { Bust } from '../combat/Puppet';
+import { useSharedPartImages } from '../game/partImages';
 import { BREE, C } from '../intro/palette';
 import { useServerClock } from './clock';
 
@@ -35,15 +39,51 @@ export function useFatigue(tavern: TavernDto | null): LiveFatigue | null {
   };
 }
 
-/** A face per stage. Placeholder until the illustrated icons exist (docs/tavern-art-prompt.md). */
-export const FATIGUE_FACE: Record<FatigueStageKey, string> = {
-  fresh: '😄',
-  winded: '🙂',
-  sweaty: '😅',
-  regretting: '😩',
-  spite: '😤',
-  done: '😵',
-};
+/** How many sweat drops each stage shows on the face (until the illustrated faces in docs/tavern-art-prompt.md §Fatigue faces exist). */
+const DROPS: Record<FatigueStageKey, number> = { fresh: 0, winded: 0, sweaty: 1, regretting: 1, spite: 2, done: 2 };
+
+/** A drawn sweat drop: the fatigue mark wherever a cost or a face is shown. */
+export function SweatDrop({ size = 12 }: { size?: number }) {
+  return (
+    <View
+      style={{
+        width: size * 0.78,
+        height: size * 0.78,
+        marginTop: size * 0.18,
+        borderRadius: size,
+        borderTopLeftRadius: 0,
+        transform: [{ rotate: '45deg' }],
+        backgroundColor: '#7cc8f0',
+        borderWidth: Math.max(1, size * 0.11),
+        borderColor: '#1f4a66',
+      }}
+    />
+  );
+}
+
+/** The hero's own face in a ring coloured by fatigue, sweating more as the stages go by. */
+export function FatigueFace({ hero, value, stage, size = 34 }: { hero: HeroDto | null; value: number; stage: FatigueStageKey; size?: number }) {
+  const { images } = useSharedPartImages();
+  const rig = useMemo(() => (hero ? heroRig(hero.look, hero.equipped) : null), [hero]);
+  const drops = DROPS[stage];
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={[styles.faceRing, { width: size, height: size, borderRadius: size / 2, borderColor: fatigueColor(value) }, stage === 'done' && { opacity: 0.75 }]}>
+        {rig && <Bust rig={rig} size={size - 4} images={images} />}
+      </View>
+      {drops > 0 && (
+        <View style={{ position: 'absolute', right: -3, top: -2 }}>
+          <SweatDrop size={size * 0.36} />
+        </View>
+      )}
+      {drops > 1 && (
+        <View style={{ position: 'absolute', left: -2, top: size * 0.3 }}>
+          <SweatDrop size={size * 0.28} />
+        </View>
+      )}
+    </View>
+  );
+}
 
 /** Green when fresh, through yellow and orange, to red. */
 export function fatigueColor(value: number): string {
@@ -61,18 +101,8 @@ export function waitText(ms: number): string {
   return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 }
 
-/** What tapping the meter says. */
-export function fatigueExplainer(f: LiveFatigue, now: number): string {
-  const rest =
-    f.value === 0
-      ? 'Fully rested.'
-      : `Recovers 1 point every ${FATIGUE.recoverEveryMinutes} min: fully rested in ${waitText((f.restedAt ?? now) - now)}.`;
-  const stew = f.mealAvailable ? ` Gunther's stew in the hero lounge takes off ${FATIGUE.mealRecovery}, once a day.` : '';
-  return `${f.stage.label}. ${rest}${stew} Levelling up takes off ${FATIGUE.levelUpRecovery}.`;
-}
-
 /** The meter: face, stage, a bar that fills as the hero tires, and the number. */
-export function FatigueBar({ fatigue, onPress }: { fatigue: LiveFatigue; onPress: () => void }) {
+export function FatigueBar({ fatigue, hero, onPress }: { fatigue: LiveFatigue; hero: HeroDto | null; onPress: () => void }) {
   const { value, stage } = fatigue;
   return (
     <Pressable
@@ -81,7 +111,7 @@ export function FatigueBar({ fatigue, onPress }: { fatigue: LiveFatigue; onPress
       onPress={onPress}
       style={styles.bar}
     >
-      <Text style={styles.face}>{FATIGUE_FACE[stage.key]}</Text>
+      <FatigueFace hero={hero} value={value} stage={stage.key} />
       <View style={styles.labels}>
         <Text style={styles.label}>Fatigue</Text>
         <Text style={styles.stage} numberOfLines={1}>
@@ -98,11 +128,11 @@ export function FatigueBar({ fatigue, onPress }: { fatigue: LiveFatigue; onPress
   );
 }
 
-/** "+5" with the fatigue face: what an adventure adds. */
+/** "+5" with a sweat drop: what an adventure adds. */
 export function FatigueCost({ cost, size = 13, dim }: { cost: number; size?: number; dim?: boolean }) {
   return (
     <View style={styles.cost}>
-      <Text style={{ fontSize: size * 0.95 }}>😓</Text>
+      <SweatDrop size={size} />
       <Text style={[styles.costText, { fontSize: size }, dim && { color: '#b0302a' }]}>+{cost}</Text>
     </View>
   );
@@ -112,7 +142,7 @@ const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffs
 
 const styles = StyleSheet.create({
   bar: {
-    height: 44,
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -122,13 +152,13 @@ const styles = StyleSheet.create({
     borderColor: '#8a6430',
     backgroundColor: '#1d130ee6',
   },
-  face: { fontSize: 22 },
-  labels: { width: 112 },
-  label: { fontFamily: BREE, fontSize: 14, color: C.cream, lineHeight: 16, ...shadow },
-  stage: { fontFamily: BREE, fontSize: 10.5, color: '#d8c49a', lineHeight: 13 },
-  track: { flex: 1, height: 10, borderRadius: 5, backgroundColor: '#3b2716', overflow: 'hidden', borderWidth: 1, borderColor: '#000' },
+  faceRing: { borderWidth: 2, overflow: 'hidden', backgroundColor: '#e8d6b0', alignItems: 'center', justifyContent: 'center' },
+  labels: { maxWidth: 150, flexShrink: 1 },
+  label: { fontFamily: BREE, fontSize: 13, color: '#d8c49a', lineHeight: 15 },
+  stage: { fontFamily: BREE, fontSize: 15, color: C.cream, lineHeight: 18, ...shadow },
+  track: { flex: 1, minWidth: 90, height: 12, borderRadius: 5, backgroundColor: '#3b2716', overflow: 'hidden', borderWidth: 1, borderColor: '#000' },
   fill: { height: '100%' },
   value: { fontFamily: BREE, fontSize: 15, minWidth: 52, textAlign: 'right', ...shadow },
-  cost: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  cost: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   costText: { fontFamily: BREE, color: C.ink },
 });

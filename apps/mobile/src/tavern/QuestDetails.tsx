@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   canAfford,
@@ -16,11 +17,12 @@ import { fillImage, NineSlice } from '../combat/NineSlice';
 import { BREE, C, onGoldShadow } from '../intro/palette';
 import { GIVER_POSE, TAVERN_ART } from './art';
 import { FoeList } from './Encounter';
+import { SweatDrop } from './fatigue';
 import { duration, GiverBadge, Ribbon, rewardTips } from './cards';
 import { TipRow } from './Tips';
 
 /** Over the dimmed tavern: whoever is asking (or thanking you), with their name plate. */
-export function GiverOnStage({ giver: key, height, happy }: { giver: string; height: number; happy?: boolean }) {
+export function GiverOnStage({ giver: key, height, happy, ribbon }: { giver: string; height: number; happy?: boolean; ribbon?: ReactNode }) {
   const giver = QUEST_GIVERS[key];
   const pose = GIVER_POSE[key];
   const portrait = key === 'gunther' ? TAVERN_ART.portrait : undefined;
@@ -32,13 +34,24 @@ export function GiverOnStage({ giver: key, height, happy }: { giver: string; hei
       ) : (
         <GiverBadge giver={key} size={Math.min(150, height * 0.55)} />
       )}
-      <View style={styles.plate}>
-        <NineSlice name="cc_label" />
-        <Text style={styles.plateName}>{giver?.name}</Text>
-        <Text style={styles.plateSub} numberOfLines={1}>
-          {giver?.epithet}
-        </Text>
-      </View>
+      {ribbon ? (
+        // An outcome: just the name, top left, and the ribbon across the bottom of the illustration.
+        <>
+          <View style={styles.plateCorner}>
+            <NineSlice name="cc_label" />
+            <Text style={styles.plateName}>{giver?.name}</Text>
+          </View>
+          <View style={styles.ribbonSpot}>{ribbon}</View>
+        </>
+      ) : (
+        <View style={styles.plate}>
+          <NineSlice name="cc_label" />
+          <Text style={styles.plateName}>{giver?.name}</Text>
+          <Text style={styles.plateSub} numberOfLines={1}>
+            {giver?.epithet}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -79,18 +92,12 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
               : 'How long the walk takes. Wait it out here, or go and do something useful in town.',
             node: <Chip text={`🕑 ${duration(offer.travelSeconds)}`} />,
           },
-          {
-            key: 'fatigue',
-            label: `+${offer.fatigue} fatigue`,
-            tip: `What it takes out of your hero. Fatigue comes back down on its own, 1 point every ${FATIGUE.recoverEveryMinutes} min; the stew and levelling up help too. At ${FATIGUE.max} your hero stays in.`,
-            node: <Chip text={`😓 +${offer.fatigue}`} />,
-          },
         ]}
       />
 
       <View style={styles.rewardsHead}>
         <Text style={[styles.section, { flex: 1 }]}>
-          Rewards <Text style={styles.hint}>· tap one to see what it does</Text>
+          Rewards
         </Text>
         {spec !== 'dangerous' && spec !== 'standard' && (
           <TipRow items={[{ key: 'spec', label: SPECIALIZATION_INFO[spec].label, tip: `${SPECIALIZATION_INFO[spec].blurb} on this one.`, node: <Ribbon spec={spec} height={24} /> }]} />
@@ -132,7 +139,7 @@ export function StartButton({
         <NineSlice name="cc_begin" />
         <Text style={styles.startText}>Start Adventure</Text>
         <View style={styles.startCost}>
-          <Text style={{ fontSize: 17 }}>😓</Text>
+          <SweatDrop size={16} />
           <Text style={styles.startText}>+{offer.fatigue}</Text>
         </View>
       </Pressable>
@@ -155,9 +162,11 @@ const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffs
 const styles = StyleSheet.create({
   giverStage: { alignItems: 'center', justifyContent: 'flex-end' },
   plate: { position: 'absolute', bottom: 8, paddingHorizontal: 26, paddingVertical: 8, alignItems: 'center', maxWidth: '90%' },
+  plateCorner: { position: 'absolute', top: 8, left: 10, paddingHorizontal: 18, paddingVertical: 6, alignItems: 'center' },
+  ribbonSpot: { position: 'absolute', bottom: 0, alignItems: 'center' },
   plateName: { fontFamily: BREE, fontSize: 17, color: C.ink },
   plateSub: { fontFamily: BREE, fontSize: 12, color: C.inkSoft, fontStyle: 'italic' },
-  root: { gap: 7 },
+  root: { gap: 6 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontFamily: BREE, fontSize: 19, color: C.ink },
   close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
@@ -176,8 +185,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   section: { fontFamily: BREE, fontSize: 12.5, color: C.muted, textTransform: 'uppercase', letterSpacing: 1, marginTop: 4 },
-  rewardsHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, minHeight: 26 },
-  hint: { fontSize: 11.5, textTransform: 'none', letterSpacing: 0, fontStyle: 'italic' },
+  rewardsHead: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 },
   start: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
   startText: { fontFamily: BREE, fontSize: 18, color: C.onGold, ...onGoldShadow },
   startCost: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 12, borderLeftWidth: 1.5, borderLeftColor: '#3b241040' },

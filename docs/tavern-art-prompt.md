@@ -203,6 +203,23 @@ These are made in the style of the existing `assets/ui/` (brass, parchment, teal
 
 Leave the ribbons' text out; the app writes the labels.
 
+## 7. Fatigue faces (`apps/mobile/assets/ui/tavern/fatigue/`)
+
+One adventurer, the same face in six states of exhaustion: the fatigue meter, the hero lounge and the adventure costs show the one for the hero's current stage. Until these exist the app shows the hero's own face with drawn sweat drops.
+
+Same style as the rest of the UI: thick dark outlines, warm colours, readable at 32 px. A generic, slightly scruffy adventurer with a dented saucepan helmet, head and shoulders, facing three-quarters left, on a transparent background.
+
+| File | Size | Stage (fatigue) | Expression |
+|---|---|---|---|
+| `fresh.png` | 192×192 | Fresh as a Daisy (0–19) | Big confident grin, chin up |
+| `winded.png` | 192×192 | Slightly Winded (20–39) | Still smiling, cheeks puffed, one small breath cloud |
+| `sweaty.png` | 192×192 | Getting Sweaty (40–59) | Nervous smile, one sweat drop on the temple |
+| `regretting.png` | 192×192 | Regretting Life Choices (60–79) | Drooping eyes, helmet slipping, two sweat drops |
+| `spite.png` | 192×192 | Running on Spite (80–99) | Gritted teeth, one eye twitching, steam from the ears |
+| `done.png` | 192×192 | Absolutely Done (100) | Eyes spiralled, tongue out, helmet over one eye, a tiny bird circling |
+
+Also a 64×64 `drop.png`: a single blue sweat drop with a dark outline (the fatigue cost marker next to "+5").
+
 ---
 
 ## Delivery
@@ -214,4 +231,5 @@ Deliver the files at the paths above plus a short note listing what was made and
 3. Section 3, the `sewers` location first;
 4. Section 5 (rats);
 5. Section 6 (UI);
-6. Section 4 (critters).
+6. Section 4 (critters);
+7. Section 7 (fatigue faces).

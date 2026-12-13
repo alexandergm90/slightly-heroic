@@ -9,9 +9,9 @@ import { useToast } from '../game/toast';
 import { BREE, C, onGoldShadow } from '../intro/palette';
 import { useHero } from '../stores/heroStore';
 import { serverNow, useTavern, type LastOutcome } from '../stores/tavernStore';
-import { AdventureOutcome, OutcomeActions } from './AdventureOutcome';
+import { AdventureOutcome, OutcomeActions, OutcomeRibbon } from './AdventureOutcome';
 import { OfferCard, RoadCard } from './cards';
-import { FatigueBar, fatigueExplainer, useFatigue } from './fatigue';
+import { FatigueBar, useFatigue } from './fatigue';
 import { Lounge } from './Lounge';
 import { GiverOnStage, QuestDetails, StartButton } from './QuestDetails';
 import { useServerClock } from './clock';
@@ -50,14 +50,6 @@ export function TipsyHen() {
   const spots = useMemo<StageSpot[]>(
     () => [
       {
-        key: 'contracts',
-        label: 'Contracts',
-        at: [300, 905],
-        icon: '📜',
-        soon: true,
-        onPress: () => toast('Contracts are coming soon. Gunther is still deciding what to charge for the ink.'),
-      },
-      {
         key: 'lounge',
         label: 'Hero lounge',
         at: [1130, 930],
@@ -67,16 +59,8 @@ export function TipsyHen() {
           setLounge(true);
         },
       },
-      {
-        key: 'dice',
-        label: 'Dice',
-        at: [120, 1130],
-        icon: '🎲',
-        soon: true,
-        onPress: () => toast('Dice are coming soon. The regulars are practising. Badly.'),
-      },
     ],
-    [toast],
+    [],
   );
   /** The travel view is open (over the list) while an adventure runs. */
   const [onRoad, setOnRoad] = useState(false);
@@ -113,7 +97,9 @@ export function TipsyHen() {
   const [line, pickLine] = useBarkeep(context);
 
   const avail = height - insets.top - insets.bottom;
-  const stageH = Math.round(Math.max(200, Math.min(340, avail * 0.4)));
+  const fullStageH = Math.round(Math.max(200, Math.min(340, avail * 0.4)));
+  // Quest details and results need the room more than the scenery does.
+  const stageH = open || result ? fullStageH - 46 : fullStageH;
 
   const start = async () => {
     if (!open) return;
@@ -122,7 +108,11 @@ export function TipsyHen() {
       setOnRoad(true);
     }
   };
-  const explainFatigue = () => fatigue && toast(fatigueExplainer(fatigue, serverNow()));
+  // The meter opens the lounge, where the hero's condition and the ways to recover are.
+  const explainFatigue = () => {
+    setOpenId(null);
+    setLounge(true);
+  };
 
   return (
     <View style={styles.root} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
@@ -132,7 +122,12 @@ export function TipsyHen() {
         ) : (
           <TavernStage w={w} h={stageH} hero={hero} line={open || result ? null : line} onGunther={pickLine} spots={spots} tired={fatigue ? fatigue.stage.key : 'fresh'} dim={!!open || !!result}>
             {result ? (
-              <GiverOnStage giver={TEMPLATE_BY_ID[result.adventure.templateId]?.giver ?? ''} height={stageH} happy={result.fight.status === 'won'} />
+              <GiverOnStage
+                giver={TEMPLATE_BY_ID[result.adventure.templateId]?.giver ?? ''}
+                height={stageH}
+                happy={result.fight.status === 'won'}
+                ribbon={<OutcomeRibbon fight={result.fight} adventure={result.adventure} width={Math.min(250, w * 0.62)} />}
+              />
             ) : open ? (
               <GiverOnStage giver={TEMPLATE_BY_ID[open.templateId]?.giver ?? ''} height={stageH} />
             ) : null}
@@ -140,9 +135,9 @@ export function TipsyHen() {
         )}
 
         {/* Only where it matters: choosing (not on the road, in the details or the result). */}
-        {tavern?.unlocked && fatigue && !travelling && !open && !result && (
+        {tavern?.unlocked && fatigue && !travelling && !open && !result && !inLounge && (
           <View style={styles.fatigue}>
-            <FatigueBar fatigue={fatigue} onPress={explainFatigue} />
+            <FatigueBar fatigue={fatigue} hero={hero} onPress={explainFatigue} />
           </View>
         )}
 
@@ -176,6 +171,7 @@ export function TipsyHen() {
             ) : inLounge && fatigue ? (
               <Lounge
                 fatigue={fatigue}
+                hero={hero}
                 now={serverNow()}
                 resetsAt={tavern.fatigue.resetsAt}
                 busy={busy}
@@ -185,7 +181,6 @@ export function TipsyHen() {
               />
             ) : (
               <>
-                <Text style={styles.heading}>Adventures</Text>
                 {active && (
                   <RoadCard
                     active={active}
@@ -294,12 +289,11 @@ function useBarkeep(context: BarkeepContext | null): [BarkeepLine | null, () => 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#1a0f0a', overflow: 'hidden' },
   body: { flex: 1, gap: 8 },
-  fatigue: { marginHorizontal: SIDE + 6 },
+  fatigue: { marginHorizontal: SIDE },
   panel: { flex: 1, marginHorizontal: SIDE, paddingHorizontal: PANEL_PAD + 2, paddingTop: PANEL_PAD, paddingBottom: PANEL_PAD - 2 },
   wash: { position: 'absolute', left: 12, right: 12, top: 12, bottom: 12, borderRadius: 6, backgroundColor: '#f6ead0', opacity: 0.4 },
-  content: { gap: 14, paddingBottom: 12, paddingTop: 10, paddingHorizontal: 6 },
+  content: { gap: 13, paddingBottom: 12, paddingTop: 14, paddingHorizontal: 6 },
   footer: { paddingTop: 10, paddingHorizontal: 6, paddingBottom: 4, borderTopWidth: 1.5, borderTopColor: '#a8865a66' },
-  heading: { fontFamily: BREE, fontSize: 13, color: C.muted, textTransform: 'uppercase', letterSpacing: 1 },
   wait: { fontFamily: BREE, fontSize: 14, color: C.inkSoft, textAlign: 'center', paddingVertical: 18 },
   reroll: { height: 46, alignSelf: 'center', minWidth: 200, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   rerollText: { fontFamily: BREE, fontSize: 16, color: C.onGold, ...onGoldShadow },

@@ -154,7 +154,7 @@ export function OfferCard({
       <NineSlice name="card_hero" />
       <GiverBadge giver={t?.giver ?? ''} size={52} />
       <View style={styles.cardBody}>
-        <Text style={styles.cardTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        <Text style={styles.cardTitle} numberOfLines={2}>
           {t?.title ?? offer.templateId}
         </Text>
         <RewardRow rewards={offer.rewards} />
@@ -244,16 +244,16 @@ const styles = StyleSheet.create({
   rewards: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   reward: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   rewardText: { fontFamily: BREE, color: C.ink },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, minHeight: 74 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, minHeight: 70 },
   // The ribbon hangs over the top edge: start the content below it, clear of the clock.
-  cardRibboned: { paddingTop: 24 },
+  cardRibboned: { paddingTop: 16 },
   cardBody: { flex: 1, gap: 4 },
-  cardTitle: { fontFamily: BREE, fontSize: 16, color: C.ink },
+  cardTitle: { fontFamily: BREE, fontSize: 15.5, color: C.ink, lineHeight: 19 },
   cardTime: { alignItems: 'center', minWidth: 52 },
   clockIcon: { width: 20, height: 20 },
   time: { fontFamily: BREE, fontSize: 13.5, color: C.ink },
   tired: { fontFamily: BREE, fontSize: 11, color: '#b0302a' },
-  cardRibbon: { position: 'absolute', top: -8, right: 6 },
+  cardRibbon: { position: 'absolute', top: -12, right: 6 },
   road: { paddingHorizontal: 12, paddingVertical: 11, gap: 7 },
   roadGlow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, margin: 3, borderRadius: 10, borderWidth: 2.5, borderColor: C.gold },
   roadTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },

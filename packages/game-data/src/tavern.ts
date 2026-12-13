@@ -502,6 +502,61 @@ export function travelLine(line: string, hero: { name: string; gender: string })
     .replaceAll('{him}', female ? 'her' : 'him');
 }
 
+// ─── Arrival ────────────────────────────────────────────────────────────────
+
+/** The kinds of foe the arrival lines and quips know about. */
+export type FoeFamily = 'rat' | 'goblin';
+
+export function foeFamily(key: EnemyKey): FoeFamily {
+  return key.includes('rat') ? 'rat' : 'goblin';
+}
+
+/** The main foe's family for an adventure (the first enemy listed). */
+export function adventureFoeFamily(templateId: string): FoeFamily {
+  const first = TEMPLATE_BY_ID[templateId]?.enemies[0];
+  return first ? foeFamily(first) : 'goblin';
+}
+
+/** What the panel says on arrival, by who is waiting. Fill with travelLine(). */
+export const ARRIVAL_LINES: Record<FoeFamily, string[]> = {
+  rat: [
+    'The rats have noticed {hero}. They seem unimpressed.',
+    'The rats were expecting someone taller.',
+    'The rats stop eating long enough to look at {hero}. Then they keep eating.',
+    'One rat points at {hero}. The others laugh. Rats can laugh, it turns out.',
+  ],
+  goblin: [
+    'The goblin has been waiting. It brought snacks. It is not sharing.',
+    "The goblin looks {hero} up and down and visibly relaxes. Rude.",
+    'The goblin is ready. It has been ready for some time. It is a little bored, frankly.',
+    'The goblin cracks its knuckles. One of them sticks.',
+  ],
+};
+
+/** Pick an arrival line for an adventure, the same one every time it is shown. */
+export function arrivalLine(adventureId: string, templateId: string, hero: { name: string; gender: string }): string {
+  const lines = ARRIVAL_LINES[adventureFoeFamily(templateId)];
+  const n = [...adventureId].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 11);
+  return travelLine(lines[n % lines.length]!, hero);
+}
+
+/**
+ * What the foes mutter on arrival, now and then: one exchange (first speaker, then a reply from
+ * another foe when there is one, else from the same). Kept rare by the screen.
+ */
+export const FOE_QUIPS: Record<FoeFamily, [string, string][]> = {
+  rat: [
+    ["He's wearing a saucepan.", "We're doomed."],
+    ['Is that the one Gunther sent?', 'Act natural.'],
+    ['Do we run?', 'We never run. We scurry.'],
+  ],
+  goblin: [
+    ['Is that a hero?', 'Looks more like a rumour of one.'],
+    ['I bet it trips first.', 'I bet you a shiny rock.'],
+    ['Do I look intimidating?', 'You look damp.'],
+  ],
+};
+
 /** Travel screen lines: fill with travelLine(). `{hero}` is the name; `{his}` and `{him}` follow the hero's gender. */
 export const TRAVEL_LINES: string[] = [
   '{hero} has encountered a suspiciously confident chicken.',

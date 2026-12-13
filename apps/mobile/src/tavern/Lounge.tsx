@@ -3,7 +3,8 @@ import { FATIGUE } from '@slightly-heroic/game-data';
 import { ui } from '../combat/art/ui';
 import { fillImage, NineSlice } from '../combat/NineSlice';
 import { BREE, C } from '../intro/palette';
-import { waitText, type LiveFatigue } from './fatigue';
+import type { HeroDto } from '@slightly-heroic/shared';
+import { FatigueFace, fatigueColor, waitText, type LiveFatigue } from './fatigue';
 
 /**
  * The hero lounge by the fire: where a tired hero recovers. Gunther's stew once a day, the chair
@@ -11,6 +12,7 @@ import { waitText, type LiveFatigue } from './fatigue';
  */
 export function Lounge({
   fatigue,
+  hero,
   now,
   resetsAt,
   busy,
@@ -19,6 +21,7 @@ export function Lounge({
   onClose,
 }: {
   fatigue: LiveFatigue;
+  hero: HeroDto | null;
   now: number;
   /** When the next pot of stew is on (the next game day). */
   resetsAt: string;
@@ -38,7 +41,22 @@ export function Lounge({
           <Text style={styles.closeX}>✕</Text>
         </Pressable>
       </View>
-      <Text style={styles.desc}>Warm, smoky, and only slightly sticky. Heroes come here to stop being heroic for a bit.</Text>
+      <View style={styles.condition}>
+        <FatigueFace hero={hero} value={fatigue.value} stage={fatigue.stage.key} size={72} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.stage}>{fatigue.stage.label}</Text>
+          <View style={styles.meter}>
+            <View style={[styles.meterFill, { width: `${(fatigue.value / FATIGUE.max) * 100}%`, backgroundColor: fatigueColor(fatigue.value) }]} />
+          </View>
+          <Text style={styles.sub}>
+            Fatigue {fatigue.value}/{FATIGUE.max}
+            {fresh ? ' · fully rested' : ` · next point back in ${waitText((fatigue.nextAt ?? now) - now)} · fully rested in ${waitText((fatigue.restedAt ?? now) - now)}`}
+          </Text>
+        </View>
+      </View>
+      <Text style={styles.note}>
+        Only Tipsy Hen adventures tire your hero. Dungeons and other fights don&apos;t, and nothing here gets weaker when tired. Levelling up takes off {FATIGUE.levelUpRecovery}.
+      </Text>
 
       <View style={styles.row}>
         <Text style={styles.icon}>🍲</Text>
@@ -93,6 +111,10 @@ export function Lounge({
 const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } };
 
 const styles = StyleSheet.create({
+  condition: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 10, borderRadius: 12, backgroundColor: '#5a3a2214' },
+  stage: { fontFamily: BREE, fontSize: 18, color: C.ink },
+  meter: { height: 12, borderRadius: 6, backgroundColor: '#3b2716', overflow: 'hidden', borderWidth: 1, borderColor: '#000' },
+  meterFill: { height: '100%' },
   root: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontFamily: BREE, fontSize: 22, color: C.ink },

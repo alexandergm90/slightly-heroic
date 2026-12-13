@@ -23,7 +23,6 @@ import { LoadoutStrip } from './Encounter';
 export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResultDto; adventure: ActiveAdventureDto }) {
   const hero = useHero((s) => s.hero);
   const [inspect, setInspect] = useState<OwnedItemDto | null>(null);
-  const [title] = useState(() => DEFEAT_TITLES[Math.floor(Math.random() * DEFEAT_TITLES.length)]!);
   const t = TEMPLATE_BY_ID[adventure.templateId];
   const won = fight.status === 'won';
   const retry = fight.status === 'retry';
@@ -35,12 +34,6 @@ export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResul
 
   return (
     <View style={styles.root}>
-      <Animated.View entering={ZoomIn.springify().damping(13)} style={styles.stamp}>
-        <NineSlice name={won ? 'banner_victory' : 'banner_defeat'} />
-        <Text style={[styles.stampText, { color: won ? colors.victory : '#ff9974' }]} numberOfLines={1} adjustsFontSizeToFit>
-          {won ? 'VICTORY' : retry ? 'DEFEAT' : title}
-        </Text>
-      </Animated.View>
       <Text style={styles.title}>{t?.title}</Text>
       <Animated.Text entering={FadeIn.delay(200)} style={styles.says}>
         “{won ? t?.victory : t?.defeat}”
@@ -50,6 +43,7 @@ export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResul
         <View style={styles.tiles}>
           <RewardTile icon={STAT_ICON.xp} value={`+${compactBalance(rewards.xp)}`} label="XP" color="#6a3fb8" delay={250} />
           <RewardTile icon={GOLD_ICON} value={`+${compactBalance(rewards.gold)}`} label="Gold" color="#9a650e" delay={400} />
+          {won && rewards.items.length > 0 && <Text style={styles.plus}>+ gear</Text>}
         </View>
       )}
       {rewards && !won && <Text style={styles.small}>You kept 30% for showing up. Gunther calls it a participation trophy.</Text>}
@@ -60,27 +54,20 @@ export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResul
             Level {hero.level}
             {levelled ? <Text style={styles.levelUp}>  ★ Level up!</Text> : null}
           </Text>
-          <XpBar xp={xpNow} need={hero.xpForNextLevel ?? 100} from={xpFrom} delay={600} duration={1100} />
+          <XpBar xp={xpNow} need={hero.xpForNextLevel ?? 100} from={xpFrom} delay={600} duration={1100} color="green" />
         </View>
       )}
 
-      {won && rewards && (
+      {won && rewards && rewards.items.length > 0 && (
         <View style={{ gap: 6 }}>
-          <Text style={styles.label}>Loot</Text>
-          {rewards.items.length === 0 ? (
-            <Text style={styles.small}>No gear this time. The gold will have to do.</Text>
-          ) : (
-            <>
-              <View style={styles.loot}>
-                {rewards.items.map((i, n) => {
-                  const def = ITEMS[i.itemId];
-                  if (!def) return null;
-                  return <LootCard key={i.id} owned={i} delay={900 + n * 260} onPress={() => setInspect(i)} />;
-                })}
-              </View>
-              <Text style={styles.hint}>Tap the gear to inspect it or put it on.</Text>
-            </>
-          )}
+          <View style={styles.loot}>
+            {rewards.items.map((i, n) => {
+              const def = ITEMS[i.itemId];
+              if (!def) return null;
+              return <LootCard key={i.id} owned={i} delay={900 + n * 260} onPress={() => setInspect(i)} />;
+            })}
+          </View>
+          <Text style={styles.hint}>Tap the gear to inspect it or put it on.</Text>
         </View>
       )}
 
@@ -96,14 +83,28 @@ export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResul
   );
 }
 
+/** The ribbon over the giver's illustration: VICTORY, DEFEAT, or a title for the final defeat. */
+export function OutcomeRibbon({ fight, adventure, width }: { fight: TavernFightResultDto; adventure: ActiveAdventureDto; width: number }) {
+  const won = fight.status === 'won';
+  const n = [...adventure.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 3);
+  const text = won ? 'VICTORY' : fight.status === 'retry' ? 'DEFEAT' : DEFEAT_TITLES[n % DEFEAT_TITLES.length]!;
+  return (
+    <Animated.View entering={ZoomIn.springify().damping(13)} style={[styles.stamp, { width, height: width * 0.3 }]}>
+      <NineSlice name={won ? 'banner_victory' : 'banner_defeat'} />
+      <Text style={[styles.stampText, { color: won ? colors.victory : '#ff9974', fontSize: width * 0.11 }]} numberOfLines={1} adjustsFontSizeToFit>
+        {text}
+      </Text>
+    </Animated.View>
+  );
+}
+
 function RewardTile({ icon, value, label, color, delay }: { icon: ImageSourcePropType; value: string; label: string; color: string; delay: number }) {
   return (
-    <Animated.View entering={ZoomIn.delay(delay).springify().damping(12)} style={styles.tile}>
-      <Image source={icon} style={{ width: 40, height: 40 }} />
-      <View>
-        <Text style={[styles.tileValue, { color }]}>{value}</Text>
-        <Text style={styles.tileLabel}>{label}</Text>
-      </View>
+    <Animated.View entering={ZoomIn.delay(delay).springify().damping(12)} style={styles.tile} accessible accessibilityLabel={`${value} ${label}`}>
+      <Image source={icon} style={{ width: 54, height: 54 }} />
+      <Text style={[styles.tileValue, { color }]}>
+        {value} <Text style={styles.tileLabel}>{label}</Text>
+      </Text>
     </Animated.View>
   );
 }
@@ -191,15 +192,16 @@ function Btn({ label, onPress, primary, disabled }: { label: string; onPress: ()
 const shadow = { textShadowColor: '#120c0a', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } };
 
 const styles = StyleSheet.create({
-  root: { gap: 10 },
-  stamp: { alignSelf: 'center', width: 230, height: 70, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
+  root: { gap: 9 },
+  stamp: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
   stampText: { fontFamily: BREE, fontSize: 26, textAlign: 'center', ...shadow },
-  title: { fontFamily: BREE, fontSize: 18, color: C.ink, textAlign: 'center', marginTop: -4 },
+  title: { fontFamily: BREE, fontSize: 17, color: C.ink, textAlign: 'center' },
   says: { fontFamily: BREE, fontSize: 15, color: C.ink, fontStyle: 'italic', textAlign: 'center', paddingHorizontal: 6, lineHeight: 20 },
-  tiles: { flexDirection: 'row', gap: 10 },
-  tile: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 10, borderRadius: 12, backgroundColor: '#5a3a221c', borderWidth: 1.5, borderColor: '#a8865a88' },
-  tileValue: { fontFamily: BREE, fontSize: 26, lineHeight: 28 },
-  tileLabel: { fontFamily: BREE, fontSize: 12, color: C.muted, textTransform: 'uppercase', letterSpacing: 1 },
+  tiles: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 34 },
+  tile: { alignItems: 'center', gap: 2 },
+  tileValue: { fontFamily: BREE, fontSize: 26, lineHeight: 30 },
+  tileLabel: { fontFamily: BREE, fontSize: 14, color: C.muted },
+  plus: { fontFamily: BREE, fontSize: 16, color: C.inkSoft },
   label: { fontFamily: BREE, fontSize: 14, color: C.inkSoft },
   levelUp: { color: colors.victory },
   small: { fontFamily: BREE, fontSize: 13.5, color: C.inkSoft, textAlign: 'center' },

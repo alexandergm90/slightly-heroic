@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedReaction, withDelay, withTiming, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
-import { ENEMIES, LOCATIONS, TEMPLATE_BY_ID, TRAVEL_LINES, travelLine } from '@slightly-heroic/game-data';
+import { adventureFoeFamily, arrivalLine, ENEMIES, FOE_QUIPS, LOCATIONS, TEMPLATE_BY_ID, TRAVEL_LINES, travelLine } from '@slightly-heroic/game-data';
 import type { ActiveAdventureDto, HeroDto } from '@slightly-heroic/shared';
 import { resetPuppet, usePuppetAnim, type PuppetAnim } from '../combat/animations';
 import { NineSlice } from '../combat/NineSlice';
@@ -165,7 +165,15 @@ function ArrivalFoes({ templateId, w, feetY, scale }: { templateId: string; w: n
   const clk = useClock();
   const foes = (TEMPLATE_BY_ID[templateId]?.enemies ?? []).slice(0, FOE_SPOTS.length);
   if (!ready || foes.length === 0) return null;
+  // Where each foe's head is, for the odd quip.
+  const heads = foes.map((key, i) => {
+    const spot = FOE_SPOTS[i]!;
+    const rig = RIGS[ENEMIES[key].rig] ?? RIGS.goblin!;
+    const size = (ENEMIES[key] as { size?: number }).size ?? 1;
+    return { x: w * spot[0], y: feetY + feetY * spot[1] - rig.height * rig.scale * size * scale };
+  });
   return (
+    <>
     <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
       <ArtContext.Provider value={images}>
         {foes
@@ -177,6 +185,41 @@ function ArrivalFoes({ templateId, w, feetY, scale }: { templateId: string; w: n
           ))}
       </ArtContext.Provider>
     </Canvas>
+    <FoeQuips templateId={templateId} heads={heads} w={w} />
+    </>
+  );
+}
+
+/** How often foes say anything on arrival: rarely, so it stays funny. */
+const QUIP_CHANCE = 0.35;
+const QUIP_START_MS = 2600;
+const QUIP_MS = 2600;
+
+/** Now and then the foes trade a line over the hero's head: one exchange per arrival, if any. */
+function FoeQuips({ templateId, heads, w }: { templateId: string; heads: { x: number; y: number }[]; w: number }) {
+  const [exchange] = useState(() => {
+    if (Math.random() >= QUIP_CHANCE) return null;
+    const quips = FOE_QUIPS[adventureFoeFamily(templateId)];
+    return quips[Math.floor(Math.random() * quips.length)]!;
+  });
+  const [step, setStep] = useState(-1);
+  useEffect(() => {
+    if (!exchange) return;
+    const timers = [
+      setTimeout(() => setStep(0), QUIP_START_MS),
+      setTimeout(() => setStep(1), QUIP_START_MS + QUIP_MS),
+      setTimeout(() => setStep(2), QUIP_START_MS + QUIP_MS * 2),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [exchange]);
+  if (!exchange || step < 0 || step > 1 || heads.length === 0) return null;
+  const speaker = heads[Math.min(step, heads.length - 1)]!;
+  const width = 150;
+  const left = Math.max(6, Math.min(w - width - 6, speaker.x - width * 0.7));
+  return (
+    <Animated.View key={step} entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} pointerEvents="none" style={[styles.quip, { left, top: Math.max(4, speaker.y - 44), width }]}>
+      <Text style={styles.quipText}>{exchange[step]}</Text>
+    </Animated.View>
   );
 }
 
@@ -275,7 +318,7 @@ export function TravelPanel({ active, now, hero, line, onClose }: { active: Acti
     <View style={styles.panel}>
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.kicker}>{arrived ? (active.defeats > 0 ? 'Round two' : 'Arrived') : 'On the road to'}</Text>
+          {!arrived && <Text style={styles.kicker}>On the road to</Text>}
           <Text style={styles.place} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {road.name}
           </Text>
@@ -291,7 +334,13 @@ export function TravelPanel({ active, now, hero, line, onClose }: { active: Acti
       {arrived ? (
         <>
           <Text style={styles.line}>
-            {active.defeats === 0 ? 'Trouble is waiting.' : active.retriesLeft > 0 ? 'They are still here. Round two is on the house.' : 'Last try. Lose again and you keep 30%.'}
+            {active.defeats === 0
+              ? hero
+                ? arrivalLine(active.id, active.templateId, { name: hero.name, gender: hero.look.gender })
+                : null
+              : active.retriesLeft > 0
+                ? 'They are still here. Round two is on the house.'
+                : 'Last try. Lose again and you keep 30%.'}
           </Text>
           <FoeList templateId={active.templateId} tier={active.tier} specialization={active.specialization} level={active.level} />
           {hero && <LoadoutStrip hero={hero} />}
@@ -390,8 +439,10 @@ function Route({ progress, hero, destination }: { progress: number; hero: HeroDt
 
 const styles = StyleSheet.create({
   scene: { overflow: 'hidden', backgroundColor: '#6f8fb0' },
-  panel: { gap: 10 },
+  panel: { gap: 8 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  quip: { position: 'absolute', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 10, backgroundColor: C.cream, borderWidth: 2, borderColor: '#3b2716' },
+  quipText: { fontFamily: BREE, fontSize: 12, color: C.ink, textAlign: 'center' },
   kicker: { fontFamily: BREE, fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: 1 },
   place: { fontFamily: BREE, fontSize: 20, color: C.ink },
   quest: { fontFamily: BREE, fontSize: 13, color: C.inkSoft, fontStyle: 'italic' },

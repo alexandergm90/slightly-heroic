@@ -108,10 +108,10 @@ export function TavernStage({
           key={line.text}
           entering={FadeIn.duration(220)}
           exiting={FadeOut.duration(200)}
-          style={[styles.bubbleWrap, bubbleAt(w, s, cropTop)]}
+          style={[styles.bubbleWrap, bubbleAt(w, s, cropTop).box]}
           pointerEvents="none"
         >
-          <View style={styles.bubbleTail} />
+          <View style={[styles.bubbleTail, { marginTop: bubbleAt(w, s, cropTop).tail }]} />
           <View style={styles.bubble}>
             <Text style={styles.bubbleText}>{line.text}</Text>
           </View>
@@ -172,14 +172,15 @@ function SpotMarker({ spot, x, y, phase }: { spot: StageSpot; x: number; y: numb
 }
 
 /**
- * Gunther's speech bubble sits beside his head, its tail at his mouth, so it covers neither his
- * face nor the hero. Kept narrow: the lines are short.
+ * Gunther's speech bubble hangs from the top of the scene beside his head, wide enough that most
+ * lines take two rows, so it stays above the hero's hat; the tail points down-left at his mouth.
  */
 function bubbleAt(w: number, s: number, cropTop: number) {
   const [gx, gy, gw, gh] = TAVERN_LAYOUT.gunther;
   const mouthY = (gy + gh * 0.36 - cropTop) * s;
   const left = (gx + gw * 0.76) * s;
-  return { left, top: Math.max(6, mouthY - 22), width: Math.min(210, w * 0.5) };
+  const top = 4;
+  return { box: { left, top, width: Math.min(270, w - left - 8) }, tail: Math.max(8, Math.min(34, mouthY - top - 8)) };
 }
 
 const AMBIENT_MIN_MS = 8_000;
@@ -401,7 +402,6 @@ const styles = StyleSheet.create({
   bubbleTail: {
     width: 12,
     height: 12,
-    marginTop: 16,
     marginRight: -7,
     zIndex: 1,
     backgroundColor: C.cream,

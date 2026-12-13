@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { adventureEncounter, ENEMIES, SPECIALIZATION_INFO, TEMPLATE_BY_ID, type AdventureTier, type EnemyKey, type Specialization } from '@slightly-heroic/game-data';
+import { adventureEncounter, ENEMIES, TEMPLATE_BY_ID, type AdventureTier, type EnemyKey, type Specialization } from '@slightly-heroic/game-data';
 import type { HeroDto } from '@slightly-heroic/shared';
 import { ABILITY_ICONS } from '../combat/art/abilityIcons';
 import { NineSlice } from '../combat/NineSlice';
@@ -41,27 +41,29 @@ export function FoeList({
   const dangerous = spec === 'dangerous';
   return (
     <View style={styles.block}>
-      <View style={styles.head}>
-        <Text style={[styles.section, { flex: 1 }]}>Foes · level {encounter.level}</Text>
-        <Text style={[styles.diffChip, dangerous ? styles.diffDanger : styles.diffNormal]}>{dangerous ? 'Dangerous' : 'Normal'}</Text>
-      </View>
-      {dangerous && <Text style={styles.sub}>{SPECIALIZATION_INFO[spec].blurb}</Text>}
-      <View style={styles.foes}>
-        {countFoes(t.enemies).map(([key, n]) => (
-          <View key={key} style={styles.foe}>
-            <View style={styles.portrait}>{ENEMY_PORTRAIT[key] && <Image source={ENEMY_PORTRAIT[key]} style={fillImage} resizeMode="contain" />}</View>
-            <Text style={styles.name} numberOfLines={2}>
-              {ENEMIES[key].name}
-              {n > 1 ? ` ×${n}` : ''}
-            </Text>
-          </View>
-        ))}
+      <Text style={styles.section}>Foes</Text>
+      <View style={styles.foeRow}>
+        <View style={styles.foes}>
+          {countFoes(t.enemies).map(([key, n]) => (
+            <View key={key} style={styles.foe}>
+              <View style={styles.portrait}>{ENEMY_PORTRAIT[key] && <Image source={ENEMY_PORTRAIT[key]} style={fillImage} resizeMode="contain" />}</View>
+              <Text style={styles.name} numberOfLines={2}>
+                {ENEMIES[key].name}
+                {n > 1 ? ` ×${n}` : ''}
+              </Text>
+            </View>
+          ))}
+        </View>
+        <View style={styles.levelBox}>
+          <Text style={styles.level}>Lv {encounter.level}</Text>
+          <Text style={[styles.diffChip, dangerous ? styles.diffDanger : styles.diffNormal]}>{dangerous ? 'Dangerous' : 'Normal'}</Text>
+        </View>
       </View>
     </View>
   );
 }
 
-/** The abilities the hero takes into the fight, and a way to change them first. */
+/** The abilities the hero takes into the fight, and one button to change them (or the gear) first. */
 export function LoadoutStrip({ hero, title = 'Your abilities' }: { hero: HeroDto; title?: string }) {
   const abilities = useMemo(() => statsOf(hero).spec.abilities ?? [], [hero]);
   return (
@@ -69,54 +71,39 @@ export function LoadoutStrip({ hero, title = 'Your abilities' }: { hero: HeroDto
       <Text style={styles.section}>{title}</Text>
       <View style={styles.loadout}>
         {abilities.map((a) => (
-          <View key={a.id} style={styles.ability} accessibilityLabel={a.name}>
-            <View style={styles.abilityIcon}>{ABILITY_ICONS[a.id] && <Image source={ABILITY_ICONS[a.id]!} style={fillImage} />}</View>
-            <Text style={styles.abilityName} numberOfLines={2}>
-              {a.name}
-            </Text>
+          <View key={a.id} style={styles.abilityIcon} accessible accessibilityLabel={a.name}>
+            {ABILITY_ICONS[a.id] && <Image source={ABILITY_ICONS[a.id]!} style={fillImage} />}
           </View>
         ))}
-        <View style={styles.edits}>
-          <EditButton label="Abilities" onPress={() => router.navigate({ pathname: '/hero', params: { tab: 'abilities', from: 'adventure' } })} />
-          <EditButton label="Gear" onPress={() => router.navigate({ pathname: '/hero', params: { tab: 'bag', from: 'adventure' } })} />
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Prepare: change abilities or gear"
+          onPress={() => router.navigate({ pathname: '/hero', params: { tab: 'abilities', from: 'adventure' } })}
+          style={({ pressed }) => [styles.prepare, pressed && { transform: [{ translateY: 1 }] }]}
+        >
+          <NineSlice name="cc_subtab_on" />
+          <Text style={styles.prepareText}>✎ Prepare</Text>
+        </Pressable>
       </View>
     </View>
   );
 }
 
-function EditButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Change ${label.toLowerCase()}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.edit, pressed && { transform: [{ translateY: 1 }] }]}
-    >
-      <NineSlice name="cc_subtab_on" />
-      <Text style={styles.editText}>✎ {label}</Text>
-    </Pressable>
-  );
-}
-
-
 const styles = StyleSheet.create({
-  block: { gap: 6 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  block: { gap: 5 },
   section: { fontFamily: BREE, fontSize: 12.5, color: C.muted, textTransform: 'uppercase', letterSpacing: 1 },
-  sub: { fontFamily: BREE, fontSize: 12.5, color: C.muted },
   diffChip: { fontFamily: BREE, fontSize: 12, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 8, overflow: 'hidden', color: C.cream },
   diffNormal: { backgroundColor: '#3f7f3a' },
   diffDanger: { backgroundColor: '#b0302a' },
-  foes: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, columnGap: 10 },
+  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  foes: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, columnGap: 10 },
+  levelBox: { alignItems: 'flex-end', gap: 3 },
+  level: { fontFamily: BREE, fontSize: 13, color: C.inkSoft },
   foe: { flexBasis: '46%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   portrait: { width: 42, height: 42, borderRadius: 10, backgroundColor: '#3b2716', borderWidth: 2, borderColor: C.ink, overflow: 'hidden' },
   name: { flex: 1, fontFamily: BREE, fontSize: 16, color: C.ink },
-  loadout: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  ability: { width: 58, alignItems: 'center', gap: 3 },
-  abilityIcon: { width: 46, height: 46, borderRadius: 10, borderWidth: 2, borderColor: C.ink, overflow: 'hidden', backgroundColor: '#3b2716' },
-  abilityName: { fontFamily: BREE, fontSize: 10.5, color: C.inkSoft, textAlign: 'center', lineHeight: 12 },
-  edits: { flex: 1, gap: 6, alignItems: 'stretch' },
-  edit: { height: 34, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  editText: { fontFamily: BREE, fontSize: 13.5, color: C.onGold, ...onGoldShadow },
+  loadout: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  abilityIcon: { width: 44, height: 44, borderRadius: 10, borderWidth: 2, borderColor: C.ink, overflow: 'hidden', backgroundColor: '#3b2716' },
+  prepare: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  prepareText: { fontFamily: BREE, fontSize: 16, color: C.onGold, ...onGoldShadow },
 });
