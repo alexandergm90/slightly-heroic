@@ -16,6 +16,7 @@ import { compactBalance, levelProgress } from './hudValues';
 import { Slice9 } from './Slice9';
 import { useToast } from './toast';
 import { QuestsBadge, useQuestsStatus, useTavernSync } from '../tavern/QuestsBadge';
+import { useArrivalNoticeTaps } from '../tavern/notify';
 import { useSharedPartImages, type PartImages } from './partImages';
 
 /** The HUD's XP fill. Grows smoothly after a fight; on a level-up it fills, empties and fills again. */
@@ -63,6 +64,7 @@ export function GameChrome() {
   const [switching, setSwitching] = useState(false);
   const { images, ready } = useSharedPartImages();
   useTavernSync();
+  useArrivalNoticeTaps();
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <TopHud images={ready ? images : null} onSwitch={() => setSwitching(true)} />

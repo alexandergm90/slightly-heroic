@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { ActiveAdventureDto, BattleRewardsDto, TavernDto, TavernFightResultDto } from '@slightly-heroic/shared';
 import { api, ApiError, OfflineError } from '../api/client';
+import { askForArrivalNotices, syncArrivalNotice } from '../tavern/notify';
 import { useHero } from './heroStore';
 
 /**
@@ -37,8 +38,10 @@ interface TavernState {
 
 export const useTavern = create<TavernState>((set, get) => {
   const take = (t: TavernDto, extra: Partial<TavernState> = {}) => {
-    set({ tavern: t, heroId: t.hero.id, status: 'ready', offset: Date.parse(t.serverTime) - Date.now(), ...extra });
+    const offset = Date.parse(t.serverTime) - Date.now();
+    set({ tavern: t, heroId: t.hero.id, status: 'ready', offset, ...extra });
     useHero.getState().applyHero(t.hero);
+    void syncArrivalNotice(t, offset);
   };
 
   /** Run a call with the busy flag; refusals become `error`. */
@@ -95,8 +98,13 @@ export const useTavern = create<TavernState>((set, get) => {
     },
     async accept(offerId) {
       const t = await run((id) => api.tavernAccept(id, offerId));
-      if (t) take(t);
-      return !!t;
+      if (!t) return false;
+      take(t);
+      // The first adventure is when "tell me when they arrive" makes sense; then schedule it.
+      void askForArrivalNotices().then((ok) => {
+        if (ok) void syncArrivalNotice(t, get().offset);
+      });
+      return true;
     },
     async reroll() {
       const t = await run((id) => api.tavernReroll(id));
