@@ -13,13 +13,14 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { BUFF_STATUSES, type CombatEvent, type StatusId } from '@slightly-heroic/combat';
-import { ABILITY_RARITY, DUNGEONS, ENCOUNTERS, HERO_CLASSES, SCENARIOS, TEMPLATE_BY_ID, type AbilityRarity, type HeroClass } from '@slightly-heroic/game-data';
+import { ABILITY_RARITY, DUNGEON_BY_KEY, HERO_CLASSES, SCENARIOS, TEMPLATE_BY_ID, type AbilityRarity, type HeroClass } from '@slightly-heroic/game-data';
 import { heroRig as savedHeroRig } from '../character/heroRig';
 import { getBattle, useCombatStore, type Speed } from '../stores/combatStore';
 import { useHero } from '../stores/heroStore';
 import { ROAD_ART } from '../tavern/art';
 import { AdventureEnd } from './AdventureEnd';
-import { BattleResults } from './BattleResults';
+import { RoomResult } from '../dungeons/RoomResult';
+import { useDungeons } from '../stores/dungeonStore';
 import { useDevCharacter } from '../stores/devCharacterStore';
 import { colors } from '../theme';
 import {
@@ -144,10 +145,10 @@ const TANTRUM_LINES = ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', '
 
 type Images = ReturnType<typeof usePartImages>;
 export function CombatPlayground() {
-  const { encounter: encounterKey, adventure } = useLocalSearchParams<{ encounter?: string; adventure?: string }>();
-  // Either a dungeon room or the Tavern adventure the hero has arrived at.
-  const encounter = encounterKey ?? (adventure ? 'adventure' : undefined);
-  const startEncounter = useCombatStore((s) => s.startEncounter);
+  const { dungeon, adventure } = useLocalSearchParams<{ dungeon?: string; adventure?: string }>();
+  // Either the current room of a dungeon run or the Tavern adventure the hero has arrived at.
+  const encounter = adventure ? 'adventure' : dungeon ? 'dungeon' : undefined;
+  const startDungeon = useCombatStore((s) => s.startDungeon);
   const startAdventure = useCombatStore((s) => s.startAdventure);
   const starting = useCombatStore((s) => s.starting);
   const startError = useCombatStore((s) => s.startError);
@@ -164,9 +165,9 @@ export function CombatPlayground() {
     if (encounter && hasHero && !asked.current) {
       asked.current = true;
       if (adventure) void startAdventure();
-      else void startEncounter(encounter);
+      else void startDungeon();
     }
-  }, [encounter, adventure, hasHero, startEncounter, startAdventure]);
+  }, [encounter, adventure, hasHero, startDungeon, startAdventure]);
   // Leaving drops the fight (the server counts it as abandoned), so coming back always starts fresh.
   const leave = useCombatStore((s) => s.leave);
   useEffect(() => () => leave(), [leave]);
@@ -227,7 +228,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
       summonIds: s.summonIds,
       mode: s.mode,
       run: s.run,
-      startEncounter: s.startEncounter,
+      startDungeon: s.startDungeon,
       startAdventure: s.startAdventure,
       setPaused: s.setPaused,
       start: s.start,
@@ -264,15 +265,17 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
   } = store;
   const real = mode === 'encounter';
   const savedHero = useHero((s) => s.hero);
-  /** Encounter mode: start the same room again as a new server fight. */
-  const again = (key = run?.encounter.key) => {
+  /** Encounter mode: the next fight from the server (a retry, or a dungeon's next room). */
+  const again = () => {
     store.setPaused(false);
     if (run?.adventure) void store.startAdventure();
-    else if (key) void store.startEncounter(key);
+    else if (run?.dungeon) void store.startDungeon();
   };
   const adventureTitle = run?.adventure ? TEMPLATE_BY_ID[run.adventure.templateId]?.title : undefined;
-  const dungeon = run ? DUNGEONS.find((d) => d.key === run.encounter.dungeon) : undefined;
-  const rooms = run ? ENCOUNTERS.filter((x) => x.dungeon === run.encounter.dungeon).sort((a, b) => a.room - b.room) : null;
+  const dungeon = run?.dungeon ? DUNGEON_BY_KEY[run.dungeon.dungeon] : undefined;
+  const rooms = run?.dungeon?.rooms ?? null;
+  const dungeonResult = useCombatStore((s) => s.dungeonResult);
+  const resultStatus = useCombatStore((s) => s.resultStatus);
   const switchClass = () => {
     store.setPaused(false);
     store.start({ heroClass: CLASS_ORDER[(CLASS_ORDER.indexOf(heroClass) + 1) % CLASS_ORDER.length] });
@@ -891,8 +894,9 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           </Text>
           {adventureTitle ? null : rooms ? (
             <RoomTrack
-              rooms={rooms.map((r) => ({ key: r.key, label: r.name, done: cleared.includes(r.key), current: r.key === scenario.key, boss: !!r.boss }))}
-              onPick={(key) => (outcome || key !== scenario.key ? again(key) : undefined)}
+              compact={rooms.length > 6}
+              rooms={rooms.map((r, i) => ({ key: r.id, label: r.name, done: i < run!.dungeon!.room, current: i === run!.dungeon!.room, boss: r.kind === 'boss' }))}
+              onPick={() => undefined}
             />
           ) : (
             <RoomTrack
@@ -1159,13 +1163,21 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
         />
       )}
       {real && outcome && run?.adventure && <AdventureEnd key={runId} outcome={outcome} />}
-      {real && outcome && !run?.adventure && (
-        <BattleResults
+      {real && outcome && run?.dungeon && (
+        <RoomResult
           key={runId}
-          outcome={outcome}
-          onAgain={() => again()}
-          onNext={(key: string) => again(key)}
-          onLeave={() => router.dismissTo('/town')}
+          result={dungeonResult}
+          sending={resultStatus === 'sending' || resultStatus === 'idle'}
+          failed={resultStatus === 'error'}
+          onRetrySend={() => void useCombatStore.getState().submitResult()}
+          title={scenario.label}
+          nextIsTreasure={dungeonResult?.dungeons.run?.rooms[dungeonResult.dungeons.run.room]?.kind === 'treasure'}
+          onFight={again}
+          onDungeon={() => {
+            useDungeons.getState().dismissResult();
+            router.back();
+          }}
+          onGear={() => router.replace('/hero')}
         />
       )}
       {logOpen && (

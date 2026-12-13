@@ -10,7 +10,8 @@ import {
 } from '@slightly-heroic/combat';
 import {
   adventureEncounter,
-  ENCOUNTER_BY_KEY,
+  DUNGEON_BY_KEY,
+  dungeonEncounter,
   encounterSetup,
   ENEMIES,
   HERO_CLASSES,
@@ -23,8 +24,9 @@ import {
   type Scenario,
   type Specialization,
 } from '@slightly-heroic/game-data';
-import type { ActiveAdventureDto, BattleResultDto, TavernFightResultDto } from '@slightly-heroic/shared';
+import type { ActiveAdventureDto, DungeonRoomResultDto, DungeonRunDto, TavernFightResultDto } from '@slightly-heroic/shared';
 import { api, ApiError } from '../api/client';
+import { useDungeons } from './dungeonStore';
 import { useHero } from './heroStore';
 import { useTavern } from './tavernStore';
 
@@ -95,6 +97,8 @@ export interface EncounterRun {
   startAuto: boolean;
   /** Set for a Tavern adventure's fight (its result goes back to the Tipsy Hen). */
   adventure?: ActiveAdventureDto;
+  /** Set for a dungeon room's fight (its result goes back to the run). */
+  dungeon?: DungeonRunDto;
 }
 
 export type ResultStatus = 'idle' | 'sending' | 'done' | 'error';
@@ -107,8 +111,6 @@ interface CombatState {
   /** Asking the server for a new fight. */
   starting: boolean;
   startError: string | null;
-  /** The server's verdict and rewards for the finished encounter. */
-  result: BattleResultDto | null;
   resultStatus: ResultStatus;
   scenario: Scenario;
   seed: number;
@@ -137,12 +139,14 @@ interface CombatState {
   cleared: string[];
 
   start: (opts?: { scenarioKey?: string; seed?: number; heroClass?: HeroClass }) => void;
-  /** Start a real fight for the selected hero. */
-  startEncounter: (key: string) => Promise<void>;
   /** Fight the Tavern adventure the hero has arrived at (or resume that fight). */
   startAdventure: () => Promise<void>;
   /** The Tavern's verdict on an adventure fight. */
   adventureResult: TavernFightResultDto | null;
+  /** Fight the current room of the dungeon run (or resume that fight). */
+  startDungeon: () => Promise<void>;
+  /** The run's verdict on a room fight. */
+  dungeonResult: DungeonRoomResultDto | null;
   /** Send the finished fight to the server (safe to retry: the server pays out once). */
   submitResult: () => Promise<void>;
   /** Leaving the screen: back to an idle practice fight. */
@@ -212,7 +216,11 @@ function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroC
   const start = battle.events[0];
   if (start?.type !== 'BATTLE_START') throw new Error('Battle log must open with BATTLE_START');
   const visual: Record<string, { rig: string; size: number }> = { hero: { rig: HERO_CLASSES[heroClass].rig, size: 1 } };
-  for (const e of scenario.enemies) visual[e.id] = { rig: ENEMIES[e.key].rig, size: (ENEMIES[e.key] as { size?: number }).size ?? 1 };
+  for (const e of scenario.enemies as Encounter['enemies']) {
+    // Elites and mini-bosses stand a little taller than the enemy they're built on.
+    const grow = e.rank === 'miniboss' ? 1.3 : e.rank === 'elite' ? 1.12 : 1;
+    visual[e.id] = { rig: ENEMIES[e.key].rig, size: ((ENEMIES[e.key] as { size?: number }).size ?? 1) * grow };
+  }
 
   const fighters: Record<string, FighterState> = {};
   for (const c of start.combatants) {
@@ -222,8 +230,8 @@ function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroC
   return {
     mode: (run ? 'encounter' : 'practice') as CombatMode,
     run,
-    result: null,
     adventureResult: null,
+    dungeonResult: null,
     resultStatus: 'idle' as ResultStatus,
     scenario,
     seed,
@@ -338,22 +346,6 @@ export const useCombatStore = create<CombatState>((set, get) => ({
     set({ ...fresh(scenario, seed ?? randomSeed(), s.auto, heroClass ?? s.heroClass), runId: s.runId + 1 });
   },
 
-  startEncounter: async (key) => {
-    const hero = useHero.getState().hero;
-    const encounter = ENCOUNTER_BY_KEY[key];
-    if (!hero || !encounter || get().starting) return;
-    set({ starting: true, startError: null });
-    try {
-      const res = await api.startBattle(hero.id, key);
-      const s = get();
-      const run: EncounterRun = { encounter, battleId: res.battleId, heroSpec: res.hero as HeroStats['spec'], startAuto: s.auto };
-      const heroClass = hero.look.cls as HeroClass;
-      set({ ...fresh(encounterScenario(encounter), res.seed, s.auto, heroClass, run), runId: s.runId + 1, starting: false });
-    } catch (err) {
-      set({ starting: false, startError: err instanceof ApiError ? err.message : "Can't reach the Guild. Check your connection." });
-    }
-  },
-
   startAdventure: async () => {
     const hero = useHero.getState().hero;
     if (!hero || get().starting) return;
@@ -374,6 +366,24 @@ export const useCombatStore = create<CombatState>((set, get) => ({
     }
   },
 
+  startDungeon: async () => {
+    const hero = useHero.getState().hero;
+    if (!hero || get().starting) return;
+    set({ starting: true, startError: null });
+    try {
+      const res = await api.dungeonFight(hero.id);
+      const def = DUNGEON_BY_KEY[res.run.dungeon];
+      const room = res.run.rooms[res.run.room];
+      if (!def || !room) throw new Error('Unknown dungeon room');
+      const encounter = dungeonEncounter(def, room.id, res.run.level);
+      const s = get();
+      const run: EncounterRun = { encounter, battleId: res.battleId, heroSpec: res.hero as HeroStats['spec'], startAuto: s.auto, dungeon: res.run };
+      set({ ...fresh(encounterScenario(encounter), res.seed, s.auto, hero.look.cls as HeroClass, run), runId: s.runId + 1, starting: false });
+    } catch (err) {
+      set({ starting: false, startError: err instanceof ApiError ? err.message : "Can't reach the Guild. Check your connection." });
+    }
+  },
+
   leave: () => {
     const s = get();
     if (s.mode !== 'encounter') return;
@@ -388,6 +398,22 @@ export const useCombatStore = create<CombatState>((set, get) => ({
     set({ resultStatus: 'sending' });
     try {
       const { actions } = battle.runToEnd();
+      if (s.run.dungeon) {
+        const r = await api.dungeonFinish(hero.id, s.run.battleId, { actions, autoAbilities: s.run.startAuto });
+        if (get().runId !== runId) return;
+        set({ dungeonResult: r, resultStatus: 'done' });
+        useHero.getState().applyBattleResult({
+          battleId: s.run.battleId,
+          encounter: s.run.encounter.key,
+          outcome: r.outcome,
+          rewards: r.rewards,
+          levelBefore: r.levelBefore,
+          levelAfter: r.levelAfter,
+          hero: r.dungeons.hero,
+        });
+        useDungeons.getState().apply(r.dungeons);
+        return;
+      }
       if (s.run.adventure) {
         const r = await api.tavernFinish(hero.id, s.run.battleId, { actions, autoAbilities: s.run.startAuto });
         if (get().runId !== runId) return;
@@ -404,10 +430,6 @@ export const useCombatStore = create<CombatState>((set, get) => ({
         useTavern.getState().showResult(r, s.run.adventure);
         return;
       }
-      const result = await api.finishBattle(hero.id, s.run.battleId, { actions, autoAbilities: s.run.startAuto });
-      if (get().runId !== runId) return;
-      set({ result, resultStatus: 'done' });
-      useHero.getState().applyBattleResult(result);
     } catch {
       if (get().runId === runId) set({ resultStatus: 'error' });
     }

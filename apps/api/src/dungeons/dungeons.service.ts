@@ -27,7 +27,7 @@ import {
 } from '@slightly-heroic/game-data';
 import type { DungeonCardDto, DungeonFightStartDto, DungeonRoomResultDto, DungeonRunDto, DungeonsDto } from '@slightly-heroic/shared';
 import { toHeroDto, WORN } from '../characters/characters.service.js';
-import { cleanActions } from '../equipment/battles.service.js';
+import { cleanActions } from '../equipment/actions.js';
 import { grantRewards } from '../equipment/grant.js';
 import { fail, InventoryService } from '../equipment/inventory.service.js';
 import { equippedOf } from '../equipment/starter.js';

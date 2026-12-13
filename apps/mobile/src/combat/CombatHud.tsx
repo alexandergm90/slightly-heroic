@@ -49,12 +49,12 @@ export interface Room {
 }
 
 /** Room progression: ✓ for cleared rooms, a crown for the boss, the current room glows. */
-export function RoomTrack({ rooms, onPick }: { rooms: Room[]; onPick: (key: string) => void }) {
+export function RoomTrack({ rooms, onPick, compact }: { rooms: Room[]; onPick: (key: string) => void; compact?: boolean }) {
   return (
     <View style={styles.track}>
       {rooms.map((r, i) => (
         <View key={r.key} style={styles.trackItem}>
-          {i > 0 && <Image source={ui.track_link} style={{ width: 22, height: 6, opacity: rooms[i - 1]!.done ? 1 : 0.6 }} />}
+          {i > 0 && <Image source={ui.track_link} style={{ width: compact ? 6 : 22, height: 6, opacity: rooms[i - 1]!.done ? 1 : 0.6 }} />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={r.boss ? 'Boss' : r.label}

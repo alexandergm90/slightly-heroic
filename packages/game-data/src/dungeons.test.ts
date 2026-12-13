@@ -94,7 +94,8 @@ describe('runs', () => {
     expect(full[9]).toBe('grubbert');
     const intro = planRun(mine, 42, true);
     expect(intro).toHaveLength(INTRO_ROOMS.length);
-    expect(intro).toEqual(['orientation', 'rat_problem', 'security_desk', 'foreman', 'grubbert']);
+    expect(intro).toEqual(['orientation', 'rat_problem', 'security_desk', 'foreman', 'bodyguard']);
+    expect(dungeonEncounter(mine, 'bodyguard', 1)).toMatchObject({ boss: true, room: 10 });
   });
 
   it('pick the random room by seed, and use every variant', () => {
@@ -109,8 +110,8 @@ describe('runs', () => {
     expect(runLevel(mine, 25)).toBe(10);
     expect(roomLevel(mine, 'orientation', 1)).toBe(1);
     expect(roomLevel(mine, 'orientation', 7)).toBe(6);
-    expect(roomLevel(mine, 'grubbert', 7)).toBe(8);
-    expect(dungeonEncounter(mine, 'grubbert', 7)).toMatchObject({ key: 'dungeon:abandoned_mine:grubbert', level: 8, boss: true, room: 10 });
+    expect(roomLevel(mine, 'grubbert', 7)).toBe(7);
+    expect(dungeonEncounter(mine, 'grubbert', 7)).toMatchObject({ key: 'dungeon:abandoned_mine:grubbert', level: 7, boss: true, room: 10 });
   });
 
   it('give elites and mini-bosses their own name and more health', () => {

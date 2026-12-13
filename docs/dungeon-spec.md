@@ -2,7 +2,7 @@
 
 Dungeons are the PvE backbone from level 1 to 100: ten dungeons, one per 10-level bracket, each with its own place, enemy family, gear collection and boss. They're where the gear that defines a build comes from.
 
-Status: **phases 1–2 built** (keys, runs, checkpoints and retries on the server; game data in `dungeons.ts`; API in `apps/api/src/dungeons/`). The client still uses the old free-room World screen until phase 3.
+Status: **phases 1–3 built** (keys, runs, checkpoints and retries on the server; game data in `dungeons.ts`; API in `apps/api/src/dungeons/`; screens in `apps/mobile/src/dungeons/`, the World tab and `dungeon/[key]`). Card and boss art: `docs/dungeon-art-prompt.md`.
 
 Decided on 2026-12-13:
 - **Dungeons cost no fatigue.** They're limited by keys instead. This replaces economy spec §3 ("Dungeons join the fatigue budget").
@@ -57,7 +57,7 @@ Ten launch dungeons. Names are working titles; the humour is not.
 
 All ten are in `DUNGEON_ROADMAP` now, so the selection screen, level unlocks and later systems (Market stock, Smithy materials, achievements) can be written against the full list. Only the Mine has rooms; the rest are `planned`.
 
-The Old Mine and Night Shift (two 5-room dungeons in `rewards.ts`) merge into the Abandoned Mine. Their encounters and the `POST /battles` route stay until the client moves to runs in phase 3, then go (they pay without any limit).
+The Old Mine and Night Shift (two 5-room dungeons) merged into the Abandoned Mine; their encounters and the unlimited `POST /battles` route were removed in phase 3.
 
 ## 3. Room layout
 
@@ -76,13 +76,13 @@ Every dungeon uses the same ten-room rhythm, so each one is data, not code:
 | 9 | elite | 1.2 |
 | 10 | boss | 3.0 |
 
-Room levels: rooms 1–2 at run level − 1, rooms 3–8 at run level, 9–10 at run level + 1 (never below 1).
+Room levels: rooms 1–2 at run level − 1, the rest at run level (never below 1). Every room is tested to be beatable by an at-level hero in sensible gear, at run levels 1, 3, 5, 7 and 10 (`progression.test.ts`); King Grubbert wants a level 3 hero.
 
 **Checkpoints.** Progress is saved after every room, so every room is a checkpoint; "checkpoint" on the progression screen marks the mini-boss, the halfway point.
 
-**The intro run** (a hero's first ever run): rooms 1, 2, 3, 5 and 10. Free.
+**The intro run** (a hero's first ever run): rooms 1, 2, 3, 5 and a gentler boss room (`introBoss`: Grubbert is out to lunch, his bodyguard isn't). Free.
 
-**Enemy ranks.** Elites and mini-bosses reuse a base enemy with more health and damage (`RANK_SCALING`: elite ×1.6 HP, ×1.25 damage; mini-boss ×2.6 HP, ×1.4 damage) and their own name. The art reuses the base rig with extra gear and colours.
+**Enemy ranks.** Elites and mini-bosses reuse a base enemy with more health and damage (`RANK_SCALING`: elite ×1.35 HP, ×1.15 damage; mini-boss ×2 HP, ×1.25 damage), their own name, and stand a little taller. The art reuses the base rig with extra gear and colours.
 
 **Treasure rooms** have no fight: open the chest, take the loot. Phase 4 swaps some of them for decision events on the Tavern's scene system (`scenes.ts`): a suspicious merchant, a chest that might be a Mimic, a guard who takes bribes, a fountain buff, a goblin demanding compensation for workplace injuries.
 
@@ -185,7 +185,7 @@ Every change locks the hero row (same as the Tavern), and a finish pays exactly 
 |---|---|---|
 | 1 | keys: regeneration, persistence, server checks | built |
 | 2 | run lifecycle, checkpoints, retries, daily chest, loot discovery | built |
-| 3 | selection cards, overview, progression and result screens; retire `POST /battles` and the old encounters | |
+| 3 | selection cards, overview, progression and result screens; retire `POST /battles` and the old encounters | built (placeholder art) |
 | 4 | the full Abandoned Mine: miners and the mine's own enemies, room 4 variants, decision events | |
 | 5 | reusable enemy mechanics (enrage, reflect, summons, multiple specials) and Grubbert's signature | |
 | 6 | the item catalog per dungeon and its loot tables | |

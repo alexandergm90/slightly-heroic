@@ -1,19 +1,13 @@
 import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
-import type { BattleResultDto, InventoryDto } from '@slightly-heroic/shared';
+import type { InventoryDto } from '@slightly-heroic/shared';
 import { AccountGuard, AccountId } from '../auth/account.guard.js';
-import { RATE_LIMITS } from '../rate-limits.js';
-import { BattlesService } from './battles.service.js';
 import { InventoryService } from './inventory.service.js';
 
-/** A hero's bag, gear and fights. Every route answers with the hero's fresh state. */
+/** A hero's bag and gear. (Fights live with what they're for: the Tavern and dungeons.) Every route answers with the hero's fresh state. */
 @Controller('characters/:id')
 @UseGuards(AccountGuard)
 export class EquipmentController {
-  constructor(
-    private readonly inventory: InventoryService,
-    private readonly battles: BattlesService,
-  ) {}
+  constructor(private readonly inventory: InventoryService) {}
 
   /** GET /characters/:id/inventory → every owned item, and the hero (with what's worn). */
   @Get('inventory')
@@ -61,20 +55,5 @@ export class EquipmentController {
   @HttpCode(200)
   seen(@AccountId() accountId: string, @Param('id') id: string, @Body() body: unknown): Promise<InventoryDto> {
     return this.inventory.seen(accountId, id, body);
-  }
-
-  /** POST /characters/:id/battles { encounter } → seed and frozen hero stats for the fight. */
-  @Post('battles')
-  @Throttle(RATE_LIMITS.battles)
-  start(@AccountId() accountId: string, @Param('id') id: string, @Body() body: unknown) {
-    return this.battles.start(accountId, id, body);
-  }
-
-  /** POST /characters/:id/battles/:battleId/finish { actions, autoAbilities } → replayed outcome and rewards (once). */
-  @Post('battles/:battleId/finish')
-  @HttpCode(200)
-  @Throttle(RATE_LIMITS.battles)
-  finish(@AccountId() accountId: string, @Param('id') id: string, @Param('battleId') battleId: string, @Body() body: unknown): Promise<BattleResultDto> {
-    return this.battles.finish(accountId, id, battleId, body);
   }
 }

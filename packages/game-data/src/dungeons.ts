@@ -70,7 +70,7 @@ export const ROOM_LAYOUT: readonly RoomKind[] = ['normal', 'normal', 'elite', 'r
 export const INTRO_ROOMS: readonly number[] = [0, 1, 2, 4, 9];
 
 /** Room level relative to the run level, per layout slot. */
-const ROOM_LEVEL_OFFSET: readonly number[] = [-1, -1, 0, 0, 0, 0, 0, 0, 1, 1];
+const ROOM_LEVEL_OFFSET: readonly number[] = [-1, -1, 0, 0, 0, 0, 0, 0, 0, 0];
 
 /** Share of a Tavern fatigue point each room kind is worth (a full run is 12.8). */
 export const ROOM_WEIGHT: Record<RoomKind, number> = { normal: 0.8, elite: 1.2, random: 1.0, miniboss: 1.8, treasure: 1.0, boss: 3.0 };
@@ -115,6 +115,8 @@ export interface DungeonDef {
   status: 'playable' | 'planned';
   /** One room per layout slot, except `random`: a list to pick from per run. */
   rooms?: (DungeonRoom | DungeonRoom[])[];
+  /** The intro run's last room, in place of the real boss (a level 1 hero can't take him yet). */
+  introBoss?: DungeonRoom;
   loot?: DungeonLoot;
 }
 
@@ -148,11 +150,18 @@ const ABANDONED_MINE: DungeonDef = {
     ],
     { id: 'foreman', kind: 'miniboss', name: 'Foreman Grit', description: 'Twenty years of middle management and one very big swing.', enemies: [en('goblin', 'foreman', 'miniboss', 'Foreman Grit')] },
     { id: 'shift_change', kind: 'normal', name: 'Shift Change', description: 'A guard holding the line while two archers take potshots.', enemies: [en('goblin_brute', 'guard_1'), en('goblin_archer', 'archer_1'), en('goblin_archer', 'archer_2')] },
-    { id: 'rat_court', kind: 'elite', name: 'The Rat Court', description: 'A rat the size of a pony, and its two advisers.', enemies: [en('giant_rat', 'rat_king', 'elite', 'Rat Monarch'), en('sewer_rat', 'rat_1'), en('sewer_rat', 'rat_2')] },
+    { id: 'rat_court', kind: 'elite', name: 'The Rat Court', description: 'A rat the size of a pony, and its adviser.', enemies: [en('giant_rat', 'rat_king', 'elite', 'Rat Monarch'), en('sewer_rat', 'rat_1')] },
     { id: 'payroll', kind: 'treasure', name: 'The Payroll Office', description: 'The goblins have not been paid in months. Now you know why.', enemies: [] },
-    { id: 'night_crew', kind: 'elite', name: 'The Night Crew', description: 'Everyone who could not get a day job, led by someone who could not either.', enemies: [en('goblin', 'goblin_1', 'elite', 'Night Supervisor'), en('goblin_intern', 'intern_1'), en('goblin_archer', 'archer_1')] },
+    { id: 'night_crew', kind: 'elite', name: 'The Night Crew', description: 'Everyone who could not get a day job, led by someone who could not either.', enemies: [en('goblin', 'goblin_1', 'elite', 'Night Supervisor'), en('goblin_intern', 'intern_1')] },
     { id: 'grubbert', kind: 'boss', name: 'King Grubbert', description: 'King Grubbert the Inconvenient. Watch for the Royal Tantrum.', enemies: [en('king_grubbert', 'grubbert')] },
   ],
+  introBoss: {
+    id: 'bodyguard',
+    kind: 'boss',
+    name: "Grubbert's Bodyguard",
+    description: 'King Grubbert is out to lunch. His bodyguard is not, and takes it personally.',
+    enemies: [en('goblin_brute', 'bodyguard', 'miniboss', "Grubbert's Bodyguard")],
+  },
   loot: {
     rooms: {
       normal: [{ chance: 0.25, pool: P.common }, { chance: 0.08, pool: P.uncommon }],
@@ -223,13 +232,14 @@ export function planRun(d: DungeonDef, seed: number, intro: boolean): string[] {
   const rng = createRng(seed);
   const slots = intro ? INTRO_ROOMS : ROOM_LAYOUT.map((_, i) => i);
   return slots.map((slot) => {
+    if (intro && slot === ROOM_LAYOUT.length - 1 && d.introBoss) return d.introBoss.id;
     const room = d.rooms![slot]!;
     return Array.isArray(room) ? room[rng.int(0, room.length - 1)]!.id : room.id;
   });
 }
 
 function roomList(d: DungeonDef): DungeonRoom[] {
-  return (d.rooms ?? []).flat();
+  return [...(d.rooms ?? []).flat(), ...(d.introBoss ? [d.introBoss] : [])];
 }
 
 export function dungeonRoom(d: DungeonDef, roomId: string): DungeonRoom | undefined {
@@ -238,6 +248,7 @@ export function dungeonRoom(d: DungeonDef, roomId: string): DungeonRoom | undefi
 
 /** A room's layout slot (0-based), which sets its level. */
 export function roomSlot(d: DungeonDef, roomId: string): number {
+  if (d.introBoss?.id === roomId) return ROOM_LAYOUT.length - 1;
   return (d.rooms ?? []).findIndex((r) => (Array.isArray(r) ? r.some((x) => x.id === roomId) : r.id === roomId));
 }
 

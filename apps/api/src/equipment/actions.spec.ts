@@ -1,4 +1,4 @@
-import { cleanActions } from './battles.service.js';
+import { cleanActions } from './actions.js';
 
 describe('cleanActions', () => {
   it('keeps well-formed actions in time order', () => {

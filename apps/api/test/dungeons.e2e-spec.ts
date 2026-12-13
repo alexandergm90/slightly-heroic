@@ -77,7 +77,7 @@ describe('Dungeons (e2e)', () => {
     d = await dungeons.enter(accountId, heroId, { dungeon: MINE });
     expect(d.keys.value).toBe(3);
     expect(d.run).toMatchObject({ dungeon: MINE, intro: true, level: 4, room: 0, retriesLeft: 1 });
-    expect(d.run!.rooms.map((r) => r.id)).toEqual(['orientation', 'rat_problem', 'security_desk', 'foreman', 'grubbert']);
+    expect(d.run!.rooms.map((r) => r.id)).toEqual(['orientation', 'rat_problem', 'security_desk', 'foreman', 'bodyguard']);
     expect(d.run!.rooms[0]!.level).toBe(3);
     await expect(dungeons.enter(accountId, heroId, { dungeon: MINE })).rejects.toMatchObject({ response: { code: 'run_active' } });
   });

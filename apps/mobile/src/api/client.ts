@@ -3,8 +3,9 @@ import { Platform } from 'react-native';
 import type {
   AccountDto,
   BattleFinishRequest,
-  BattleResultDto,
-  BattleStartDto,
+  DungeonFightStartDto,
+  DungeonRoomResultDto,
+  DungeonsDto,
   CreateHeroRequest,
   DepartedHeroDto,
   EquipSlotKey,
@@ -105,9 +106,13 @@ export const api = {
   setPassive: (heroId: string, passive: string) => post<InventoryDto>(`/characters/${heroId}/passive`, { passive }),
   sell: (heroId: string, itemId: string) => post<InventoryDto>(`/characters/${heroId}/sell`, { itemId }),
   markSeen: (heroId: string, itemIds?: string[]) => post<InventoryDto>(`/characters/${heroId}/seen`, { itemIds }),
-  startBattle: (heroId: string, encounter: string) => post<BattleStartDto>(`/characters/${heroId}/battles`, { encounter }),
-  finishBattle: (heroId: string, battleId: string, body: BattleFinishRequest) =>
-    post<BattleResultDto>(`/characters/${heroId}/battles/${battleId}/finish`, body),
+  dungeons: (heroId: string) => authed<DungeonsDto>(`/characters/${heroId}/dungeons`),
+  dungeonEnter: (heroId: string, dungeon: string) => post<DungeonsDto>(`/characters/${heroId}/dungeons/enter`, { dungeon }),
+  dungeonFight: (heroId: string) => post<DungeonFightStartDto>(`/characters/${heroId}/dungeons/fight`, {}),
+  dungeonFinish: (heroId: string, battleId: string, body: BattleFinishRequest) =>
+    post<DungeonRoomResultDto>(`/characters/${heroId}/dungeons/fight/${battleId}/finish`, body),
+  dungeonOpen: (heroId: string) => post<DungeonRoomResultDto>(`/characters/${heroId}/dungeons/open`, {}),
+  dungeonAbandon: (heroId: string) => post<DungeonsDto>(`/characters/${heroId}/dungeons/abandon`, {}),
   tavern: (heroId: string) => authed<TavernDto>(`/characters/${heroId}/tavern`),
   tavernAccept: (heroId: string, offerId: string) => post<TavernDto>(`/characters/${heroId}/tavern/accept`, { offerId }),
   tavernReroll: (heroId: string) => post<TavernDto>(`/characters/${heroId}/tavern/reroll`, {}),
