@@ -765,6 +765,38 @@ export const ENEMIES = {
       damageMultiplier: 3.5,
     },
   },
+  // Tavern adventures (sewers and farms).
+  giant_rat: {
+    key: 'giant_rat',
+    rig: 'giant_rat',
+    name: 'Giant Rat',
+    maxHp: 190,
+    damageMin: 8,
+    damageMax: 11,
+    attackIntervalMs: 2000,
+    critChance: 0.05,
+    dodgeChance: 0.06,
+    size: 1.05,
+    special: {
+      id: 'cheese_frenzy',
+      name: 'Cheese Frenzy',
+      chargeMs: 2200,
+      cooldownMs: 9000,
+      firstAtMs: 4000,
+      damageMultiplier: 2.8,
+    },
+  },
+  sewer_rat: {
+    key: 'sewer_rat',
+    rig: 'sewer_rat',
+    name: 'Sewer Rat',
+    maxHp: 85,
+    damageMin: 4,
+    damageMax: 7,
+    attackIntervalMs: 1500,
+    dodgeChance: 0.12,
+    size: 0.8,
+  },
 } satisfies Record<string, CombatantTemplate>;
 
 export type EnemyKey = keyof typeof ENEMIES;

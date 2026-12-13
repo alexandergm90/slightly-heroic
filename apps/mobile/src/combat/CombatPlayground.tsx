@@ -105,6 +105,7 @@ const SPEEDS: Speed[] = [1, 2, 3];
 const ENEMY_PORTRAITS: Record<string, number> = {
   king_grubbert: ui.king_grubbert, goblin: ui.goblin, goblin_archer: ui.goblin_archer,
   goblin_brute: ui.goblin_brute, goblin_guard: ui.goblin_guard, goblin_intern: ui.goblin_intern,
+  giant_rat: ui.giant_rat, sewer_rat: ui.sewer_rat,
 };
 const HERO_PORTRAITS: Record<string, number> = {
   rogue_bandana: ui.hero_rogue, wizard_hat: ui.hero_wizard, ranger_hood: ui.hero_ranger,

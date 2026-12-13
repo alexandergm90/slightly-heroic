@@ -382,7 +382,8 @@ const KING_BASE: PuppetRig = {
 // The illustrated rigs share the same animation contract as the vector fallback.
 function illustrated(
   base: PuppetRig,
-  body: 'hero' | 'goblin',
+  /** Rats are drawn on the goblin's frame (same boxes, same joints). */
+  body: 'hero' | 'goblin' | 'giant_rat' | 'sewer_rat',
   {
     weapon,
     gear,
@@ -411,7 +412,7 @@ function illustrated(
     ...base,
     fallback: base,
     skin,
-    cape: img(cape),
+    cape: base.cape?.length && !cape ? base.cape : img(cape),
     outfit: img(outfit),
     legBack: limb('legBack', -5, hero ? -39 : -30),
     legFront: limb('legFront', 5, hero ? -39 : -30),
@@ -476,6 +477,14 @@ export const KING_GRUBBERT_RIG = illustrated(KING_BASE, 'goblin', {
   skin: [0.75, 0.92, 0.95],
 });
 
+/** Rats: goblin joints, their own art, a tail behind (as the cape layer). The prop is painted into armBack. */
+const ratBase = (skin: string, dark: string, idlePhase: number, tail: PartId): PuppetRig => ({
+  ...goblin({ skin, dark, idlePhase }),
+  cape: [{ kind: 'image', part: tail }],
+});
+export const GIANT_RAT_RIG = illustrated(ratBase('#8a7f78', '#6b625c', 0.9, 'characters/giant_rat/tail'), 'giant_rat', {});
+export const SEWER_RAT_RIG = illustrated(ratBase('#6f6a5a', '#54503f', 3.4, 'characters/sewer_rat/tail'), 'sewer_rat', {});
+
 export const RIGS: Record<string, PuppetRig> = {
   hero: HERO_RIG,
   goblin: GOBLIN_RIG,
@@ -483,4 +492,6 @@ export const RIGS: Record<string, PuppetRig> = {
   goblin_archer: GOBLIN_ARCHER_RIG,
   goblin_intern: GOBLIN_INTERN_RIG,
   king_grubbert: KING_GRUBBERT_RIG,
+  giant_rat: GIANT_RAT_RIG,
+  sewer_rat: SEWER_RAT_RIG,
 };

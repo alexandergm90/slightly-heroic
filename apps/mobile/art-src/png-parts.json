@@ -1,0 +1,45 @@
+{
+  "_comment": "Parts delivered as PNG only (no SVG source). Value: an SVG part whose box to reuse, or [x, y, w, h] in puppet units. Rat tails are stored flipped to point left, rooted at their right end.",
+  "parts": {
+    "characters/giant_rat/armBack": "characters/goblin/armBack",
+    "characters/giant_rat/armFront": "characters/goblin/armFront",
+    "characters/giant_rat/eyes_dead": "characters/goblin/eyes_dead",
+    "characters/giant_rat/eyes_dizzy": "characters/goblin/eyes_dizzy",
+    "characters/giant_rat/eyes_happy": "characters/goblin/eyes_happy",
+    "characters/giant_rat/eyes_hurt": "characters/goblin/eyes_hurt",
+    "characters/giant_rat/eyes_open": "characters/goblin/eyes_open",
+    "characters/giant_rat/eyes_wide": "characters/goblin/eyes_wide",
+    "characters/giant_rat/eyes_worried": "characters/goblin/eyes_worried",
+    "characters/giant_rat/grip": "characters/goblin/grip",
+    "characters/giant_rat/head": "characters/goblin/head",
+    "characters/giant_rat/legBack": "characters/goblin/legBack",
+    "characters/giant_rat/legFront": "characters/goblin/legFront",
+    "characters/giant_rat/torso": "characters/goblin/torso",
+    "characters/giant_rat/tail": [
+      -69.5,
+      -42.5,
+      52.5,
+      25
+    ],
+    "characters/sewer_rat/armBack": "characters/goblin/armBack",
+    "characters/sewer_rat/armFront": "characters/goblin/armFront",
+    "characters/sewer_rat/eyes_dead": "characters/goblin/eyes_dead",
+    "characters/sewer_rat/eyes_dizzy": "characters/goblin/eyes_dizzy",
+    "characters/sewer_rat/eyes_happy": "characters/goblin/eyes_happy",
+    "characters/sewer_rat/eyes_hurt": "characters/goblin/eyes_hurt",
+    "characters/sewer_rat/eyes_open": "characters/goblin/eyes_open",
+    "characters/sewer_rat/eyes_wide": "characters/goblin/eyes_wide",
+    "characters/sewer_rat/eyes_worried": "characters/goblin/eyes_worried",
+    "characters/sewer_rat/grip": "characters/goblin/grip",
+    "characters/sewer_rat/head": "characters/goblin/head",
+    "characters/sewer_rat/legBack": "characters/goblin/legBack",
+    "characters/sewer_rat/legFront": "characters/goblin/legFront",
+    "characters/sewer_rat/torso": "characters/goblin/torso",
+    "characters/sewer_rat/tail": [
+      -69.5,
+      -42.5,
+      52.5,
+      25
+    ]
+  }
+}

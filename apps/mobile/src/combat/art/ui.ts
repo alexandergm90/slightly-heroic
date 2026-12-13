@@ -8,6 +8,8 @@ export const ui = {
   goblin_archer: require('../../../assets/ui/goblin_archer.png'),
   goblin_brute: require('../../../assets/ui/goblin_brute.png'),
   goblin_intern: require('../../../assets/ui/goblin_intern.png'),
+  giant_rat: require('../../../assets/ui/giant_rat.png'),
+  sewer_rat: require('../../../assets/ui/sewer_rat.png'),
   goblin_guard: require('../../../assets/ui/goblin_guard.png'),
   hero_rogue: require('../../../assets/ui/hero_rogue.png'),
   hero_wizard: require('../../../assets/ui/hero_wizard.png'),

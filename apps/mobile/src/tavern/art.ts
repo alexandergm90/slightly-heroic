@@ -149,6 +149,8 @@ export const ENEMY_PORTRAIT: Partial<Record<EnemyKey, ImageSourcePropType>> = {
   goblin_archer: ui.goblin_archer,
   goblin_intern: ui.goblin_intern,
   king_grubbert: ui.king_grubbert,
+  giant_rat: ui.giant_rat,
+  sewer_rat: ui.sewer_rat,
 };
 
 

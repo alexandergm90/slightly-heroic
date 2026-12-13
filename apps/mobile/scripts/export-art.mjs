@@ -42,6 +42,24 @@ for (const file of readdirSync(src, { recursive: true }).sort()) {
   entries.push(`  '${id}': { image: require('../../../assets/art/${id}.png'), x: ${x}, y: ${y}, w: ${w}, h: ${h} },`);
   hooks.push(`    '${id}': useImage(parts['${id}'].image, onError),`);
 }
+// Parts delivered as PNG only (art-src/png-parts.json): already in assets, boxed by hand or by an SVG part.
+const boxes = new Map();
+for (const e of entries) {
+  const m = e.match(/^  '([^']+)': .* x: (-?[\d.]+), y: (-?[\d.]+), w: ([\d.]+), h: ([\d.]+) },$/);
+  if (m) boxes.set(m[1], m.slice(2).map(Number));
+}
+const pngOnly = JSON.parse(readFileSync(join(src, 'png-parts.json'), 'utf8')).parts;
+for (const [id, from] of Object.entries(pngOnly)) {
+  const box = typeof from === 'string' ? boxes.get(from) : from;
+  if (!box) throw Error(`No box for ${id} (from ${from})`);
+  readFileSync(join(root, 'assets/art', id + '.png'));
+  const [x, y, w, h] = box;
+  entries.push(`  '${id}': { image: require('../../../assets/art/${id}.png'), x: ${x}, y: ${y}, w: ${w}, h: ${h} },`);
+  hooks.push(`    '${id}': useImage(parts['${id}'].image, onError),`);
+}
+const byId = (a, b) => (a.split("'")[1] < b.split("'")[1] ? -1 : 1);
+entries.sort(byId);
+hooks.sort(byId);
 // Static hook calls keep hook order stable, including across scenario changes.
 write(
   'src/combat/art/manifest.ts',
