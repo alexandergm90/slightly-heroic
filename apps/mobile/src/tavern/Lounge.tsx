@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   name: { fontFamily: BREE, fontSize: 15.5, color: C.ink },
   sub: { fontFamily: BREE, fontSize: 12.5, color: C.inkSoft, lineHeight: 16 },
   note: { fontFamily: BREE, fontSize: 12, color: C.muted, fontStyle: 'italic' },
-  eat: { width: 72, height: 44, alignItems: 'center', justifyContent: 'center' },
+  eat: { width: 80, height: 52, alignItems: 'center', justifyContent: 'center' },
   eatText: { fontFamily: BREE, fontSize: 16, color: '#3b2716' },
   chev: { fontFamily: BREE, fontSize: 26, color: C.muted },
   later: { fontFamily: BREE, fontSize: 12, color: C.muted, fontStyle: 'italic', textAlign: 'center' },
