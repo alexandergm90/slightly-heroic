@@ -8,7 +8,7 @@ import { useHero } from './heroStore';
  * The Tipsy Hen for the selected hero. The server owns the clock: `serverNow()` corrects this
  * phone's clock by the offset seen on the last answer, so countdowns stay honest on a wrong clock.
  */
-export type LastOutcome = { kind: 'won'; dangerous: boolean } | { kind: 'retreated'; rewards: BattleRewardsDto } | null;
+export type LastOutcome = { kind: 'won'; dangerous: boolean } | { kind: 'retreated'; rewards: BattleRewardsDto } | { kind: 'ate' } | null;
 
 interface TavernState {
   tavern: TavernDto | null;
@@ -30,6 +30,8 @@ interface TavernState {
   load: (force?: boolean) => Promise<void>;
   accept: (offerId: string) => Promise<boolean>;
   reroll: () => Promise<void>;
+  /** Gunther's stew: less fatigue, once a game day. */
+  meal: () => Promise<boolean>;
   retreat: () => Promise<void>;
   /** Take a Tavern answer from elsewhere (a finished adventure fight). */
   apply: (t: TavernDto, last?: LastOutcome) => void;
@@ -109,6 +111,11 @@ export const useTavern = create<TavernState>((set, get) => {
     async reroll() {
       const t = await run((id) => api.tavernReroll(id));
       if (t) take(t);
+    },
+    async meal() {
+      const t = await run((id) => api.tavernMeal(id));
+      if (t) take(t, { last: { kind: 'ate' } });
+      return !!t;
     },
     async retreat() {
       const r = await run((id) => api.tavernRetreat(id));

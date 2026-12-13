@@ -126,7 +126,8 @@ export interface HeroErrorBody {
     | 'busy'
     | 'no_adventure'
     | 'still_travelling'
-    | 'out_of_time'
+    | 'too_tired'
+    | 'meal_eaten'
     | 'not_enough_gold';
   message: string;
   suggestion?: string;
@@ -212,9 +213,9 @@ export interface AdventureOfferDto {
   templateId: string;
   tier: AdventureTierDto;
   specialization: SpecializationDto;
-  /** Adventure Time it costs. */
-  minutes: number;
-  /** How long the walk actually takes (shorter for new heroes). */
+  /** Fatigue it adds. */
+  fatigue: number;
+  /** How long the walk takes (shorter for new heroes). */
   travelSeconds: number;
   /** At the hero's current level; frozen when accepted. */
   rewards: AdventureRewardsPreviewDto;
@@ -241,7 +242,19 @@ export interface ActiveAdventureDto {
 export interface TavernDto {
   unlocked: boolean;
   unlockLevel: number;
-  hourglass: { minutes: number; dailyMinutes: number; carryOverMinutes: number; resetsAt: string };
+  /**
+   * The hero's fatigue (0..max) as of `at`. It recovers on its own: game-data fatigueNow(value, at,
+   * serverNow) gives the live value, so the client can tick it down without asking again.
+   */
+  fatigue: {
+    value: number;
+    at: string;
+    max: number;
+    /** Gunther's stew is still on offer today. */
+    mealAvailable: boolean;
+    /** When the stew comes back (the next game day). */
+    resetsAt: string;
+  };
   reroll: { free: boolean; cost: number };
   /** Adventures finished so far (new heroes are greeted differently). */
   adventuresCompleted: number;

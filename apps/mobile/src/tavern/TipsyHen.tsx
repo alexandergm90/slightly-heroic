@@ -1,19 +1,22 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { BARKEEP_LINES, TEMPLATE_BY_ID, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
+import { BARKEEP_LINES, canAfford, fatigueStage, TEMPLATE_BY_ID, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
 import type { TavernDto } from '@slightly-heroic/shared';
 import { NineSlice } from '../combat/NineSlice';
 import { useGameInsets, useGameWidth } from '../game/insets';
 import { useToast } from '../game/toast';
 import { BREE, C } from '../intro/palette';
 import { useHero } from '../stores/heroStore';
-import { useTavern, type LastOutcome } from '../stores/tavernStore';
+import { serverNow, useTavern, type LastOutcome } from '../stores/tavernStore';
 import { AdventureOutcome, OutcomeActions } from './AdventureOutcome';
-import { Hourglass, OfferCard, RoadCard } from './cards';
+import { OfferCard, RoadCard } from './cards';
+import { FatigueBar, fatigueExplainer, useFatigue } from './fatigue';
+import { Lounge } from './Lounge';
 import { GiverOnStage, QuestDetails, StartButton } from './QuestDetails';
 import { useServerClock } from './clock';
-import { TavernStage } from './TavernStage';
+import { TavernStage, type StageSpot } from './TavernStage';
+import { hudArt } from '../game/GameChrome';
 import { TravelPanel, TravelScene, useTravelLines } from './Travel';
 
 const SIDE = 10;
@@ -22,7 +25,7 @@ const LINE_MS = 7000;
 
 /**
  * The Tipsy Hen (docs/tavern-spec.md, section 11): the tavern up top with Gunther and the hero,
- * the hourglass, then the three people asking for help. Picking one swaps in its details; the
+ * the fatigue meter, then the three people asking for help. Picking one swaps in its details; the
  * adventure under way sits on top of the list with its countdown.
  */
 export function TipsyHen() {
@@ -33,7 +36,7 @@ export function TipsyHen() {
   const error = useTavern((s) => s.error);
   const last = useTavern((s) => s.last);
   const result = useTavern((s) => (s.heroId === hero?.id ? s.result : null));
-  const { load, accept, reroll, retreat, clearError, dismissResult } = useTavern.getState();
+  const { load, accept, reroll, retreat, meal, clearError, dismissResult } = useTavern.getState();
   const fight = () => router.push({ pathname: '/combat', params: { adventure: '1' } });
   const toast = useToast((s) => s.show);
   const insets = useGameInsets();
@@ -41,6 +44,40 @@ export function TipsyHen() {
   const { height } = useWindowDimensions();
   const [w, setW] = useState(gameW);
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The hero lounge (stew, rest, other heroes) is open in the panel. */
+  const [lounge, setLounge] = useState(false);
+  /** What else there is to do in the room, as markers on the scenery. */
+  const spots = useMemo<StageSpot[]>(
+    () => [
+      {
+        key: 'contracts',
+        label: 'Contracts',
+        at: [300, 905],
+        icon: '📜',
+        soon: true,
+        onPress: () => toast('Contracts are coming soon. Gunther is still deciding what to charge for the ink.'),
+      },
+      {
+        key: 'lounge',
+        label: 'Hero lounge',
+        at: [1130, 930],
+        icon: hudArt.hero,
+        onPress: () => {
+          setOpenId(null);
+          setLounge(true);
+        },
+      },
+      {
+        key: 'dice',
+        label: 'Dice',
+        at: [120, 1130],
+        icon: '🎲',
+        soon: true,
+        onPress: () => toast('Dice are coming soon. The regulars are practising. Badly.'),
+      },
+    ],
+    [toast],
+  );
   /** The travel view is open (over the list) while an adventure runs. */
   const [onRoad, setOnRoad] = useState(false);
 
@@ -60,9 +97,11 @@ export function TipsyHen() {
   const trip = useTravelLines(travelling ? active : null, hero, now);
   const critterCue = useMemo(() => (trip.critter ? { key: trip.critter, id: trip.n } : null), [trip.critter, trip.n]);
   const open = tavern?.offers.find((o) => o.id === openId) ?? null;
+  const fatigue = useFatigue(tavern);
+  const inLounge = lounge && !open && !result && !travelling;
 
   // Gunther comments on whatever just happened.
-  const context = barkeepContext(tavern, arrived, last);
+  const context = barkeepContext(tavern, arrived, last, fatigue?.value ?? 0);
   const [line, pickLine] = useBarkeep(context);
 
   const avail = height - insets.top - insets.bottom;
@@ -75,12 +114,7 @@ export function TipsyHen() {
       setOnRoad(true);
     }
   };
-  const explainHourglass = () =>
-    toast(
-      tavern
-        ? `Refills to ${tavern.hourglass.dailyMinutes} min at the daily reset. Up to ${tavern.hourglass.carryOverMinutes} unused minutes carry over.`
-        : '',
-    );
+  const explainFatigue = () => fatigue && toast(fatigueExplainer(fatigue, serverNow()));
 
   return (
     <View style={styles.root} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
@@ -88,7 +122,7 @@ export function TipsyHen() {
         {travelling && active ? (
           <TravelScene w={w} h={stageH} hero={hero} active={active} walking={!arrived} critterCue={critterCue} />
         ) : (
-          <TavernStage w={w} h={stageH} hero={hero} line={open || result ? null : line} onGunther={pickLine} dim={!!open || !!result}>
+          <TavernStage w={w} h={stageH} hero={hero} line={open || result ? null : line} onGunther={pickLine} spots={spots} tired={fatigue ? fatigue.stage.key : 'fresh'} dim={!!open || !!result}>
             {result ? (
               <GiverOnStage giver={TEMPLATE_BY_ID[result.adventure.templateId]?.giver ?? ''} height={stageH} happy={result.fight.status === 'won'} />
             ) : open ? (
@@ -97,9 +131,10 @@ export function TipsyHen() {
           </TavernStage>
         )}
 
-        {tavern && (
-          <View style={styles.hourglass}>
-            <Hourglass tavern={tavern} onPress={explainHourglass} />
+        {/* Only where it matters: choosing (not on the road, in the details or the result). */}
+        {tavern?.unlocked && fatigue && !travelling && !open && !result && (
+          <View style={styles.fatigue}>
+            <FatigueBar fatigue={fatigue} onPress={explainFatigue} />
           </View>
         )}
 
@@ -108,7 +143,7 @@ export function TipsyHen() {
           <View style={styles.wash} pointerEvents="none" />
           <ScrollView
             // A new key per view, so each one opens scrolled to the top.
-            key={travelling ? 'road' : result ? 'result' : open ? `details:${open.id}` : 'list'}
+            key={travelling ? 'road' : result ? 'result' : open ? `details:${open.id}` : inLounge ? 'lounge' : 'list'}
             style={{ flex: 1 }}
             contentContainerStyle={styles.content}
             // Some views run longer than the panel: show that there's more below.
@@ -136,6 +171,16 @@ export function TipsyHen() {
               <AdventureOutcome fight={result.fight} adventure={result.adventure} />
             ) : open && hero ? (
               <QuestDetails offer={open} heroLevel={hero.level} onClose={() => setOpenId(null)} />
+            ) : inLounge && fatigue ? (
+              <Lounge
+                fatigue={fatigue}
+                now={serverNow()}
+                resetsAt={tavern.fatigue.resetsAt}
+                busy={busy}
+                onEat={() => void meal()}
+                onSwitchHero={() => router.push('/heroes')}
+                onClose={() => setLounge(false)}
+              />
             ) : (
               <>
                 <Text style={styles.heading}>Adventures</Text>
@@ -150,7 +195,13 @@ export function TipsyHen() {
                   />
                 )}
                 {tavern.offers.map((o) => (
-                  <OfferCard key={o.id} offer={o} locked={!!active} onPress={() => setOpenId(o.id)} />
+                  <OfferCard
+                    key={o.id}
+                    offer={o}
+                    locked={!!active}
+                    tooTired={!!fatigue && !canAfford(fatigue.value, o.tier)}
+                    onPress={() => setOpenId(o.id)}
+                  />
                 ))}
                 <Pressable
                   accessibilityRole="button"
@@ -187,7 +238,7 @@ export function TipsyHen() {
             </View>
           ) : tavern?.unlocked && !travelling && open ? (
             <View style={styles.footer}>
-              <StartButton offer={open} minutesLeft={tavern.hourglass.minutes} busyOnRoad={!!active} busy={busy} onStart={() => void start()} />
+              <StartButton offer={open} fatigue={fatigue?.value ?? 0} busyOnRoad={!!active} busy={busy} onStart={() => void start()} />
             </View>
           ) : null}
         </View>
@@ -196,13 +247,16 @@ export function TipsyHen() {
   );
 }
 
-export function barkeepContext(t: TavernDto | null, arrived: boolean, last: LastOutcome): BarkeepContext | null {
+export function barkeepContext(t: TavernDto | null, arrived: boolean, last: LastOutcome, fatigue: number): BarkeepContext | null {
   if (!t || !t.unlocked) return null;
   if (t.active) return arrived ? 'arrived' : 'travelling';
   if (last?.kind === 'won') return last.dangerous ? 'wonDangerous' : 'won';
   if (last?.kind === 'retreated') return 'retreated';
-  if (t.hourglass.minutes < 1) return 'empty';
-  return t.adventuresCompleted === 0 ? 'first' : 'welcome';
+  if (last?.kind === 'ate') return 'ate';
+  if (fatigueStage(fatigue).key === 'done') return 'done';
+  if (fatigue >= 60) return 'tired';
+  if (t.adventuresCompleted === 0) return 'first';
+  return fatigue === 0 ? 'fresh' : 'welcome';
 }
 
 /** A line for the context, shown for a few seconds; tapping Gunther asks for another. */
@@ -225,7 +279,7 @@ function useBarkeep(context: BarkeepContext | null): [BarkeepLine | null, () => 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#1a0f0a', overflow: 'hidden' },
   body: { flex: 1, gap: 8 },
-  hourglass: { marginHorizontal: SIDE + 6 },
+  fatigue: { marginHorizontal: SIDE + 6 },
   panel: { flex: 1, marginHorizontal: SIDE, paddingHorizontal: PANEL_PAD + 2, paddingTop: PANEL_PAD, paddingBottom: PANEL_PAD - 2 },
   wash: { position: 'absolute', left: 12, right: 12, top: 12, bottom: 12, borderRadius: 6, backgroundColor: '#f6ead0', opacity: 0.4 },
   content: { gap: 14, paddingBottom: 12, paddingTop: 10, paddingHorizontal: 6 },

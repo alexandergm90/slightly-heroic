@@ -135,6 +135,8 @@ export const TownMap = memo(function TownMap({ topInset, bottomInset, active = t
     remember();
     setTimeout(() => {
       if (b.id === 'gate') router.replace('/world');
+      // The Tipsy Hen is its own screen: walking in means the tavern itself, not a page about it.
+      else if (b.id === 'tavern') router.replace('/quests');
       else router.push({ pathname: '/building/[id]', params: { id: b.id } });
     }, 140);
   };

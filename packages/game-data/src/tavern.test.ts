@@ -11,14 +11,18 @@ import {
   heroStats,
   ITEMS,
   LOCATIONS,
+  canAfford,
+  changeFatigue,
+  FATIGUE,
+  fatigueNow,
+  fatigueStage,
+  fatigueTimes,
   nextResetAt,
   QUEST_GIVERS,
-  refillAdventureTime,
   rerollCost,
   retreatRewards,
   rollAdventureLoot,
   STARTER_KITS,
-  TAVERN,
   tavernDay,
   TIERS,
   travelLine,
@@ -33,34 +37,34 @@ const classes: HeroClass[] = ['warrior', 'rogue', 'wizard', 'ranger'];
 describe('adventure rewards', () => {
   it('matches the spec table', () => {
     const at = (lv: number) => TIERS.map((t) => adventureRewards(lv, t).xp);
-    expect(at(1)).toEqual([4, 11, 17]);
-    expect(at(5)).toEqual([11, 32, 50]);
-    expect(at(10)).toEqual([22, 63, 100]);
-    expect(at(20)).toEqual([68, 195, 310]);
-    expect(TIERS.map((t) => adventureRewards(1, t).gold)).toEqual([7, 20, 32]);
-    expect(TIERS.map((t) => adventureRewards(1, t).gearChance)).toEqual([0.048, 0.139, 0.22]);
+    expect(at(1)).toEqual([4, 9, 14]);
+    expect(at(5)).toEqual([11, 27, 41]);
+    expect(at(10)).toEqual([23, 54, 83]);
+    expect(at(20)).toEqual([70, 168, 256]);
+    expect(TIERS.map((t) => adventureRewards(1, t).gold)).toEqual([7, 17, 26]);
+    expect(TIERS.map((t) => adventureRewards(1, t).gearChance)).toEqual([0.05, 0.12, 0.182]);
   });
 
-  it('a full allowance of long adventures pays the planned levels', () => {
+  it("a day's fatigue budget of long adventures pays the planned levels", () => {
     for (const lv of [1, 7, 12, 25]) {
-      const day = adventureRewards(lv, 'long').xp * (TAVERN.dailyMinutes / 5);
+      const day = adventureRewards(lv, 'long').xp * (FATIGUE.dailyBudget / 8);
       const planned = lv < 5 ? 2 : lv < 10 ? 1.5 : lv < 15 ? 1 : lv < 20 ? 0.75 : 0.5;
       expect(day / xpToNext(lv)).toBeCloseTo(planned, 1);
     }
   });
 
-  it('short adventures are slightly more efficient per minute', () => {
-    const perMin = TIERS.map((t, i) => adventureRewards(10, t).xp / [1, 3, 5][i]!);
+  it('short adventures are slightly more efficient per fatigue point', () => {
+    const perMin = TIERS.map((t, i) => adventureRewards(10, t).xp / [2, 5, 8][i]!);
     expect(perMin[0]).toBeGreaterThan(perMin[1]!);
     expect(perMin[1]).toBeGreaterThan(perMin[2]!);
   });
 
   it('specializations and bonuses apply', () => {
     const base = adventureRewards(10, 'long');
-    expect(adventureRewards(10, 'long', 'experience').xp).toBe(125);
+    expect(adventureRewards(10, 'long', 'experience').xp).toBe(Math.round(((1200 * 8) / FATIGUE.dailyBudget) * 1.25));
     expect(adventureRewards(10, 'long', 'treasure').gold).toBe(Math.round(base.gold * 1.3));
     expect(adventureRewards(10, 'long', 'equipment').gearChance).toBeCloseTo(base.gearChance * 1.75, 2);
-    expect(adventureRewards(10, 'long', 'standard', { xpBonus: 0.1 }).xp).toBe(110);
+    expect(adventureRewards(10, 'long', 'standard', { xpBonus: 0.1 }).xp).toBe(Math.round(((1200 * 8) / FATIGUE.dailyBudget) * 1.1));
   });
 
   it('retreat keeps 30% and no gear', () => {
@@ -83,24 +87,52 @@ describe('travel time', () => {
   });
 });
 
-describe('hourglass', () => {
+describe('fatigue', () => {
   const at = (iso: string) => new Date(iso);
+  const t0 = at('2026-12-13T10:00:00Z');
+  const later = (min: number) => new Date(t0.getTime() + min * 60_000);
 
-  it('fills on first visit', () => {
-    expect(refillAdventureTime({ minutes: 0, day: null }, at('2026-12-12T10:00:00Z'))).toEqual({ minutes: 60, day: '2026-12-12', refilled: true });
+  it('recovers one point every 15 minutes and keeps the part-finished one', () => {
+    expect(fatigueNow({ value: 40, at: t0 }, later(14)).value).toBe(40);
+    expect(fatigueNow({ value: 40, at: t0 }, later(15)).value).toBe(39);
+    const s = fatigueNow({ value: 40, at: t0 }, later(40));
+    expect(s.value).toBe(38);
+    // 10 of the next 15 minutes are already done.
+    expect(fatigueNow(s, later(45)).value).toBe(37);
   });
 
-  it('does nothing twice in a day', () => {
-    expect(refillAdventureTime({ minutes: 12, day: '2026-12-12' }, at('2026-12-12T23:59:00Z')).minutes).toBe(12);
+  it('bottoms out at 0 and stops the clock there', () => {
+    expect(fatigueNow({ value: 3, at: t0 }, later(600))).toEqual({ value: 0, at: later(600) });
   });
 
-  it('carries over at most 30 minutes, and skipped days do not stack', () => {
-    expect(refillAdventureTime({ minutes: 12, day: '2026-12-12' }, at('2026-12-13T00:00:00Z')).minutes).toBe(72);
-    expect(refillAdventureTime({ minutes: 55, day: '2026-12-12' }, at('2026-12-13T08:00:00Z')).minutes).toBe(90);
-    expect(refillAdventureTime({ minutes: 55, day: '2026-12-01' }, at('2026-12-13T08:00:00Z')).minutes).toBe(90);
+  it('adds and takes off within 0..100', () => {
+    expect(changeFatigue({ value: 0, at: t0 }, 8, later(30))).toEqual({ value: 8, at: later(30) });
+    expect(changeFatigue({ value: 95, at: t0 }, 8, t0).value).toBe(100);
+    expect(changeFatigue({ value: 15, at: t0 }, -20, later(5))).toEqual({ value: 0, at: later(5) });
+    // Taking some off keeps the running tick.
+    expect(changeFatigue({ value: 50, at: t0 }, -10, later(20))).toEqual({ value: 39, at: later(15) });
   });
 
-  it('knows the next reset', () => {
+  it('knows when the next point comes back and when the hero is rested', () => {
+    expect(fatigueTimes({ value: 0, at: t0 }, t0)).toEqual({ nextAt: null, restedAt: null });
+    expect(fatigueTimes({ value: 4, at: t0 }, later(5))).toEqual({ nextAt: later(15), restedAt: later(60) });
+  });
+
+  it('an adventure fits only if it stays within 100', () => {
+    expect(canAfford(92, 'long')).toBe(true);
+    expect(canAfford(93, 'long')).toBe(false);
+    expect(canAfford(98, 'short')).toBe(true);
+    expect(canAfford(99, 'short')).toBe(false);
+  });
+
+  it('names the stages, ending where nothing fits', () => {
+    expect(fatigueStage(0).key).toBe('fresh');
+    expect(fatigueStage(45).key).toBe('sweaty');
+    expect(fatigueStage(98).key).toBe('spite');
+    expect(fatigueStage(99).key).toBe('done');
+  });
+
+  it('knows the game day and the next reset', () => {
     expect(tavernDay(at('2026-12-12T23:59:59Z'))).toBe('2026-12-12');
     expect(nextResetAt(at('2026-12-12T10:00:00Z')).toISOString()).toBe('2026-12-13T00:00:00.000Z');
   });

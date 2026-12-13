@@ -11,17 +11,24 @@ import { TavernService } from './tavern.service.js';
 export class TavernController {
   constructor(private readonly tavern: TavernService) {}
 
-  /** GET /characters/:id/tavern → hourglass, offers, the adventure under way. */
+  /** GET /characters/:id/tavern → fatigue, offers, the adventure under way. */
   @Get()
   view(@AccountId() accountId: string, @Param('id') id: string): Promise<TavernDto> {
     return this.tavern.view(accountId, id);
   }
 
-  /** POST /characters/:id/tavern/accept { offerId } → pays Adventure Time and starts the walk. */
+  /** POST /characters/:id/tavern/accept { offerId } → adds the fatigue and starts the walk. */
   @Post('accept')
   @HttpCode(200)
   accept(@AccountId() accountId: string, @Param('id') id: string, @Body() body: unknown): Promise<TavernDto> {
     return this.tavern.accept(accountId, id, body);
+  }
+
+  /** POST /characters/:id/tavern/meal → Gunther's stew: less fatigue, once a game day. */
+  @Post('meal')
+  @HttpCode(200)
+  meal(@AccountId() accountId: string, @Param('id') id: string): Promise<TavernDto> {
+    return this.tavern.meal(accountId, id);
   }
 
   /** POST /characters/:id/tavern/reroll → three new offers (free once a day, then gold). */

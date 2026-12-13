@@ -1,11 +1,14 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   adventureEncounter,
+  canAfford,
   ENEMIES,
+  FATIGUE,
   LOCATIONS,
   QUEST_GIVERS,
   SPECIALIZATION_INFO,
   TEMPLATE_BY_ID,
+  TIER_INFO,
   type AdventureTier,
   type EnemyKey,
   type Specialization,
@@ -14,7 +17,7 @@ import type { AdventureOfferDto } from '@slightly-heroic/shared';
 import { ui } from '../combat/art/ui';
 import { fillImage, NineSlice } from '../combat/NineSlice';
 import { BREE, C } from '../intro/palette';
-import { ENEMY_PORTRAIT, GIVER_POSE, TAVERN_ART, TAVERN_UI } from './art';
+import { ENEMY_PORTRAIT, GIVER_POSE, TAVERN_ART } from './art';
 import { duration, GiverBadge, Ribbon, rewardTips } from './cards';
 import { TipRow } from './Tips';
 
@@ -49,7 +52,7 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
   const spec = offer.specialization as Specialization;
   const encounter = adventureEncounter({ templateId: t.id, tier: offer.tier as AdventureTier, specialization: spec }, heroLevel);
   const foes = countFoes(t.enemies);
-  const shortened = offer.travelSeconds < offer.minutes * 60;
+  const shortened = offer.travelSeconds < TIER_INFO[offer.tier as AdventureTier].minutes * 60;
 
   return (
     <View style={styles.root}>
@@ -72,11 +75,17 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
           },
           {
             key: 'time',
-            label: shortened ? `${duration(offer.travelSeconds)} walk (costs ${offer.minutes} min)` : `${offer.minutes} min walk`,
+            label: `${duration(offer.travelSeconds)} walk`,
             tip: shortened
-              ? `New heroes get a shortcut: ${duration(offer.travelSeconds)} instead of ${offer.minutes} min for their first few adventures. It still uses ${offer.minutes} min of Adventure Time.`
-              : `Travel time. It uses ${offer.minutes} min of today's Adventure Time.`,
-            node: <Chip text={`🕑 ${shortened ? duration(offer.travelSeconds) : `${offer.minutes} min`}`} />,
+              ? `How long the walk takes. New heroes know a shortcut: ${duration(offer.travelSeconds)} instead of ${duration(TIER_INFO[offer.tier as AdventureTier].minutes * 60)}.`
+              : 'How long the walk takes. Wait it out here, or go and do something useful in town.',
+            node: <Chip text={`🕑 ${duration(offer.travelSeconds)}`} />,
+          },
+          {
+            key: 'fatigue',
+            label: `+${offer.fatigue} fatigue`,
+            tip: `What it takes out of your hero. Fatigue comes back down on its own, 1 point every ${FATIGUE.recoverEveryMinutes} min; the stew and levelling up help too. At ${FATIGUE.max} your hero stays in.`,
+            node: <Chip text={`😓 +${offer.fatigue}`} />,
           },
           ...(spec !== 'dangerous' && spec !== 'standard'
             ? [{ key: 'spec', label: SPECIALIZATION_INFO[spec].label, tip: `${SPECIALIZATION_INFO[spec].blurb} on this one.`, node: <Ribbon spec={spec} /> }]
@@ -112,20 +121,21 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
 /** Start Adventure, pinned under the details so it never scrolls away. */
 export function StartButton({
   offer,
-  minutesLeft,
+  fatigue,
   busyOnRoad,
   busy,
   onStart,
 }: {
   offer: AdventureOfferDto;
-  minutesLeft: number;
+  /** The hero's fatigue now. */
+  fatigue: number;
   /** Another adventure is under way. */
   busyOnRoad: boolean;
   busy: boolean;
   onStart: () => void;
 }) {
-  const short = minutesLeft < offer.minutes;
-  const blocked = busyOnRoad || short;
+  const tired = !canAfford(fatigue, offer.tier as AdventureTier);
+  const blocked = busyOnRoad || tired;
   return (
     <View style={{ gap: 4 }}>
       <Pressable
@@ -137,12 +147,14 @@ export function StartButton({
         <NineSlice name="cc_begin" />
         <Text style={styles.startText}>Start Adventure</Text>
         <View style={styles.startCost}>
-          <Image source={TAVERN_UI.hourglass} style={{ width: 20, height: 20 }} />
-          <Text style={styles.startText}>{offer.minutes} min</Text>
+          <Text style={{ fontSize: 17 }}>😓</Text>
+          <Text style={styles.startText}>+{offer.fatigue}</Text>
         </View>
       </Pressable>
       {blocked && (
-        <Text style={styles.why}>{busyOnRoad ? 'One adventure at a time. Finish the one you are on.' : 'Not enough Adventure Time left today.'}</Text>
+        <Text style={styles.why}>{busyOnRoad
+            ? 'One adventure at a time. Finish the one you are on.'
+            : `Too tired for this one (${fatigue} + ${offer.fatigue} is over ${FATIGUE.max}). Rest, eat, or pick a shorter one.`}</Text>
       )}
     </View>
   );

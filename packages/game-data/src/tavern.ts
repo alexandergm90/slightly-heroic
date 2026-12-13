@@ -5,7 +5,7 @@ import { xpToNext } from './progression.js';
 import { canUse, type Encounter } from './rewards.js';
 
 /**
- * The Tavern: timed adventures with a fight on arrival, paid for with a daily hourglass.
+ * The Tavern: timed adventures with a fight on arrival, paid for in fatigue.
  * Everything here is pure (the server owns the clock and the rows). Design: docs/tavern-spec.md.
  */
 
@@ -14,11 +14,7 @@ import { canUse, type Encounter } from './rewards.js';
 export const TAVERN = {
   /** Hero level that opens the Tavern (2 once the intro story exists). */
   unlockLevel: 1,
-  /** Adventure Time handed out at each daily reset, in minutes. */
-  dailyMinutes: 60,
-  /** Unused minutes kept through a reset. */
-  carryOverMinutes: 30,
-  /** The day turns over at this hour, UTC. */
+  /** The day turns over at this hour, UTC (offers, the free reroll, Gunther's stew). */
   resetHourUtc: 0,
   /** Share of XP and gold kept on retreat (no gear). */
   retreatShare: 0.3,
@@ -33,14 +29,29 @@ export const TAVERN = {
   earlyLevelMax: 4,
 } as const;
 
+/** The hero gets tired: adventures add fatigue, time and food take it away (docs/tavern-spec.md §3). */
+export const FATIGUE = {
+  max: 100,
+  /** One point comes back every this many minutes, whatever the hero is doing. */
+  recoverEveryMinutes: 15,
+  /** Taken off for each level gained, from any source. */
+  levelUpRecovery: 10,
+  /** Gunther's stew, free once per game day. */
+  mealRecovery: 20,
+  /** A day's recovery plus the stew: what the reward formula spreads a day's rewards over. */
+  dailyBudget: (24 * 60) / 15 + 20,
+} as const;
+
 export const TIERS = ['short', 'medium', 'long'] as const;
 export type AdventureTier = (typeof TIERS)[number];
 
 export interface TierInfo {
   label: string;
-  /** Travel time, and the Adventure Time it costs. */
+  /** Travel time. */
   minutes: number;
-  /** Reward multiplier per minute: shorter is slightly more efficient. */
+  /** Fatigue it adds. */
+  fatigue: number;
+  /** Reward multiplier per fatigue point: shorter is slightly more efficient. */
   efficiency: number;
   /** Shortened travel while the hero is new (≤ earlyLevelMax). */
   earlyTravelSeconds: number;
@@ -49,13 +60,13 @@ export interface TierInfo {
 }
 
 export const TIER_INFO: Record<AdventureTier, TierInfo> = {
-  short: { label: 'Short', minutes: 1, efficiency: 1.1, earlyTravelSeconds: 20, enemyLevelOffset: -1 },
-  medium: { label: 'Medium', minutes: 3, efficiency: 1.05, earlyTravelSeconds: 40, enemyLevelOffset: 0 },
-  long: { label: 'Long', minutes: 5, efficiency: 1.0, earlyTravelSeconds: 60, enemyLevelOffset: 1 },
+  short: { label: 'Short', minutes: 1, fatigue: 2, efficiency: 1.1, earlyTravelSeconds: 20, enemyLevelOffset: -1 },
+  medium: { label: 'Medium', minutes: 3, fatigue: 5, efficiency: 1.05, earlyTravelSeconds: 40, enemyLevelOffset: 0 },
+  long: { label: 'Long', minutes: 5, fatigue: 8, efficiency: 1.0, earlyTravelSeconds: 60, enemyLevelOffset: 1 },
 };
 
 /**
- * Levels a full day's allowance pays at a given hero level (spent on long adventures).
+ * Levels a day's fatigue budget pays at a given hero level (spent on long adventures).
  * The one knob for adventure XP: everything else derives from it and the XP curve.
  */
 export const ALLOWANCE_LEVELS: { fromLevel: number; levels: number }[] = [
@@ -67,10 +78,10 @@ export const ALLOWANCE_LEVELS: { fromLevel: number; levels: number }[] = [
   { fromLevel: 30, levels: 0.35 },
 ];
 
-/** Gold per minute at level 1, and its growth per level. */
-export const GOLD_PER_MINUTE = { base: 6.4, growth: 0.15 };
-/** Equipment chance per minute (long tier, before efficiency and specialization). */
-export const GEAR_CHANCE_PER_MINUTE = 0.044;
+/** Gold per fatigue point at level 1, and its growth per level (384 a day at level 1). */
+export const GOLD_PER_FATIGUE = { base: 3.31, growth: 0.15 };
+/** Equipment chance per fatigue point (long tier, before efficiency and specialization): ~2.6 items a day. */
+export const GEAR_CHANCE_PER_FATIGUE = 0.0228;
 /** Drop weights by rarity for adventure gear. */
 export const ADVENTURE_RARITY_WEIGHTS: Record<Rarity, number> = { common: 60, uncommon: 30, rare: 9, epic: 1, legendary: 0 };
 /** Item levels that can drop, relative to the hero. */
@@ -107,12 +118,12 @@ export function allowanceLevels(level: number): number {
   return out;
 }
 
-export function xpPerMinute(level: number): number {
-  return (xpToNext(level) * allowanceLevels(level)) / TAVERN.dailyMinutes;
+export function xpPerFatigue(level: number): number {
+  return (xpToNext(level) * allowanceLevels(level)) / FATIGUE.dailyBudget;
 }
 
-export function goldPerMinute(level: number): number {
-  return GOLD_PER_MINUTE.base * (1 + GOLD_PER_MINUTE.growth * (Math.max(1, level) - 1));
+export function goldPerFatigue(level: number): number {
+  return GOLD_PER_FATIGUE.base * (1 + GOLD_PER_FATIGUE.growth * (Math.max(1, level) - 1));
 }
 
 export interface AdventureRewards {
@@ -131,11 +142,11 @@ export function adventureRewards(
 ): AdventureRewards {
   const t = TIER_INFO[tier];
   const s = SPECIALIZATION_INFO[specialization];
-  const minutes = t.minutes * t.efficiency;
+  const units = t.fatigue * t.efficiency;
   return {
-    xp: Math.max(1, Math.round(xpPerMinute(level) * minutes * s.xp * (1 + (bonuses.xpBonus ?? 0)))),
-    gold: Math.max(1, Math.round(goldPerMinute(level) * minutes * s.gold * (1 + (bonuses.goldBonus ?? 0)))),
-    gearChance: Math.min(1, Math.round(GEAR_CHANCE_PER_MINUTE * minutes * s.gear * 1000) / 1000),
+    xp: Math.max(1, Math.round(xpPerFatigue(level) * units * s.xp * (1 + (bonuses.xpBonus ?? 0)))),
+    gold: Math.max(1, Math.round(goldPerFatigue(level) * units * s.gold * (1 + (bonuses.goldBonus ?? 0)))),
+    gearChance: Math.min(1, Math.round(GEAR_CHANCE_PER_FATIGUE * units * s.gear * 1000) / 1000),
   };
 }
 
@@ -148,7 +159,7 @@ export function rerollCost(level: number): number {
   return 10 + 5 * Math.max(1, level);
 }
 
-/** Real travel time. New heroes wait less; the cost in Adventure Time never changes. */
+/** Real travel time. New heroes wait less; the fatigue cost never changes. */
 export function travelSeconds(tier: AdventureTier, level: number, adventuresCompleted: number): number {
   if (adventuresCompleted < TAVERN.introAdventures) return TAVERN.introTravelSeconds;
   if (level <= TAVERN.earlyLevelMax) return TIER_INFO[tier].earlyTravelSeconds;
@@ -177,7 +188,7 @@ export function adventureGearPool(level: number, cls: HeroClass): { item: string
   return items.map((x) => ({ item: x.id, weight: ADVENTURE_RARITY_WEIGHTS[x.rarity] })).filter((x) => x.weight > 0);
 }
 
-// ─── Adventure Time (the hourglass) ────────────────────────────────────────
+// ─── Days and fatigue ──────────────────────────────────────────────────────
 
 /** The game day a moment belongs to, as YYYY-MM-DD. */
 export function tavernDay(now: Date): string {
@@ -189,18 +200,70 @@ export function nextResetAt(now: Date): Date {
   return new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000 + TAVERN.resetHourUtc * 3_600_000);
 }
 
-export interface HourglassState {
-  minutes: number;
-  /** The game day of the last refill; null if never. */
-  day: string | null;
+/** Fatigue as stored: the value, and the moment it was true. */
+export interface FatigueState {
+  value: number;
+  at: Date;
 }
 
-/** Apply any pending daily reset. Skipped days don't stack: carry-over is capped either way. */
-export function refillAdventureTime(state: HourglassState, now: Date): HourglassState & { refilled: boolean } {
-  const today = tavernDay(now);
-  if (state.day === today) return { ...state, refilled: false };
-  const kept = state.day === null ? 0 : Math.min(Math.max(0, state.minutes), TAVERN.carryOverMinutes);
-  return { minutes: kept + TAVERN.dailyMinutes, day: today, refilled: true };
+const TICK_MS = FATIGUE.recoverEveryMinutes * 60_000;
+
+/**
+ * Fatigue at `now`. Whole points recovered since `at` are taken off, and `at` moves on by exactly
+ * those points, so the part-finished one isn't lost. Once at 0 the clock stops (`at` = now).
+ */
+export function fatigueNow(state: FatigueState, now: Date): FatigueState {
+  const value = Math.min(FATIGUE.max, Math.max(0, state.value));
+  if (value === 0) return { value: 0, at: now };
+  const ticks = Math.floor(Math.max(0, now.getTime() - state.at.getTime()) / TICK_MS);
+  if (ticks >= value) return { value: 0, at: now };
+  return { value: value - ticks, at: new Date(state.at.getTime() + ticks * TICK_MS) };
+}
+
+/** Add (or, negative, take off) fatigue at `now`, clamped to 0..max. */
+export function changeFatigue(state: FatigueState, delta: number, now: Date): FatigueState {
+  const cur = fatigueNow(state, now);
+  const value = Math.min(FATIGUE.max, Math.max(0, cur.value + delta));
+  // Going from 0 starts the recovery clock now; otherwise the running tick carries on.
+  return { value, at: value === 0 || cur.value === 0 ? now : cur.at };
+}
+
+/** When the next point comes back (null when fresh), and when the hero is fully rested. */
+export function fatigueTimes(state: FatigueState, now: Date): { nextAt: Date | null; restedAt: Date | null } {
+  const cur = fatigueNow(state, now);
+  if (cur.value === 0) return { nextAt: null, restedAt: null };
+  return { nextAt: new Date(cur.at.getTime() + TICK_MS), restedAt: new Date(cur.at.getTime() + cur.value * TICK_MS) };
+}
+
+/** Whether an adventure of this tier fits. */
+export function canAfford(fatigue: number, tier: AdventureTier): boolean {
+  return fatigue + TIER_INFO[tier].fatigue <= FATIGUE.max;
+}
+
+export type FatigueStageKey = 'fresh' | 'winded' | 'sweaty' | 'regretting' | 'spite' | 'done';
+
+export interface FatigueStage {
+  key: FatigueStageKey;
+  label: string;
+  /** Lowest fatigue in this stage. */
+  from: number;
+}
+
+/** Cosmetic only: the hero's idle in the Tavern and Gunther's lines. Never a penalty. */
+export const FATIGUE_STAGES: FatigueStage[] = [
+  { key: 'fresh', label: 'Fresh as a Daisy', from: 0 },
+  { key: 'winded', label: 'Slightly Winded', from: 20 },
+  { key: 'sweaty', label: 'Getting Sweaty', from: 40 },
+  { key: 'regretting', label: 'Regretting Life Choices', from: 60 },
+  { key: 'spite', label: 'Running on Spite', from: 80 },
+  // From the point where not even a short adventure fits.
+  { key: 'done', label: 'Absolutely Done', from: FATIGUE.max - TIER_INFO.short.fatigue + 1 },
+];
+
+export function fatigueStage(fatigue: number): FatigueStage {
+  let out = FATIGUE_STAGES[0]!;
+  for (const s of FATIGUE_STAGES) if (fatigue >= s.from) out = s;
+  return out;
 }
 
 // ─── Content ───────────────────────────────────────────────────────────────
@@ -574,7 +637,18 @@ export function rarityColor(itemId: string): string | undefined {
 /** Gunther's face for a line (art: docs/tavern-art-prompt.md, section 1b). */
 export type GuntherMood = 'idle' | 'polish' | 'laugh' | 'unimpressed' | 'surprised' | 'point';
 
-export type BarkeepContext = 'first' | 'welcome' | 'won' | 'wonDangerous' | 'retreated' | 'empty' | 'travelling' | 'arrived';
+export type BarkeepContext =
+  | 'first'
+  | 'welcome'
+  | 'won'
+  | 'wonDangerous'
+  | 'retreated'
+  | 'fresh'
+  | 'tired'
+  | 'done'
+  | 'ate'
+  | 'travelling'
+  | 'arrived';
 
 export interface BarkeepLine {
   text: string;
@@ -609,9 +683,21 @@ export const BARKEEP_LINES: Record<BarkeepContext, BarkeepLine[]> = {
     L('polish', "A tactical retreat. Very brave. Very loud, too, from what I heard."),
     L('unimpressed', "Don't worry. Everyone loses to their first goblin. And second. And fourth."),
   ],
-  empty: [
-    L('point', "You're out of daylight, hero. The mine's open all night, though."),
-    L('point', 'Hourglass is empty. Go hit something in the mine and come back tomorrow.'),
+  fresh: [
+    L('laugh', 'Look at you. Full of energy and poor judgement.'),
+    L('polish', 'Well rested, are we? That never lasts in here.'),
+  ],
+  tired: [
+    L('unimpressed', 'You look terrible. Business must be good.'),
+    L('polish', "Sit down before you fall down. The stew's on, if you're brave."),
+  ],
+  done: [
+    L('point', "That's enough heroism for today. Sit. Eat something. Don't touch the cat."),
+    L('unimpressed', "You can barely stand. The rats would win. Rest a while, they'll keep."),
+  ],
+  ate: [
+    L('laugh', "Yesterday's stew. Today's problem."),
+    L('polish', 'Feel better? Good. Nobody ever asks what was in it. Keep it that way.'),
   ],
   travelling: [
     L('polish', "Still on the road? I'll keep your stool warm. The cat's on it, so it's warm already."),

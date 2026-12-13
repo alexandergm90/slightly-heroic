@@ -110,6 +110,7 @@ export const api = {
   tavern: (heroId: string) => authed<TavernDto>(`/characters/${heroId}/tavern`),
   tavernAccept: (heroId: string, offerId: string) => post<TavernDto>(`/characters/${heroId}/tavern/accept`, { offerId }),
   tavernReroll: (heroId: string) => post<TavernDto>(`/characters/${heroId}/tavern/reroll`, {}),
+  tavernMeal: (heroId: string) => post<TavernDto>(`/characters/${heroId}/tavern/meal`, {}),
   tavernRetreat: (heroId: string) => post<TavernRetreatDto>(`/characters/${heroId}/tavern/retreat`, {}),
   tavernFight: (heroId: string) => post<TavernFightStartDto>(`/characters/${heroId}/tavern/fight`, {}),
   tavernFinish: (heroId: string, battleId: string, body: BattleFinishRequest) =>

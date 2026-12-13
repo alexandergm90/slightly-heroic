@@ -1,8 +1,8 @@
 import { BlurMask, Canvas, Oval, useClock } from '@shopify/react-native-skia';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, type ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
-import type { BarkeepLine } from '@slightly-heroic/game-data';
+import type { BarkeepLine, FatigueStageKey } from '@slightly-heroic/game-data';
 import type { HeroDto } from '@slightly-heroic/shared';
 import { playBowDraw, playCast, playMeleeSwing, resetPuppet, usePuppetAnim } from '../combat/animations';
 import { ArtContext, Puppet } from '../combat/Puppet';
@@ -25,6 +25,8 @@ export function TavernStage({
   hero,
   line,
   onGunther,
+  spots = [],
+  tired = 'fresh',
   dim,
   children,
 }: {
@@ -33,6 +35,10 @@ export function TavernStage({
   hero: HeroDto | null;
   line: BarkeepLine | null;
   onGunther: () => void;
+  /** Things to do in the room, as markers on the scenery. */
+  spots?: StageSpot[];
+  /** The hero's fatigue stage: how they stand on the rug (cosmetic only). */
+  tired?: FatigueStageKey;
   dim?: boolean;
   children?: ReactNode;
 }) {
@@ -81,7 +87,9 @@ export function TavernStage({
       )}
       <FlipBook frames={TAVERN_ART.fire} index={flame} style={at(...TAVERN_LAYOUT.fire)} />
       <FlipBook frames={TAVERN_ART.cat} index={tail} style={at(...TAVERN_LAYOUT.cat)} />
-      {!dim && <HeroOnRug hero={hero} x={TAVERN_LAYOUT.heroFoot.x * s} y={(TAVERN_LAYOUT.heroFoot.y - cropTop) * s} scale={(HERO_H * s) / 125} />}
+      {!dim && (
+        <HeroOnRug hero={hero} x={TAVERN_LAYOUT.heroFoot.x * s} y={(TAVERN_LAYOUT.heroFoot.y - cropTop) * s} scale={(HERO_H * s) / 125} tired={tired} />
+      )}
       {!dim && (
         <Pressable
           accessibilityRole="button"
@@ -93,6 +101,7 @@ export function TavernStage({
       {dim && <View style={[StyleSheet.absoluteFill, { backgroundColor: '#140b0899' }]} pointerEvents="none" />}
 
       {!dim && <Sign width={Math.min(150, w * 0.34)} right={w * 0.06} />}
+      {!dim && spots.map((sp, i) => <SpotMarker key={sp.key} spot={sp} x={sp.at[0] * s} y={(sp.at[1] - cropTop) * s} phase={i} />)}
 
       {!dim && line && (
         <Animated.View
@@ -110,6 +119,55 @@ export function TavernStage({
       )}
       {children}
     </View>
+  );
+}
+
+export interface StageSpot {
+  key: string;
+  label: string;
+  /** Where on the scenery, in design pixels (the marker's centre). */
+  at: readonly [number, number];
+  icon: ImageSourcePropType | string;
+  soon?: boolean;
+  onPress: () => void;
+}
+
+const SPOT = 38;
+
+/** A round marker on the scenery with its name underneath, bobbing gently so it reads as tappable. */
+function SpotMarker({ spot, x, y, phase }: { spot: StageSpot; x: number; y: number; phase: number }) {
+  const bob = useSharedValue(0);
+  useEffect(() => {
+    bob.value = withDelay(
+      phase * 400,
+      withRepeat(withSequence(withTiming(-3, { duration: 900, easing: Easing.inOut(Easing.sin) }), withTiming(0, { duration: 900, easing: Easing.inOut(Easing.sin) })), -1),
+    );
+  }, [bob, phase]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: bob.value }] }));
+  return (
+    <Animated.View style={[styles.spot, { left: x - 50, top: y - SPOT / 2 }, style]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={spot.soon ? `${spot.label}, coming soon` : spot.label}
+        onPress={spot.onPress}
+        hitSlop={8}
+        style={({ pressed }) => [styles.spotHit, pressed && { transform: [{ scale: 0.92 }] }]}
+      >
+        <View style={[styles.spotRing, spot.soon && styles.spotSoon]}>
+          {typeof spot.icon === 'string' ? (
+            <Text style={styles.spotEmoji}>{spot.icon}</Text>
+          ) : (
+            <Image source={spot.icon} style={{ width: SPOT - 12, height: SPOT - 12 }} resizeMode="contain" />
+          )}
+        </View>
+        <View style={styles.spotLabel}>
+          <Text style={styles.spotText} numberOfLines={1}>
+            {spot.label}
+            {spot.soon ? <Text style={styles.spotSoonText}> · soon</Text> : null}
+          </Text>
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -213,19 +271,54 @@ function Sign({ width, right }: { width: number; right: number }) {
 }
 
 /** The live hero, in their real gear. Poke to see a practice swing. */
-function HeroOnRug({ hero, x, y, scale }: { hero: HeroDto | null; x: number; y: number; scale: number }) {
+/**
+ * How each fatigue stage carries itself (docs/tavern-spec.md §3). Cosmetic only, and the gear stays
+ * in view: a lean, a worried face, sweat, breathing, stars at the very end.
+ */
+const TIRED_POSE: Record<FatigueStageKey, { lean: number; worried: boolean; sweat: boolean; breath: number; dizzy: boolean }> = {
+  fresh: { lean: 0, worried: false, sweat: false, breath: 0, dizzy: false },
+  winded: { lean: 0, worried: false, sweat: false, breath: 0.12, dizzy: false },
+  sweaty: { lean: 0.1, worried: false, sweat: true, breath: 0.12, dizzy: false },
+  regretting: { lean: 0.35, worried: true, sweat: true, breath: 0.15, dizzy: false },
+  spite: { lean: 0.45, worried: true, sweat: true, breath: 0.3, dizzy: false },
+  done: { lean: 0.6, worried: true, sweat: true, breath: 0.2, dizzy: true },
+};
+
+/** Set the standing pose on the puppet (a function, so the hook's values aren't written in render). */
+function holdPose(anim: ReturnType<typeof usePuppetAnim>, tired: FatigueStageKey) {
+  const p = TIRED_POSE[tired];
+  anim.lowHp.value = p.worried ? 1 : 0;
+  anim.stun.value = p.dizzy ? 1 : 0;
+  // Breathing: the slump deepens and eases, slower and heavier as the hero tires.
+  anim.lean.value = p.breath
+    ? withRepeat(
+        withSequence(
+          withTiming(p.lean + p.breath, { duration: tired === 'spite' ? 700 : 1600, easing: Easing.inOut(Easing.sin) }),
+          withTiming(p.lean, { duration: tired === 'spite' ? 700 : 1600, easing: Easing.inOut(Easing.sin) }),
+          // Winded: one deep breath now and then, not constant panting.
+          withTiming(p.lean, { duration: tired === 'winded' ? 5000 : 200 }),
+        ),
+        -1,
+      )
+    : withTiming(p.lean, { duration: 400 });
+}
+
+function HeroOnRug({ hero, x, y, scale, tired }: { hero: HeroDto | null; x: number; y: number; scale: number; tired: FatigueStageKey }) {
   const { images, ready } = useSharedPartImages();
   const rig = useMemo(() => (hero ? heroRig(hero.look, hero.equipped) : null), [hero]);
   const anim = usePuppetAnim();
   const clock = useClock();
   useEffect(() => {
     resetPuppet(anim, x, y);
-  }, [anim, x, y, hero?.id]);
+    holdPose(anim, tired);
+  }, [anim, x, y, hero?.id, tired]);
   if (!hero || !rig || !ready) return null;
   const poke = () => {
     if (hero.look.cls === 'ranger') playBowDraw(anim, 700, 280, 1);
     else if (hero.look.cls === 'wizard') playCast(anim, 650, 450, 1, true);
     else playMeleeSwing(anim, 520, 1, 1.2);
+    // The swing leaves the lean at 0: slump back into the tired pose afterwards.
+    setTimeout(() => holdPose(anim, tired), 1300);
   };
   return (
     <>
@@ -237,6 +330,7 @@ function HeroOnRug({ hero, x, y, scale }: { hero: HeroDto | null; x: number; y: 
           <Puppet rig={rig} anim={anim} clock={clock} facing={-1} sceneScale={scale} />
         </ArtContext.Provider>
       </Canvas>
+      {TIRED_POSE[tired].sweat && <Sweat x={x} top={y - 118 * scale} scale={scale} />}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Poke ${hero.name}`}
@@ -248,8 +342,50 @@ function HeroOnRug({ hero, x, y, scale }: { hero: HeroDto | null; x: number; y: 
 }
 
 
+/** Two drops sliding off the hero's brow, one after the other. */
+function Sweat({ x, top, scale }: { x: number; top: number; scale: number }) {
+  return (
+    <>
+      <Drop left={x - 16 * scale} top={top} scale={scale} delay={0} />
+      <Drop left={x + 12 * scale} top={top + 6 * scale} scale={scale} delay={900} />
+    </>
+  );
+}
+
+function Drop({ left, top, scale, delay }: { left: number; top: number; scale: number; delay: number }) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.value = withDelay(delay, withRepeat(withSequence(withTiming(1, { duration: 1100, easing: Easing.in(Easing.quad) }), withTiming(0, { duration: 0 }), withTiming(0, { duration: 700 })), -1));
+  }, [t, delay]);
+  const style = useAnimatedStyle(() => ({ opacity: t.value < 0.05 ? t.value * 20 : 1 - t.value, transform: [{ translateY: t.value * 22 * scale }, { rotate: '45deg' }] }));
+  const size = Math.max(5, 7 * scale);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: 'absolute', left, top, width: size, height: size * 1.35, borderRadius: size, borderTopLeftRadius: 0, backgroundColor: '#9fd6ff', borderWidth: 1, borderColor: '#2b5d82' }, style]}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   stage: { overflow: 'hidden', backgroundColor: '#2a1810' },
+  spot: { position: 'absolute', width: 100, alignItems: 'center' },
+  spotHit: { alignItems: 'center' },
+  spotRing: {
+    width: SPOT,
+    height: SPOT,
+    borderRadius: SPOT / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1d130ee0',
+    borderWidth: 2,
+    borderColor: C.gold,
+  },
+  spotSoon: { borderColor: '#b9a27a', opacity: 0.85 },
+  spotEmoji: { fontSize: 19 },
+  spotLabel: { marginTop: 2, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8, backgroundColor: '#1d130ed0' },
+  spotText: { fontFamily: BREE, fontSize: 10.5, color: C.cream },
+  spotSoonText: { color: '#d8c49a' },
   bubbleWrap: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-start' },
   bubble: {
     flexShrink: 1,

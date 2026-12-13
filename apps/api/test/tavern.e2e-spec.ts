@@ -1,14 +1,14 @@
 import 'dotenv/config';
 import { ConfigService } from '@nestjs/config';
 import { simulateBattle } from '@slightly-heroic/combat';
-import { adventureEncounter, encounterSetup, TAVERN, type AdventureTier, type Specialization } from '@slightly-heroic/game-data';
+import { adventureEncounter, encounterSetup, FATIGUE, TAVERN, TIER_INFO, type AdventureTier, type Specialization } from '@slightly-heroic/game-data';
 import type { TavernDto } from '@slightly-heroic/shared';
 import { InventoryService } from '../src/equipment/inventory.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { TavernService } from '../src/tavern/tavern.service.js';
 
 /**
- * The whole Tavern loop against the local database (npm run db:up): offers, hourglass,
+ * The whole Tavern loop against the local database (npm run db:up): offers, fatigue and the stew,
  * travel by server clock, fights replayed on the server, retry, retreat, rerolls, daily reset.
  */
 describe('Tavern (e2e)', () => {
@@ -55,10 +55,12 @@ describe('Tavern (e2e)', () => {
 
   let t: TavernDto;
 
-  it('opens with a full hourglass and one offer of each length', async () => {
+  it('opens fresh, with the stew on and one offer of each length', async () => {
     t = await tavern.view(accountId, heroId);
     expect(t.unlocked).toBe(true);
-    expect(t.hourglass.minutes).toBe(TAVERN.dailyMinutes);
+    expect(t.fatigue.value).toBe(0);
+    expect(t.fatigue.mealAvailable).toBe(true);
+    expect(t.offers.map((o) => o.fatigue)).toEqual([2, 5, 8]);
     expect(t.offers.map((o) => o.tier)).toEqual(['short', 'medium', 'long']);
     expect(t.offers[0]!.travelSeconds).toBe(TAVERN.introTravelSeconds);
     expect(t.active).toBeNull();
@@ -66,10 +68,10 @@ describe('Tavern (e2e)', () => {
     expect((await tavern.view(accountId, heroId)).offers.map((o) => o.id)).toEqual(t.offers.map((o) => o.id));
   });
 
-  it('accepting pays the cost; one adventure at a time; no fighting before arrival', async () => {
+  it('accepting adds the fatigue; one adventure at a time; no fighting before arrival', async () => {
     const long = t.offers[2]!;
     t = await tavern.accept(accountId, heroId, { offerId: long.id });
-    expect(t.hourglass.minutes).toBe(TAVERN.dailyMinutes - 5);
+    expect(t.fatigue.value).toBe(TIER_INFO.long.fatigue);
     expect(t.active?.arrived).toBe(false);
     expect(t.active?.rewards.xp).toBe(long.rewards.xp);
     await expect(tavern.accept(accountId, heroId, { offerId: t.offers[0]!.id })).rejects.toMatchObject({ status: 409 });
@@ -110,13 +112,14 @@ describe('Tavern (e2e)', () => {
 
   it('a defeat allows one free retry, then retreats with 30%', async () => {
     t = await tavern.accept(accountId, heroId, { offerId: t.offers[0]!.id });
-    const minutes = t.hourglass.minutes;
+    const tired = t.fatigue.value;
     later(60);
     const first = await fightAndFinish('lose');
     expect(first.status).toBe('retry');
     expect(first.rewards).toBeNull();
     expect(first.tavern.active?.retriesLeft).toBe(0);
-    expect(first.tavern.hourglass.minutes).toBe(minutes);
+    // A retry adds no fatigue.
+    expect(first.tavern.fatigue.value).toBe(tired);
     const full = first.tavern.active!.rewards;
     const second = await fightAndFinish('lose');
     expect(second.status).toBe('retreated');
@@ -148,13 +151,30 @@ describe('Tavern (e2e)', () => {
     expect(t.hero.gold).toBe(1000 - t.reroll.cost);
   });
 
-  it('an empty hourglass refuses, and the daily reset refills with carry-over and new offers', async () => {
-    await prisma.character.update({ where: { id: heroId }, data: { adventureMinutes: 0 } });
-    await expect(tavern.accept(accountId, heroId, { offerId: t.offers[2]!.id })).rejects.toMatchObject({ response: { code: 'out_of_time' } });
+  it('levelling up takes fatigue off', async () => {
+    await prisma.character.update({ where: { id: heroId }, data: { xp: 99, fatigue: 50, fatigueAt: clock } });
+    t = await tavern.accept(accountId, heroId, { offerId: t.offers[0]!.id });
+    expect(t.fatigue.value).toBe(52);
+    later(60);
+    const result = await fightAndFinish();
+    expect(result.levelAfter).toBeGreaterThan(result.levelBefore);
+    expect(result.tavern.fatigue.value).toBe(52 - FATIGUE.levelUpRecovery);
+    t = result.tavern;
+  });
+
+  it('too tired refuses; the stew helps once a day; rest helps; a new day brings offers and stew', async () => {
+    await prisma.character.update({ where: { id: heroId }, data: { fatigue: 95, fatigueAt: clock } });
+    await expect(tavern.accept(accountId, heroId, { offerId: t.offers[2]!.id })).rejects.toMatchObject({ response: { code: 'too_tired' } });
+    t = await tavern.meal(accountId, heroId);
+    expect(t.fatigue.value).toBe(95 - FATIGUE.mealRecovery);
+    expect(t.fatigue.mealAvailable).toBe(false);
+    await expect(tavern.meal(accountId, heroId)).rejects.toMatchObject({ response: { code: 'meal_eaten' } });
+    later(FATIGUE.recoverEveryMinutes * 60 * 2);
+    expect((await tavern.view(accountId, heroId)).fatigue.value).toBe(95 - FATIGUE.mealRecovery - 2);
     const old = t.offers.map((o) => o.id);
     clock = new Date('2026-12-13T00:00:01Z');
     t = await tavern.view(accountId, heroId);
-    expect(t.hourglass.minutes).toBe(TAVERN.dailyMinutes);
+    expect(t.fatigue.mealAvailable).toBe(true);
     expect(t.offers.map((o) => o.id)).not.toEqual(old);
     expect(t.reroll.free).toBe(true);
   });

@@ -57,9 +57,11 @@ model Character {
   lastPlayedAt        DateTime?
   /// The class starter kit has been handed out (heroes created before equipment get it on first load).
   starterGranted      Boolean   @default(false)
-  /// Tavern hourglass: minutes left, and the game day (YYYY-MM-DD, game-data tavernDay) it was last refilled.
-  adventureMinutes    Int       @default(0)
-  adventureDay        String?
+  /// Tavern fatigue (0..100) as of fatigueAt; it recovers over time (game-data fatigueNow).
+  fatigue             Int       @default(0)
+  fatigueAt           DateTime  @default(now())
+  /// The game day (YYYY-MM-DD, game-data tavernDay) Gunther's free stew was eaten.
+  mealDay             String?
   /// The game day the free reroll was used.
   freeRerollDay       String?
   /// Adventures finished (won or retreated): new heroes travel faster for the first few.

@@ -1,11 +1,12 @@
 import { Image, type ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LOCATIONS, QUEST_GIVERS, SPECIALIZATION_INFO, TEMPLATE_BY_ID, type Specialization } from '@slightly-heroic/game-data';
-import type { ActiveAdventureDto, AdventureOfferDto, AdventureRewardsPreviewDto, TavernDto } from '@slightly-heroic/shared';
+import type { ActiveAdventureDto, AdventureOfferDto, AdventureRewardsPreviewDto } from '@slightly-heroic/shared';
 import { NineSlice } from '../combat/NineSlice';
 import { compactBalance } from '../game/hudValues';
 import { STAT_ICON } from '../gear/art';
 import { BREE, C } from '../intro/palette';
 import { GIVER_COLOR, GIVER_PORTRAIT, RIBBON, TAVERN_UI } from './art';
+import { FatigueCost } from './fatigue';
 import type { TipItem } from './Tips';
 
 /** "10 s", "3 min", "1 h 5 min". */
@@ -104,15 +105,25 @@ function Reward({ icon, text, size, soft }: { icon: ImageSourcePropType; text: s
 }
 
 /** One of the three people asking for help. */
-export function OfferCard({ offer, onPress, locked }: { offer: AdventureOfferDto; onPress: () => void; locked?: boolean }) {
+export function OfferCard({
+  offer,
+  onPress,
+  locked,
+  tooTired,
+}: {
+  offer: AdventureOfferDto;
+  onPress: () => void;
+  locked?: boolean;
+  /** It doesn't fit in the hero's fatigue: still readable, marked "Too tired". */
+  tooTired?: boolean;
+}) {
   const t = TEMPLATE_BY_ID[offer.templateId];
-  const shortened = offer.travelSeconds < offer.minutes * 60;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t?.title ?? 'Adventure'}, ${offer.minutes} minutes, ${offer.rewards.xp} XP, ${offer.rewards.gold} gold`}
+      accessibilityLabel={`${t?.title ?? 'Adventure'}, ${duration(offer.travelSeconds)} away, plus ${offer.fatigue} fatigue${tooTired ? ', too tired' : ''}, ${offer.rewards.xp} XP, ${offer.rewards.gold} gold`}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, RIBBON[offer.specialization as Specialization] && styles.cardRibboned, locked && { opacity: 0.72 }, pressed && { transform: [{ scale: 0.985 }] }]}
+      style={({ pressed }) => [styles.card, RIBBON[offer.specialization as Specialization] && styles.cardRibboned, (locked || tooTired) && { opacity: 0.72 }, pressed && { transform: [{ scale: 0.985 }] }]}
     >
       <NineSlice name="card_hero" />
       <GiverBadge giver={t?.giver ?? ''} size={52} />
@@ -124,13 +135,8 @@ export function OfferCard({ offer, onPress, locked }: { offer: AdventureOfferDto
       </View>
       <View style={styles.cardTime}>
         <Image source={TAVERN_UI.clock} style={styles.clockIcon} />
-        <Text style={styles.time}>{shortened ? duration(offer.travelSeconds) : `${offer.minutes} min`}</Text>
-        {shortened && (
-          <View style={styles.costRow}>
-            <Image source={TAVERN_UI.hourglass} style={{ width: 12, height: 12 }} />
-            <Text style={styles.cost}>{offer.minutes} min</Text>
-          </View>
-        )}
+        <Text style={styles.time}>{duration(offer.travelSeconds)}</Text>
+        {tooTired ? <Text style={styles.tired}>Too tired</Text> : <FatigueCost cost={offer.fatigue} size={12} />}
       </View>
       <Ribbon spec={offer.specialization as Specialization} style={styles.cardRibbon} />
     </Pressable>
@@ -202,22 +208,6 @@ export function RoadCard({
   );
 }
 
-/** The Adventure Time bar. */
-export function Hourglass({ tavern, onPress }: { tavern: TavernDto; onPress: () => void }) {
-  const { minutes, dailyMinutes } = tavern.hourglass;
-  const empty = minutes < 1;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Adventure Time, ${minutes} minutes left`} onPress={onPress} style={[styles.hourglass, empty && { opacity: 0.7 }]}>
-      <Image source={empty ? TAVERN_UI.hourglassEmpty : TAVERN_UI.hourglass} style={styles.hgIcon} />
-      <Text style={styles.hgLabel}>Adventure Time</Text>
-      <View style={styles.hgTrack}>
-        <View style={[styles.hgFill, { width: `${Math.min(1, minutes / dailyMinutes) * 100}%` }, empty && { backgroundColor: '#6b6256' }]} />
-      </View>
-      <Text style={styles.hgValue}>{minutes} min</Text>
-    </Pressable>
-  );
-}
-
 const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } };
 
 const styles = StyleSheet.create({
@@ -236,8 +226,7 @@ const styles = StyleSheet.create({
   cardTime: { alignItems: 'center', minWidth: 52 },
   clockIcon: { width: 20, height: 20 },
   time: { fontFamily: BREE, fontSize: 13.5, color: C.ink },
-  costRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  cost: { fontFamily: BREE, fontSize: 10.5, color: C.muted },
+  tired: { fontFamily: BREE, fontSize: 11, color: '#b0302a' },
   cardRibbon: { position: 'absolute', top: -8, right: 6 },
   road: { paddingHorizontal: 12, paddingVertical: 11, gap: 7 },
   roadGlow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, margin: 3, borderRadius: 10, borderWidth: 2.5, borderColor: C.gold },
@@ -253,20 +242,4 @@ const styles = StyleSheet.create({
   retreat: { alignItems: 'center', paddingHorizontal: 8 },
   retreatText: { fontFamily: BREE, fontSize: 15, color: C.teal, textDecorationLine: 'underline' },
   retreatSub: { fontFamily: BREE, fontSize: 10.5, color: C.muted },
-  hourglass: {
-    height: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: '#8a6430',
-    backgroundColor: '#1d130ee6',
-  },
-  hgIcon: { width: 24, height: 24 },
-  hgLabel: { fontFamily: BREE, fontSize: 14, color: C.cream, ...shadow },
-  hgTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: '#3b2716', overflow: 'hidden', borderWidth: 1, borderColor: '#000' },
-  hgFill: { height: '100%', backgroundColor: C.gold },
-  hgValue: { fontFamily: BREE, fontSize: 15, color: C.gold, minWidth: 50, textAlign: 'right', ...shadow },
 });

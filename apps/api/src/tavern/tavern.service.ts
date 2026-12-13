@@ -7,8 +7,11 @@ import {
   encounterSetup,
   generateOffers,
   heroStats,
+  canAfford,
+  changeFatigue,
+  FATIGUE,
+  fatigueNow,
   nextResetAt,
-  refillAdventureTime,
   rerollCost,
   retreatRewards,
   rollAdventureLoot,
@@ -63,9 +66,9 @@ function bonusesOf(hero: CharacterWithItems) {
 }
 
 /**
- * The Tavern (docs/tavern-spec.md). The server owns the clock: the hourglass refills, offers
- * refresh and travel ends by server time. Every change locks the hero's row so a double tap
- * can't start two adventures or spend the same minutes twice.
+ * The Tavern (docs/tavern-spec.md). The server owns the clock: fatigue recovers, offers refresh
+ * and travel ends by server time. Every change locks the hero's row so a double tap can't start
+ * two adventures or eat the same stew twice.
  */
 @Injectable()
 export class TavernService {
@@ -101,13 +104,14 @@ export class TavernService {
       if (!offer) throw new BadRequestException(fail(400, 'bad_offer', 'Nobody here asked for that.'));
 
       const tier = offer.tier as AdventureTier;
-      const cost = TIER_INFO[tier].minutes;
-      if (char.adventureMinutes < cost) {
-        throw new ConflictException(fail(409, 'out_of_time', 'Your hourglass is empty. Come back after the daily reset.'));
+      const cost = TIER_INFO[tier].fatigue;
+      const now = this.now();
+      const tired = { value: char.fatigue, at: char.fatigueAt };
+      if (!canAfford(fatigueNow(tired, now).value, tier)) {
+        throw new ConflictException(fail(409, 'too_tired', 'Your hero is too tired for that one. Rest, eat, or pick a shorter one.'));
       }
       const { xpBonus, goldBonus } = bonusesOf(hero);
       const rewards = adventureRewards(char.level, tier, offer.specialization as Specialization, { xpBonus, goldBonus });
-      const now = this.now();
       const seconds = travelSeconds(tier, char.level, char.adventuresCompleted);
       await tx.adventure.update({
         where: { id: offer.id },
@@ -122,7 +126,23 @@ export class TavernService {
           arrivesAt: new Date(now.getTime() + seconds * 1000),
         },
       });
-      await tx.character.update({ where: { id: hero.id }, data: { adventureMinutes: { decrement: cost } } });
+      const after = changeFatigue(tired, cost, now);
+      await tx.character.update({ where: { id: hero.id }, data: { fatigue: after.value, fatigueAt: after.at } });
+      return this.dto(tx, hero.id);
+    });
+  }
+
+  /** Gunther's stew: takes fatigue off, free once per game day. */
+  async meal(accountId: string, heroId: string): Promise<TavernDto> {
+    const hero = await this.inventory.hero(accountId, heroId);
+    return this.prisma.$transaction(async (tx) => {
+      const char = await this.refresh(tx, hero.id);
+      this.mustBeUnlocked(char.level);
+      const now = this.now();
+      const today = tavernDay(now);
+      if (char.mealDay === today) throw new ConflictException(fail(409, 'meal_eaten', 'One bowl a day. Gunther insists, for everyone\'s sake.'));
+      const after = changeFatigue({ value: char.fatigue, at: char.fatigueAt }, -FATIGUE.mealRecovery, now);
+      await tx.character.update({ where: { id: hero.id }, data: { fatigue: after.value, fatigueAt: after.at, mealDay: today } });
       return this.dto(tx, hero.id);
     });
   }
@@ -216,7 +236,7 @@ export class TavernService {
       let rewards: TavernFightResultDto['rewards'] = null;
       if (won) {
         const items = rollAdventureLoot(seedFromString(battle.id), { level: adventure.level!, cls: snap.cls }, adventure.gearChance ?? 0);
-        const granted = await grantRewards(tx, hero.id, { xp: adventure.xp ?? 0, gold: adventure.gold ?? 0, items }, battle.id);
+        const granted = await grantRewards(tx, hero.id, { xp: adventure.xp ?? 0, gold: adventure.gold ?? 0, items }, battle.id, this.now());
         rewards = { xp: adventure.xp ?? 0, gold: adventure.gold ?? 0, items: granted };
         await this.close(tx, adventure, 'won');
         status = 'won';
@@ -225,7 +245,7 @@ export class TavernService {
         status = 'retry';
       } else {
         const keep = retreatRewards({ xp: adventure.xp ?? 0, gold: adventure.gold ?? 0 });
-        await grantRewards(tx, hero.id, { ...keep, items: [] }, battle.id);
+        await grantRewards(tx, hero.id, { ...keep, items: [] }, battle.id, this.now());
         rewards = { ...keep, items: [] };
         await this.close(tx, adventure, 'retreated', { defeats: { increment: 1 } });
         status = 'retreated';
@@ -255,7 +275,7 @@ export class TavernService {
         await tx.battle.updateMany({ where: { id: adventure.battleId, status: 'started' }, data: { status: 'abandoned', finishedAt: new Date() } });
       }
       const keep = retreatRewards({ xp: adventure.xp ?? 0, gold: adventure.gold ?? 0 });
-      await grantRewards(tx, hero.id, { ...keep, items: [] }, ENCOUNTER_PREFIX + adventure.id);
+      await grantRewards(tx, hero.id, { ...keep, items: [] }, ENCOUNTER_PREFIX + adventure.id, this.now());
       await this.close(tx, adventure, 'retreated');
       const tavern = await this.dto(tx, hero.id);
       return { rewards: { ...keep, items: [] }, levelBefore: char.level, levelAfter: tavern.hero.level, tavern };
@@ -269,16 +289,12 @@ export class TavernService {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${heroId}::uuid FOR UPDATE`;
   }
 
-  /** Lock the hero, then apply the daily reset (hourglass and offers) if one is due. */
+  /** Lock the hero, then refresh the offers if a new game day has started. */
   private async refresh(tx: Tx, heroId: string) {
     await this.lock(tx, heroId);
-    let char = await tx.character.findUniqueOrThrow({ where: { id: heroId } });
+    const char = await tx.character.findUniqueOrThrow({ where: { id: heroId } });
     if (char.level < TAVERN.unlockLevel) return char;
     const now = this.now();
-    const hourglass = refillAdventureTime({ minutes: char.adventureMinutes, day: char.adventureDay }, now);
-    if (hourglass.refilled) {
-      char = await tx.character.update({ where: { id: heroId }, data: { adventureMinutes: hourglass.minutes, adventureDay: hourglass.day } });
-    }
     const offers = await tx.adventure.findMany({ where: { characterId: heroId, status: 'offered' }, select: { offerDay: true } });
     const today = tavernDay(now);
     if (offers.length === 0 || offers.some((o) => o.offerDay !== today)) await this.replaceOffers(tx, heroId);
@@ -342,7 +358,7 @@ export class TavernService {
           templateId: r.templateId,
           tier,
           specialization: r.specialization as Specialization,
-          minutes: TIER_INFO[tier].minutes,
+          fatigue: TIER_INFO[tier].fatigue,
           travelSeconds: travelSeconds(tier, hero.level, hero.adventuresCompleted),
           rewards: adventureRewards(hero.level, tier, r.specialization as Specialization, { xpBonus, goldBonus }),
         };
@@ -351,10 +367,10 @@ export class TavernService {
     return {
       unlocked,
       unlockLevel: TAVERN.unlockLevel,
-      hourglass: {
-        minutes: hero.adventureMinutes,
-        dailyMinutes: TAVERN.dailyMinutes,
-        carryOverMinutes: TAVERN.carryOverMinutes,
+      fatigue: {
+        ...(({ value, at }) => ({ value, at: at.toISOString() }))(fatigueNow({ value: hero.fatigue, at: hero.fatigueAt }, now)),
+        max: FATIGUE.max,
+        mealAvailable: hero.mealDay !== tavernDay(now),
         resetsAt: nextResetAt(now).toISOString(),
       },
       reroll: { free: hero.freeRerollDay !== tavernDay(now), cost: rerollCost(hero.level) },

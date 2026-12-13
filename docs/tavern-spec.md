@@ -15,7 +15,7 @@ Status: **reward formula and server engine built** (game-data `tavern.ts`, API `
 
 ## 2. Activities and where they live
 
-| Building | Activity | Uses Adventure Time | Unlock |
+| Building | Activity | Adds fatigue | Unlock |
 |---|---|---|---|
 | Tavern | Adventures (1/3/5 min, a fight on arrival) | Yes | Lv 1 (Lv 2 once the intro story exists) |
 | Tavern | Story quests (handcrafted, one-time) | No | Lv 1 |
@@ -23,42 +23,64 @@ Status: **reward formula and server engine built** (game-data `tavern.ts`, API `
 
 Only one adventure runs at a time. An expedition runs independently of adventures.
 
-## 3. Adventure Time (the hourglass)
+## 3. Fatigue
+
+*Replaced Adventure Time (a daily hourglass of minutes) on 2026-12-13: a refilling daily bar read as a copy of other games, and two time numbers per adventure (travel and cost) confused players.*
+
+The hero gets tired. Adventures add fatigue, rest and food take it away, and a hero at the limit won't go out. It's the only limiting resource: food doesn't introduce a second one, it restores this one.
 
 | Rule | Value | Config |
 |---|---|---|
-| Daily allowance | 60 min | `TAVERN.dailyMinutes` |
-| Carry-over cap | 30 min of unused time | `TAVERN.carryOverMinutes` |
-| Daily reset | 00:00 UTC | `TAVERN.resetHourUtc` |
-| Cost | the tier's minutes (1/3/5), paid on accept | `TIERS` |
-| Not charged | story quests, combat time, retries | |
+| Range | 0 (fresh) to 100 (done) | `FATIGUE.max` |
+| New heroes | 0 | |
+| Recovery | 1 point every 15 min, always (about 96 a day) | `FATIGUE.recoverEveryMinutes` |
+| Cost | short +2, medium +5, long +8, paid on accept | `TIER_INFO[tier].fatigue` |
+| Limit | an adventure can start only if `fatigue + cost ≤ 100` | |
+| Level-up | −10 per level gained, from any source | `FATIGUE.levelUpRecovery` |
+| Gunther's stew | −20, free once per game day (00:00 UTC), in the hero lounge | `FATIGUE.mealRecovery` |
+| Not charged | story quests, dungeons, the arena, retries | |
 
-On the first visit after a reset, the balance becomes `min(left, 30) + 60`, so at most 90. Skipped days don't stack. Nothing is refunded on retreat.
+Nothing is refunded on retreat. The server stores the value and the moment it was true; the current value is derived (`fatigueNow`), so recovery needs no background job and the leftover minutes of a part-finished point are kept.
 
-**Open decision:** reset at a fixed UTC hour (current choice, can't be gamed by changing the phone's time zone) or at the player's local midnight.
+**Stages are cosmetic only.** No damage, XP or loot penalties, ever. They change the hero's idle in the Tavern and what Gunther says:
+
+| Fatigue | Stage | Hero on the rug |
+|---|---|---|
+| 0–19 | Fresh as a Daisy | confident idle |
+| 20–39 | Slightly Winded | the odd deep breath |
+| 40–59 | Getting Sweaty | sweat drops |
+| 60–79 | Regretting Life Choices | slouched |
+| 80–98 | Running on Spite | slouched, heavy breathing |
+| 99–100 | Absolutely Done | slumped, dizzy (no adventure fits) |
+
+The gear must stay readable in every stage: players look at the hero to admire their equipment.
+
+**Shown** only in the Tavern and on adventure screens: a bar that fills left to right (green, yellow, orange, red) with the number and the stage. Tapping it explains recovery and when the hero is fully rested. Each adventure shows its travel time and its fatigue cost separately.
+
+**Phase 2 (later):** food as inventory items (stale bread −3, suspicious cheese −5, roasted chicken −10, Granny's stew −15, royal feast −25, liquid motivation −40) from adventures, the Market and crafting, with controlled supply. Paid recovery, if any, belongs to the shop design and gets a daily limit. **Not planned:** gear that reduces fatigue or speeds recovery: efficiency bonuses become mandatory equipment.
 
 ## 4. Tiers
 
 | | Short | Medium | Long |
 |---|---|---|---|
 | Travel | 1 min | 3 min | 5 min |
-| Cost | 1 | 3 | 5 |
-| Reward per minute | ×1.10 | ×1.05 | ×1.00 |
-| Equipment chance (Lv 1, standard) | 5% | 14% | 22% |
+| Fatigue | +2 | +5 | +8 |
+| Reward per fatigue point | ×1.10 | ×1.05 | ×1.00 |
+| Equipment chance (Lv 1, standard) | 5% | 12% | 18% |
 
 Short adventures are a little more efficient. Long ones need less tapping.
 
-**New players don't wait.** The first 3 adventures travel for 10 seconds. Up to level 4, travel is 20/40/60 s, while there's still little to do in town during travel. The cost and rewards stay at full tier value; only the wait is shorter.
+**New players don't wait.** The first 3 adventures travel for 10 seconds. Up to level 4, travel is 20/40/60 s, while there's still little to do in town during travel. The fatigue cost and rewards stay at full tier value; only the wait is shorter.
 
 ## 5. Reward formula
 
 Everything is derived from one tuning table, so balance doesn't drift as content grows.
 
-**XP.** Spending a full day's allowance on long adventures pays `ALLOWANCE_LEVELS(level)` levels at the current level:
+**XP.** A day's fatigue budget spent on long adventures pays `ALLOWANCE_LEVELS(level)` levels at the current level. The budget is a day's recovery plus the free stew: `FATIGUE.dailyBudget` = 96 + 20 = 116 points.
 
 ```
-xpPerMinute(level) = xpToNext(level) × ALLOWANCE_LEVELS(level) / 60
-adventureXp       = xpPerMinute × tier minutes × tier efficiency × specialization
+xpPerFatigue(level) = xpToNext(level) × ALLOWANCE_LEVELS(level) / 116
+adventureXp         = xpPerFatigue × tier fatigue × tier efficiency × specialization
 ```
 
 | Hero level | 1–4 | 5–9 | 10–14 | 15–19 | 20–29 | 30+ |
@@ -69,20 +91,20 @@ This gives, for example:
 
 | Lv | xpToNext | Short | Medium | Long |
 |---|---|---|---|---|
-| 1 | 100 | 4 | 11 | 17 |
-| 5 | 400 | 11 | 32 | 50 |
-| 10 | 1200 | 22 | 63 | 100 |
-| 20 | 7430 | 68 | 195 | 310 |
+| 1 | 100 | 4 | 9 | 14 |
+| 5 | 400 | 11 | 27 | 41 |
+| 10 | 1200 | 23 | 54 | 83 |
+| 20 | 7430 | 70 | 168 | 256 |
 
 **Why not the original level-1 table (22/63/100 XP):** with the current curve (100 XP for level 1→2), that table pays about 12 levels for one day at level 1. It reappears almost exactly at level 10, which shows the shape was right and only the anchor was off.
 
-**Gold** is anchored to the original level-1 numbers (7/20/32) and grows 15% per level:
+**Gold** keeps the daily total of the old hourglass (384 a day at level 1) and grows 15% per level:
 
 ```
-goldPerMinute(level) = 6.4 × (1 + 0.15 × (level − 1))
+goldPerFatigue(level) = 3.31 × (1 + 0.15 × (level − 1))
 ```
 
-**Equipment.** The base is 4.4% per minute for long adventures (22% at 5 min), and short/medium get their efficiency bonus on top. Drops come from catalog items within the hero's level band (item level from `level − 3` to `level + 1`, never starter or boss items, only usable by the hero's class), weighted toward common: common 60, uncommon 30, rare 9, epic 1.
+**Equipment.** The base is 2.28% per fatigue point for long adventures (18% for a long one), and short/medium get their efficiency bonus on top: the same expected 2.6 items a day as before. Drops come from catalog items within the hero's level band (item level from `level − 3` to `level + 1`, never starter or boss items, only usable by the hero's class), weighted toward common: common 60, uncommon 30, rare 9, epic 1.
 
 **Daily share targets** (how the activities are meant to compare, used when tuning expeditions and dungeons):
 
@@ -131,7 +153,7 @@ arrived ──retreat──▶ retreated (30% XP and gold, no gear)
 
 - **Travel** is timed on the server (`departedAt` and `arrivesAt`). The client only shows a countdown.
 - **The fight** uses the same server-replayed battle as dungeons: the server picks the seed and snapshots the hero; the client sends its inputs; only a replayed victory pays, and only once.
-- **One free retry** after a defeat. The player may change gear, abilities and passive first (the new fight snapshots the hero again). It costs no extra travel or Adventure Time.
+- **One free retry** after a defeat. The player may change gear, abilities and passive first (the new fight snapshots the hero again). It costs no extra travel or fatigue.
 - A second defeat counts as a **retreat**: 30% of the XP and gold, no gear.
 - No durability loss, no injury timer.
 - Story quests (later) allow unlimited retries.
@@ -156,8 +178,9 @@ All routes are under `/characters/:id/tavern` and return the full `TavernDto` (o
 
 | Route | What it does |
 |---|---|
-| `GET /tavern` | Hourglass, three offers, the active adventure, reroll price |
-| `POST /tavern/accept { offerId }` | Pays the cost and starts travel |
+| `GET /tavern` | Fatigue, three offers, the active adventure, reroll price |
+| `POST /tavern/accept { offerId }` | Adds the fatigue and starts travel (`too_tired` if it doesn't fit) |
+| `POST /tavern/meal` | Gunther's stew: −20 fatigue, once a game day (`meal_eaten` after that) |
 | `POST /tavern/reroll` | New offers (free once a day, then gold) |
 | `POST /tavern/fight` | Once arrived: battle seed and hero snapshot |
 | `POST /tavern/fight/:battleId/finish { actions, autoAbilities }` | Replayed result: rewards, retry or retreat |
@@ -184,8 +207,9 @@ The Tavern is called **The Tipsy Hen**. The six concept screens (selection, deta
   - the combat chicken (existing parts) hopping onto the counter now and then.
 
   Each ambient effect runs on its own randomised timer of 8–20 s, at most one at a time, so the room feels alive but calm.
-- **Gunther's speech bubble** appears on entering and after each adventure, with a line chosen by context: first visit, last adventure won, retreated, won a Dangerous one, hourglass empty, nothing left to reroll, idle. The lines live in game-data (`BARKEEP_LINES`), and his expression follows the line.
-- **Hourglass bar:** shows the minutes left. Tapping it shows "Refills to 60 at midnight UTC. Up to 30 unused minutes carry over." When it's empty, the bar goes grey and Gunther points you at the mine.
+- **Gunther's speech bubble** appears on entering and after each adventure, with a line chosen by context: first visit, last adventure won, retreated, won a Dangerous one, tired (60+), absolutely done, just ate, idle. The lines live in game-data (`BARKEEP_LINES`), and his expression follows the line.
+- **Fatigue bar** (section 3): value, stage and colour. Tapping it explains recovery and when the hero is fully rested. Adventures that don't fit are dimmed with "Too tired".
+- **Scene markers:** the hero lounge by the fire (stew, switch hero), and Contracts and Dice marked "soon".
 - **Tabs:** Adventures | Story. **Change from the concept:** the Story tab is hidden until story quests exist, and its red "!" only appears when a story step is actually available.
 - **Offer cards (three: short, medium, long).** Each card shows:
   - the giver's portrait, title and duration;
@@ -281,5 +305,5 @@ This is the existing combat screen, started in "adventure" mode: `combatStore` c
 - **Random events** (Lv 7): 10–15% of adventures. Shown live on the travel screen if the player is watching, otherwise resolved on arrival. Examples: the goblin investor, the suspicious chest (possibly a mimic).
 - **Story chapter 1, "The Hero Nobody Asked For":** built as fixed adventures on the same engine, gated by level, each unlocking a feature (merchant, blacksmith, mine).
 - **Adventurers' Guild:** longer expeditions pay more per minute, so the 30-minute patrol is the least efficient. One expedition at a time. Balanced so that two realistic expeditions a day reach the 25% share.
-- **Empty hourglass state:** a funny message that points at an uncapped activity.
+- **Absolutely Done state:** a funny message that points at an uncapped activity.
 - **Feature unlocks:** Lv 2 adventures, Lv 3 merchant, Lv 4 blacksmith, Lv 5 second ability and the mine, Lv 7 events, Lv 10 guild, Lv 12 arena, Lv 15 guilds, Lv 20 new region.
