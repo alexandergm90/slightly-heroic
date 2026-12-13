@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { BlurMask, Canvas, LinearGradient, Oval, Rect, useClock, vec } from '@shopify/react-native-skia';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -30,8 +30,9 @@ import { RoomLights, Sparkles } from '../../gear/HeroFx';
 import { ItemSheet } from '../../gear/ItemSheet';
 import { AbilitiesPanel } from '../../gear/AbilitiesPanel';
 import { StatsPanel } from '../../gear/StatsPanel';
-import { BREE, C } from '../../intro/palette';
+import { BREE, C, onGoldShadow } from '../../intro/palette';
 import { useHero } from '../../stores/heroStore';
+import { useTavern } from '../../stores/tavernStore';
 
 const LEFT: EquipSlot[] = ['head', 'chest', 'hands', 'feet'];
 const RIGHT: EquipSlot[] = ['mainHand', 'offHand', 'ring', 'amulet'];
@@ -80,7 +81,10 @@ export default function HeroPage() {
   const [w, setW] = useState(gameW);
   const [tab, setTab] = useState<Tab>('bag');
   // Other screens can open a tab (the Tipsy Hen's "change abilities / gear" buttons).
-  const { tab: wanted } = useLocalSearchParams<{ tab?: string }>();
+  const { tab: wanted, from } = useLocalSearchParams<{ tab?: string; from?: string }>();
+  // Sent here from an adventure's arrival screen: offer the way back while it's still on.
+  const onAdventure = useTavern((s) => !!s.tavern?.active && s.heroId === hero?.id);
+  const backToAdventure = from === 'adventure' && onAdventure;
   const [lastWanted, setLastWanted] = useState<string | undefined>(undefined);
   if (wanted !== lastWanted) {
     setLastWanted(wanted);
@@ -359,6 +363,19 @@ export default function HeroPage() {
           </ScrollView>
         </View>
       </View>
+      {backToAdventure && !open && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            router.setParams({ from: undefined });
+            router.navigate('/quests');
+          }}
+          style={({ pressed }) => [styles.backToAdventure, { bottom: insets.bottom + 12 }, pressed && { transform: [{ translateY: 2 }] }]}
+        >
+          <NineSlice name="cc_begin" />
+          <Text style={styles.backToAdventureText}>⚔ Back to the adventure</Text>
+        </Pressable>
+      )}
       {open && hero && <ItemSheet owned={open} hero={hero} onClose={() => setOpen(null)} insets={insets} />}
     </View>
   );
@@ -380,6 +397,8 @@ const shadow = {
 };
 
 const styles = StyleSheet.create({
+  backToAdventure: { position: 'absolute', alignSelf: 'center', height: 52, paddingHorizontal: 30, alignItems: 'center', justifyContent: 'center' },
+  backToAdventureText: { fontFamily: BREE, fontSize: 17, color: C.onGold, ...onGoldShadow },
   root: { flex: 1, backgroundColor: '#1a0f0a', overflow: 'hidden' },
   body: { flex: 1, gap: 8 },
   stage: { overflow: 'hidden' },

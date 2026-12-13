@@ -77,8 +77,8 @@ export function LoadoutStrip({ hero, title = 'Your abilities' }: { hero: HeroDto
           </View>
         ))}
         <View style={styles.edits}>
-          <EditButton label="Abilities" onPress={() => router.navigate({ pathname: '/hero', params: { tab: 'abilities' } })} />
-          <EditButton label="Gear" onPress={() => router.navigate({ pathname: '/hero', params: { tab: 'bag' } })} />
+          <EditButton label="Abilities" onPress={() => router.navigate({ pathname: '/hero', params: { tab: 'abilities', from: 'adventure' } })} />
+          <EditButton label="Gear" onPress={() => router.navigate({ pathname: '/hero', params: { tab: 'bag', from: 'adventure' } })} />
         </View>
       </View>
     </View>

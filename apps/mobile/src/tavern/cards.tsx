@@ -71,7 +71,7 @@ export function Ribbon({ spec, style, height = 26 }: { spec: Specialization; sty
       {piece(left, 0, 1)}
       <View style={{ height, justifyContent: 'center' }} onLayout={(e) => setMid(e.nativeEvent.layout.width)}>
         <View style={StyleSheet.absoluteFill}>{mid > 0 && piece(mid, left, stretch)}</View>
-        <Text style={[styles.ribbonText, { color: r.fg, fontSize: height * 0.44 }]} numberOfLines={1}>
+        <Text style={[styles.ribbonText, { color: r.fg, fontSize: height * 0.44, paddingLeft: height * 0.3, paddingRight: height * 0.36 }]} numberOfLines={1}>
           {SPECIALIZATION_INFO[spec].label}
         </Text>
       </View>
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   medallion: { alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: C.ink },
   medallionText: { fontFamily: BREE, color: C.cream, ...shadow },
   ribbon: { flexDirection: 'row', alignSelf: 'flex-start' },
-  ribbonText: { fontFamily: BREE, paddingLeft: 3, paddingRight: 2, marginTop: -1, ...shadow, textShadowColor: '#00000055' },
+  ribbonText: { fontFamily: BREE, marginTop: -1, ...shadow, textShadowColor: '#00000055' },
   rewards: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   reward: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   rewardText: { fontFamily: BREE, color: C.ink },

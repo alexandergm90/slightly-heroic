@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BARKEEP_LINES, canAfford, fatigueStage, TEMPLATE_BY_ID, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
@@ -80,6 +80,14 @@ export function TipsyHen() {
   );
   /** The travel view is open (over the list) while an adventure runs. */
   const [onRoad, setOnRoad] = useState(false);
+  // With an adventure under way, coming back to the Tipsy Hen (from changing gear, from town) goes
+  // straight back to the road: the trip, or the foes waiting on arrival.
+  const activeId = useTavern((s) => (s.heroId === hero?.id ? (s.tavern?.active?.id ?? null) : null));
+  useFocusEffect(
+    useCallback(() => {
+      if (activeId) setOnRoad(true);
+    }, [activeId]),
+  );
 
   useEffect(() => {
     void load(true);
