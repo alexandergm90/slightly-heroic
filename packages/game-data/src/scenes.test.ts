@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ATTRIBUTES, type Attributes } from './items.js';
 import { CLASS_PROGRESSION } from './stats.js';
 import { ADVENTURE_TEMPLATES, adventureEncounter, adventureKind, generateOffers, TEMPLATE_BY_ID } from './tavern.js';
-import { checkChance, FIGHT_CHOICE, findChoice, momentChoices, rollChoice, SCENES, sceneMoment, type SceneResult } from './scenes.js';
+import { checkChance, FIGHT_CHOICE, findChoice, momentChoices, rollChoice, sceneFinds, SCENES, sceneHasWeapon, sceneMoment, type SceneResult } from './scenes.js';
 
 const negotiations = ADVENTURE_TEMPLATES.filter((t) => t.kind === 'negotiation');
+const explorations = ADVENTURE_TEMPLATES.filter((t) => t.kind === 'exploration');
 
 /** A class's bare attributes at a level (no gear). */
 function bare(cls: keyof typeof CLASS_PROGRESSION, level: number): Attributes {
@@ -13,10 +14,11 @@ function bare(cls: keyof typeof CLASS_PROGRESSION, level: number): Attributes {
 }
 
 describe('scene scripts', () => {
-  it('every negotiation has a script, and every script a negotiation', () => {
+  it('every negotiation and exploration has a script, and every script one of those', () => {
     expect(negotiations.length).toBe(5);
-    for (const t of negotiations) expect(SCENES[t.id], t.id).toBeDefined();
-    for (const id of Object.keys(SCENES)) expect(adventureKind(id), id).toBe('negotiation');
+    expect(explorations.length).toBe(5);
+    for (const t of [...negotiations, ...explorations]) expect(SCENES[t.id], t.id).toBeDefined();
+    for (const id of Object.keys(SCENES)) expect(adventureKind(id), id).not.toBe('combat');
   });
 
   for (const [id, script] of Object.entries(SCENES)) {
@@ -46,11 +48,26 @@ describe('scene scripts', () => {
       expect([...reached].sort()).toEqual(Object.keys(script.moments).sort());
     });
 
-    it(`${id}: the opening offers a price, and checks on at least three stats`, () => {
-      const open = script.moments[script.start]!;
-      expect(open.choices.some((c) => c.price)).toBe(true);
-      expect(new Set(open.choices.flatMap((c) => (c.check ? [c.check.stat] : []))).size).toBeGreaterThanOrEqual(3);
-    });
+    if (adventureKind(id) === 'negotiation') {
+      it(`${id}: the opening offers a price, and checks on at least three stats`, () => {
+        const open = script.moments[script.start]!;
+        expect(open.choices.some((c) => c.price)).toBe(true);
+        expect(new Set(open.choices.flatMap((c) => (c.check ? [c.check.stat] : []))).size).toBeGreaterThanOrEqual(3);
+        expect(sceneHasWeapon(id)).toBe(true);
+      });
+    } else {
+      it(`${id}: no weapon, a sure way on from every moment, something to find and something to fight`, () => {
+        expect(sceneHasWeapon(id)).toBe(false);
+        const results: SceneResult[] = [];
+        for (const moment of Object.values(script.moments)) {
+          expect(momentChoices(moment, false).map((c) => c.id)).not.toContain(FIGHT_CHOICE);
+          expect(moment.choices.some((c) => !c.check && !c.price), `${id}.${moment.id}`).toBe(true);
+          for (const c of moment.choices) results.push(c.success, ...(c.failure ? [c.failure] : []));
+        }
+        expect(results.some((r) => r.find)).toBe(true);
+        expect(results.some((r) => r.end?.kind === 'fight')).toBe(true);
+      });
+    }
   }
 
   it('the weapon is always on offer and starts an ordinary fight', () => {
@@ -98,6 +115,16 @@ describe('check odds', () => {
     expect(wins / 2000).toBeCloseTo(first.chance, 1);
   });
 
+  it('finds add up along the logged path; failures find nothing', () => {
+    const log = [
+      { moment: 'fork', choice: 'lights', success: true },
+      { moment: 'wizard', choice: 'lunch', success: true },
+    ];
+    expect(sceneFinds('extremely_haunted_woods', log)).toEqual({ gold: 0.2, gear: 0.15 });
+    expect(sceneFinds('extremely_haunted_woods', [{ moment: 'fork', choice: 'lights', success: false }])).toEqual({ gold: 0, gear: 0 });
+    expect(sceneFinds('lemonade_war', [{ moment: 'stand', choice: 'buy', success: null }])).toEqual({ gold: 0, gear: 0 });
+  });
+
   it('a choice without a check always takes its one result', () => {
     const moment = sceneMoment('completely_legal_toll', 'demand')!;
     const r = rollChoice('x', moment, findChoice(moment, 'pay')!, bare('rogue', 1), 1);
@@ -107,13 +134,13 @@ describe('check odds', () => {
 });
 
 describe('offers mix fights and talks', () => {
-  it('always at least one fight and one negotiation, three different templates that fit', () => {
+  it('always at least one fight and one talk or exploration, three different templates that fit', () => {
     for (let seed = 1; seed <= 400; seed++) {
       const level = 1 + (seed % 12);
       const offers = generateOffers(seed, level, seed % 3 ? negotiations.slice(0, seed % 5).map((t) => t.id) : []);
       const kinds = offers.map((o) => adventureKind(o.templateId));
       expect(kinds, `seed ${seed}`).toContain('combat');
-      expect(kinds, `seed ${seed}`).toContain('negotiation');
+      expect(kinds.some((k) => k !== 'combat'), `seed ${seed}`).toBe(true);
       expect(new Set(offers.map((o) => o.templateId)).size).toBe(3);
       for (const o of offers) {
         const t = TEMPLATE_BY_ID[o.templateId]!;
@@ -130,4 +157,10 @@ describe('offers mix fights and talks', () => {
     expect(adventureEncounter(offer, 10, -1).level).toBe(base - 1);
     expect(adventureEncounter(offer, 1, -5).level).toBe(1);
   });
+});
+
+it('over many draws, explorations and negotiations both turn up', () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 200; seed++) for (const o of generateOffers(seed, 5)) seen.add(adventureKind(o.templateId));
+  expect([...seen].sort()).toEqual(['combat', 'exploration', 'negotiation']);
 });

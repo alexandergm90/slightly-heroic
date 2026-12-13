@@ -567,6 +567,77 @@ export const ADVENTURE_TEMPLATES: AdventureTemplate[] = [
     enemies: ['goblin_intern'],
     kind: 'negotiation',
   }),
+  // ─── Explorations: pick a path (scenes.ts) ───
+  T({
+    id: 'extremely_haunted_woods',
+    title: 'The Extremely Haunted Woods',
+    giver: 'oswin',
+    location: 'woods',
+    description:
+      'Brother Kevin went into the woods to meditate three days ago, and has not come back. The Order is mildly concerned. Could you look for him? Bring a lantern. And a snack, for Kevin.',
+    victory: 'Brother Kevin is home, and has vowed never to meditate outdoors again. The Order is now only slightly concerned.',
+    defeat: "Kevin is still out there. We've started a rota for being concerned.",
+    tiers: ['medium', 'long'],
+    levels: [1, 99],
+    enemies: ['goblin_archer', 'goblin_intern'],
+    kind: 'exploration',
+  }),
+  T({
+    id: 'down_the_wrong_pipe',
+    title: 'Down the Wrong Pipe',
+    giver: 'gunther',
+    location: 'sewers',
+    description:
+      "I dropped the cellar key down the drain. Don't ask how. It's in the sewers now, with everything else anyone has ever dropped. Bring it back and the next round's on me. Not the stew. Never the stew.",
+    victory: "My key! And a boot, two spoons and what I think is a crown. Next round's on me. One round.",
+    defeat: "The rats have my key. I've heard them in the cellar. They've found the good cider.",
+    tiers: ['medium', 'long'],
+    levels: [1, 99],
+    enemies: ['sewer_rat', 'sewer_rat'],
+    kind: 'exploration',
+  }),
+  T({
+    id: 'not_a_treasure_map',
+    title: 'This Is Not a Treasure Map',
+    giver: 'zed',
+    location: 'quarry',
+    description:
+      "I have a map. It is not a treasure map, because I'm not a wizard, and only wizards have treasure maps. But if it were, the X would be in the Old Quarry. Look into it. Not for treasure.",
+    victory: "You found the thing that isn't treasure. I'll take it from here. No, you can't see it.",
+    defeat: 'A goblin found the not-treasure first. He is now probably a wizard. Wonderful.',
+    tiers: ['long'],
+    levels: [2, 99],
+    enemies: ['goblin_brute', 'goblin_archer'],
+    kind: 'exploration',
+  }),
+  T({
+    id: 'lost_in_the_corn',
+    title: 'Lost in the Corn',
+    giver: 'hilda',
+    location: 'farms',
+    description:
+      "My nephew went into the corn maze on Tuesday. I built that maze to keep the goblins out, and I'll be honest, I've lost track of it myself. He has the lunch basket. Find him. Find the basket.",
+    victory: "Nephew's home. The basket's home. Half the lunch is gone, but I'm calling it a win.",
+    defeat: 'The corn has him now. He waves, sometimes. A goblin waves back.',
+    tiers: ['short', 'medium'],
+    levels: [1, 99],
+    enemies: ['goblin'],
+    kind: 'exploration',
+  }),
+  T({
+    id: 'lost_delivery',
+    title: 'The Lost Delivery',
+    giver: 'clerk',
+    location: 'bridge',
+    description:
+      'A delivery of official forms has fallen off the Toll Bridge. Two hundred forms, in triplicate. They are somewhere under the bridge and I need every one of them. Well. Most of them. Some.',
+    victory: 'You found the forms! They are wet, and a goblin has drawn on several. I will be filing those separately.',
+    defeat: "The forms are gone. I will have to fill in a form about it. I don't have the form.",
+    tiers: ['short', 'medium'],
+    levels: [1, 99],
+    enemies: ['goblin_intern', 'goblin'],
+    kind: 'exploration',
+  }),
 ];
 
 export const TEMPLATE_BY_ID: Record<string, AdventureTemplate> = Object.fromEntries(ADVENTURE_TEMPLATES.map((x) => [x.id, x]));
@@ -710,15 +781,15 @@ export function generateOffers(seed: number, level: number, recent: readonly str
   const avoid = new Set(recent.slice(0, TAVERN.noRepeatWindow));
   const picked = new Set<string>();
   const specs = SPECIALIZATIONS.map((key) => ({ key, weight: SPECIALIZATION_INFO[key].weight }));
-  const choose = (tier: AdventureTier, kind?: AdventureKind): AdventureTemplate | null => {
+  const choose = (tier: AdventureTier, group?: OfferGroup): AdventureTemplate | null => {
     const fits = ADVENTURE_TEMPLATES.filter(
-      (t) => t.tiers.includes(tier) && level >= t.levels[0] && level <= t.levels[1] && (!kind || (t.kind ?? 'combat') === kind),
+      (t) => t.tiers.includes(tier) && level >= t.levels[0] && level <= t.levels[1] && (!group || groupOf(t.id) === group),
     );
     const fresh = fits.filter((t) => !picked.has(t.id) && !avoid.has(t.id));
     const unpicked = fits.filter((t) => !picked.has(t.id));
     // Fall back to the least recently seen when everything is recent.
     const oldest = [...unpicked].sort((a, b) => recentIndex(recent, b.id) - recentIndex(recent, a.id)).slice(0, 2);
-    const options = fresh.length ? fresh : oldest.length ? oldest : kind ? [] : fits;
+    const options = fresh.length ? fresh : oldest.length ? oldest : group ? [] : fits;
     return options.length ? options[rng.int(0, options.length - 1)]! : null;
   };
   const offers = TIERS.map((tier) => {
@@ -727,9 +798,9 @@ export function generateOffers(seed: number, level: number, recent: readonly str
     const specialization = pickWeighted(rng, specs, (x) => x.weight)!.key;
     return { templateId: template.id, tier, specialization };
   });
-  // Variety: always something to fight, and something to talk to whenever one fits.
-  for (const kind of ['negotiation', 'combat'] as const) {
-    if (offers.some((o) => adventureKind(o.templateId) === kind)) continue;
+  // Variety: always something to fight, and something else (a talk or an exploration) whenever one fits.
+  for (const group of ['scene', 'fight'] as const) {
+    if (offers.some((o) => groupOf(o.templateId) === group)) continue;
     const order = TIERS.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) {
       const j = rng.int(0, i);
@@ -737,10 +808,10 @@ export function generateOffers(seed: number, level: number, recent: readonly str
     }
     for (const i of order) {
       const others = offers.filter((_, j) => j !== i);
-      // Never swap out the only one of the other kind.
-      const otherKind = kind === 'combat' ? 'negotiation' : 'combat';
-      if (adventureKind(offers[i]!.templateId) === otherKind && !others.some((o) => adventureKind(o.templateId) === otherKind)) continue;
-      const template = choose(offers[i]!.tier, kind);
+      // Never swap out the only one of the other group.
+      const other = group === 'fight' ? 'scene' : 'fight';
+      if (groupOf(offers[i]!.templateId) === other && !others.some((o) => groupOf(o.templateId) === other)) continue;
+      const template = choose(offers[i]!.tier, group);
       if (!template) continue;
       picked.delete(offers[i]!.templateId);
       picked.add(template.id);
@@ -750,6 +821,10 @@ export function generateOffers(seed: number, level: number, recent: readonly str
   }
   return offers;
 }
+
+/** For offer variety: plain fights, and everything that plays a scene. */
+type OfferGroup = 'fight' | 'scene';
+const groupOf = (templateId: string): OfferGroup => (adventureKind(templateId) === 'combat' ? 'fight' : 'scene');
 
 function recentIndex(recent: readonly string[], id: string): number {
   const i = recent.indexOf(id);

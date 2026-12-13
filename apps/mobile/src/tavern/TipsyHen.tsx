@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { BARKEEP_LINES, canAfford, fatigueStage, TEMPLATE_BY_ID, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
 import type { OwnedItemDto, TavernDto } from '@slightly-heroic/shared';
 import { ItemSheet } from '../gear/ItemSheet';
+import { talking } from './Scene';
 import { NineSlice } from '../combat/NineSlice';
 import { useGameInsets, useGameWidth } from '../game/insets';
 import { useToast } from '../game/toast';
@@ -102,7 +103,8 @@ export function TipsyHen() {
   const avail = height - insets.top - insets.bottom;
   const fullStageH = Math.round(Math.max(200, Math.min(340, avail * 0.4)));
   // Quest details and results need the room more than the scenery does.
-  const stageH = open || result ? fullStageH - 46 : fullStageH;
+  // Details, results and scenes (talking, exploring) need the room more than the stage does.
+  const stageH = open || result || (travelling && active && arrived && talking(active)) ? fullStageH - 46 : fullStageH;
 
   const start = async () => {
     if (!open) return;

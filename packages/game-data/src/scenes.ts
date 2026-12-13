@@ -7,15 +7,34 @@ import type { Attribute, Attributes } from './items.js';
  * the next moment, a peaceful ending (a share of the pay), or a fight (harder or easier than usual).
  * Drawing your weapon is always an option. The server rolls the checks; clients show the odds.
  *
- * Negotiation is the first kind built on this. Exploration and longer story quests can reuse it.
+ * Two kinds are built on it: negotiations (talk your way through; the weapon is always an option)
+ * and explorations (pick a path through a place; finds along the way add to the pay).
  */
 
-export type AdventureKind = 'combat' | 'negotiation';
+export type AdventureKind = 'combat' | 'negotiation' | 'exploration';
 
-export const ADVENTURE_KIND_INFO: Record<AdventureKind, { label: string; icon: string; blurb: string }> = {
-  combat: { label: 'Combat', icon: '⚔', blurb: 'Someone needs hitting.' },
-  negotiation: { label: 'Negotiation', icon: '💬', blurb: 'Talk first. Hit later, if it comes to that.' },
+export const ADVENTURE_KIND_INFO: Record<AdventureKind, { label: string; icon: string; chip: string; blurb: string; action: string }> = {
+  combat: { label: 'Combat', icon: '⚔', chip: '⚔ Fight', blurb: 'Someone needs hitting.', action: 'Fight!' },
+  negotiation: {
+    label: 'Negotiation',
+    icon: '💬',
+    chip: '💬 Talk first',
+    blurb: 'Talk first. Your stats set the odds, gold can smooth things over, and you can always draw your weapon.',
+    action: '💬 Talk',
+  },
+  exploration: {
+    label: 'Exploration',
+    icon: '🧭',
+    chip: '🧭 Explore',
+    blurb: 'Pick a path. Your stats set the odds, there is always a safe way on, and whatever you find along the way is yours.',
+    action: '🧭 Explore',
+  },
 };
+
+/** Kinds that play a scene on arrival. */
+export function hasScene(kind: AdventureKind): boolean {
+  return kind !== 'combat';
+}
 
 export type CheckDifficulty = 'easy' | 'normal' | 'hard';
 
@@ -30,8 +49,15 @@ export type SceneEnd =
   /** It comes to blows. `foeLevels` are added to the usual enemy level (negative: they're off guard). */
   | { kind: 'fight'; foeLevels: number };
 
+/** Found on the way, paid if it ends well: gold as a share of the adventure's gold, gear as added chance (0.1 = +10 points). */
+export interface SceneFind {
+  gold?: number;
+  gear?: number;
+}
+
 export interface SceneResult {
   text: string;
+  find?: SceneFind;
   /** The next moment, or… */
   next?: string;
   /** …how it ends. */
@@ -60,6 +86,8 @@ export interface SceneMoment {
 
 export interface SceneScript {
   start: string;
+  /** Drawing your weapon is on offer in every moment (default). Off where there's nobody to fight yet. */
+  weapon?: boolean;
   moments: Record<string, SceneMoment>;
 }
 
@@ -99,13 +127,17 @@ export function sceneMoment(templateId: string, momentId: string | null | undefi
   return script.moments[momentId ?? script.start] ?? null;
 }
 
-/** A moment's choices, the weapon included. */
-export function momentChoices(moment: SceneMoment): SceneChoice[] {
-  return [...moment.choices, { id: FIGHT_CHOICE, label: 'Draw your weapon', success: FIGHT_RESULT }];
+/** A moment's choices, the weapon included where the scene has one. */
+export function momentChoices(moment: SceneMoment, weapon = true): SceneChoice[] {
+  return weapon ? [...moment.choices, { id: FIGHT_CHOICE, label: 'Draw your weapon', success: FIGHT_RESULT }] : moment.choices;
 }
 
-export function findChoice(moment: SceneMoment, choiceId: string): SceneChoice | null {
-  return momentChoices(moment).find((c) => c.id === choiceId) ?? null;
+export function sceneHasWeapon(templateId: string): boolean {
+  return SCENES[templateId]?.weapon !== false;
+}
+
+export function findChoice(moment: SceneMoment, choiceId: string, weapon = true): SceneChoice | null {
+  return momentChoices(moment, weapon).find((c) => c.id === choiceId) ?? null;
 }
 
 /**
@@ -131,6 +163,25 @@ export function loggedResult(templateId: string, momentId: string, choiceId: str
   const choice = moment && findChoice(moment, choiceId);
   if (!choice) return null;
   return success === false ? (choice.failure ?? choice.success) : choice.success;
+}
+
+/** Everything found along the way so far, from the log of choices. */
+export function sceneFinds(templateId: string, log: readonly { moment: string; choice: string; success: boolean | null }[]): Required<SceneFind> {
+  const out = { gold: 0, gear: 0 };
+  for (const e of log) {
+    const find = loggedResult(templateId, e.moment, e.choice, e.success)?.find;
+    out.gold += find?.gold ?? 0;
+    out.gear += find?.gear ?? 0;
+  }
+  return out;
+}
+
+/** A find in plain words, for the outcome line: "+12 gold", "a better chance of gear". */
+export function findLabel(find: SceneFind, adventureGold: number): string | null {
+  const parts: string[] = [];
+  if (find.gold) parts.push(`+${Math.max(1, Math.round(adventureGold * find.gold))} gold`);
+  if (find.gear) parts.push('a better chance of gear');
+  return parts.length ? parts.join(', ') : null;
 }
 
 // ─── The scripts ───────────────────────────────────────────────────────────
@@ -529,6 +580,345 @@ export const SCENES: Record<string, SceneScript> = {
             success: { text: 'He agrees to work for lemons. Pip calls you "a natural". You are not sure it is a compliment.', end: peace(1.2) },
             failure: { text: 'He haggles you up. Pip pays him out of your reward.', end: peace(0.6) },
           },
+        ],
+      },
+    },
+  },
+
+  // ─── Explorations: no weapon until there's someone to fight; every moment has a sure way on. ───
+
+  extremely_haunted_woods: {
+    start: 'fork',
+    weapon: false,
+    moments: {
+      fork: {
+        id: 'fork',
+        speaker: 'narrator',
+        text: 'The path splits three ways. One has footprints, sandal-sized. One has strange lights bobbing between the trees. One has a sign saying SHORTCUT, in goblin handwriting.',
+        choices: [
+          { id: 'prints', label: 'Follow the sandal prints', success: { text: 'The prints wander, stop, and wander again. Kevin was clearly thinking very hard.', next: 'camp' } },
+          {
+            id: 'lights',
+            label: 'Head for the lights',
+            check: { stat: 'int', difficulty: 'normal' },
+            success: { text: 'You work out that the lights are fireflies, which saves a lot of screaming. Among them, someone has dropped a purse.', next: 'wizard', find: { gold: 0.2 } },
+            failure: { text: 'The lights are goblins with lanterns. They were not expecting company.', end: fight(1) },
+          },
+          {
+            id: 'shortcut',
+            label: 'Take the suspicious shortcut',
+            check: { stat: 'luk', difficulty: 'normal' },
+            success: { text: 'Against all odds it is a real shortcut, and you trip over an abandoned pack on the way.', next: 'camp', find: { gear: 0.1 } },
+            failure: { text: 'The shortcut leads straight into a goblin ambush. The sign was bait. Of course it was.', end: fight(2) },
+          },
+        ],
+      },
+      camp: {
+        id: 'camp',
+        speaker: 'narrator',
+        text: 'An abandoned campsite: a cold fire, half a sandwich, and a note. GONE TO FIND MYSELF. BACK SOON. K.',
+        choices: [
+          {
+            id: 'search',
+            label: 'Search the campsite',
+            check: { stat: 'dex', difficulty: 'normal' },
+            success: { text: "Under a log: a little stash of coins, and Kevin's spare sandals.", next: 'clearing', find: { gold: 0.3 } },
+            failure: { text: 'You disturb a nest of something. It is angry, and it has friends with bows.', end: fight(1) },
+          },
+          { id: 'on', label: 'Press on deeper', success: { text: 'The trees get closer together, and so do the goblins.', next: 'clearing' } },
+        ],
+      },
+      wizard: {
+        id: 'wizard',
+        speaker: 'narrator',
+        text: 'Past the fireflies, a confused wizard is reading a map upside down. "Kevin? Tall, sandals, very calm? Went that way. Or that way."',
+        choices: [
+          {
+            id: 'point',
+            label: 'Ask him to point properly',
+            check: { stat: 'int', difficulty: 'easy' },
+            success: { text: 'He turns the map round, gasps, and points. You find Kevin in minutes.', end: peace(1.1) },
+            failure: { text: 'He points three ways at once. You go a fourth. You find Kevin eventually, and a great many brambles.', end: peace(0.8) },
+          },
+          {
+            id: 'lunch',
+            label: 'Steal his lunch',
+            check: { stat: 'dex', difficulty: 'normal' },
+            success: { text: 'It is a very good lunch, and under it, wrapped in a napkin, is something shiny. You find Kevin by the smell of sandwiches.', end: peace(1), find: { gear: 0.15 } },
+            failure: { text: 'Wizards always notice. He shouts for help, and goblins come running out of the trees.', end: fight(1) },
+          },
+          { id: 'that_way', label: 'Thank him and go "that way"', success: { text: '"That way" turns out to be right.', next: 'clearing' } },
+        ],
+      },
+      clearing: {
+        id: 'clearing',
+        speaker: 'narrator',
+        text: 'In a clearing, Brother Kevin sits cross-legged, deep in thought. Two goblins are deep in his bag.',
+        choices: [
+          {
+            id: 'sneak',
+            label: 'Sneak Kevin out',
+            check: { stat: 'dex', difficulty: 'hard' },
+            success: { text: 'You lead Kevin away while the goblins argue over a sandwich. He thanks you for "the journey".', end: peace(1.15) },
+            failure: { text: 'Mid-escape, Kevin stops to say goodbye to the goblins. Politely. At length.', end: fight(0) },
+          },
+          {
+            id: 'charge',
+            label: 'Charge in',
+            check: { stat: 'str', difficulty: 'normal' },
+            success: { text: 'You charge. They were not ready, and they fight badly.', end: fight(-1) },
+            failure: { text: 'You charge, trip on a root, and arrive at the fight on your face.', end: fight(1) },
+          },
+          { id: 'snack', label: 'Throw the snack the other way', success: { text: 'The goblins chase the snack. Kevin chases the snack. You chase Kevin. Everyone gets home, hungry.', end: peace(0.9) } },
+        ],
+      },
+    },
+  },
+
+  down_the_wrong_pipe: {
+    start: 'grate',
+    weapon: false,
+    moments: {
+      grate: {
+        id: 'grate',
+        speaker: 'narrator',
+        text: "Below the grate the tunnel forks. Left smells bad. Right smells worse. Straight on is under water, but there's something shiny down there.",
+        choices: [
+          { id: 'left', label: 'Go left', success: { text: 'Left is bad, but the kind of bad you get used to.', next: 'town' } },
+          {
+            id: 'right',
+            label: 'Go right, holding your breath',
+            check: { stat: 'vit', difficulty: 'normal' },
+            success: { text: 'You hold your breath for longer than seems possible and come out by a heap of things people have dropped.', next: 'town', find: { gold: 0.3 } },
+            failure: { text: 'You gag, loudly. Every rat in the tunnel turns round.', end: fight(1) },
+          },
+          {
+            id: 'dive',
+            label: 'Dive for the shiny thing',
+            check: { stat: 'vit', difficulty: 'hard' },
+            success: { text: 'It is a ring. It is probably not cursed. You pocket it and surface in a dry tunnel.', next: 'town', find: { gear: 0.15 } },
+            failure: { text: 'You come up gasping and covered in something, in the middle of a rat meeting.', end: fight(2) },
+          },
+        ],
+      },
+      town: {
+        id: 'town',
+        speaker: 'narrator',
+        text: "The rats have built a little town out of lost things. Gunther's key hangs in the middle from a spoon, like a chandelier.",
+        choices: [
+          {
+            id: 'climb',
+            label: 'Climb up and grab it',
+            check: { stat: 'dex', difficulty: 'normal' },
+            success: { text: 'You get the key, and three spoons, before anyone notices. You leave quietly, rich in spoons.', end: peace(1.1), find: { gold: 0.1 } },
+            failure: { text: 'The spoon chandelier comes down, with you on it. The town is furious.', end: fight(1) },
+          },
+          {
+            id: 'trade',
+            label: 'Swap it for a button',
+            check: { stat: 'luk', difficulty: 'normal' },
+            success: { text: 'A rat considers your button, takes it, and hands over the key. Fair trade.', end: peace(1) },
+            failure: { text: 'The rats do not want your button. They want all of your buttons.', end: fight(0) },
+          },
+          { id: 'wait', label: 'Wait for them to sleep', success: { text: 'It takes hours. You leave with the key, and a cramp you will have for days.', end: peace(0.8) } },
+        ],
+      },
+    },
+  },
+
+  not_a_treasure_map: {
+    start: 'edge',
+    weapon: false,
+    moments: {
+      edge: {
+        id: 'edge',
+        speaker: 'narrator',
+        text: 'The map shows two ways down into the quarry: the old cart track, which is the long way, or the crane, which still has a rope on it. Mostly.',
+        choices: [
+          { id: 'track', label: 'Take the cart track', success: { text: 'The track is long, dull and completely safe. You are almost disappointed.', next: 'pit' } },
+          {
+            id: 'crane',
+            label: 'Ride the crane down',
+            check: { stat: 'str', difficulty: 'normal' },
+            success: { text: 'You lower yourself hand over hand, and land beside a crate of quarry wages nobody ever collected.', next: 'pit', find: { gold: 0.3 } },
+            failure: { text: 'The rope gives way halfway down. You land on a goblin guard, who takes it personally.', end: fight(1) },
+          },
+          {
+            id: 'small_print',
+            label: "Read the map's small print",
+            check: { stat: 'int', difficulty: 'normal' },
+            success: { text: 'In tiny writing: "Secret tunnel behind the big rock. Not a wizard thing." You find the rock.', next: 'tunnel' },
+            failure: { text: 'You were reading it upside down. You set off the wrong way, then the right way, very late.', next: 'pit' },
+          },
+        ],
+      },
+      tunnel: {
+        id: 'tunnel',
+        speaker: 'narrator',
+        text: 'At the end of the secret tunnel: a chest, and a sleeping goblin with a crossbow on his chest.',
+        choices: [
+          {
+            id: 'tiptoe',
+            label: 'Tiptoe past him',
+            check: { stat: 'dex', difficulty: 'hard' },
+            success: { text: 'You open the chest without a sound. Inside, some gold and a wand, which is definitely not a wizard thing.', end: peace(1.2), find: { gear: 0.15 } },
+            failure: { text: 'Your knee clicks. He wakes up, and so do his friends.', end: fight(0) },
+          },
+          { id: 'round', label: 'Back out and go round', success: { text: 'You back out, politely, and take the long way.', next: 'pit' } },
+        ],
+      },
+      pit: {
+        id: 'pit',
+        speaker: 'narrator',
+        text: 'At the bottom of the quarry, an X is painted on a boulder. Two goblins are trying to dig under it with spoons.',
+        choices: [
+          {
+            id: 'lever',
+            label: 'Work the crane to lift the boulder',
+            check: { stat: 'int', difficulty: 'normal' },
+            success: { text: 'Up goes the boulder; off go the goblins. Underneath is a box marked NOT WIZARD STUFF.', end: peace(1.1) },
+            failure: { text: 'Wrong lever. The boulder swings into the goblins. They blame you, which is fair.', end: fight(1) },
+          },
+          {
+            id: 'dig',
+            label: 'Help them dig, then take it',
+            check: { stat: 'luk', difficulty: 'normal' },
+            success: { text: 'When the box comes up, you are holding it and they are holding the spoons. Everyone seems happy with that.', end: peace(1), find: { gold: 0.1 } },
+            failure: { text: 'When the box comes up, all three of you are holding it.', end: fight(0) },
+          },
+          { id: 'wait', label: 'Wait for them to give up', success: { text: 'They dig all afternoon and give up at sunset. You take the box. It took a while.', end: peace(0.8) } },
+        ],
+      },
+    },
+  },
+
+  lost_in_the_corn: {
+    start: 'entrance',
+    weapon: false,
+    moments: {
+      entrance: {
+        id: 'entrance',
+        speaker: 'narrator',
+        text: "The maze looks much bigger from inside. A scarecrow at the first turn is pointing left. It's pointing very hard.",
+        choices: [
+          { id: 'left', label: 'Go where the scarecrow points', success: { text: 'You suspect the scarecrow has been bribed, but left is fine.', next: 'middle' } },
+          {
+            id: 'right',
+            label: 'Go the other way',
+            check: { stat: 'luk', difficulty: 'normal' },
+            success: { text: 'Right is the shortcut. On the way you find a purse someone dropped in a panic.', next: 'middle', find: { gold: 0.3 } },
+            failure: { text: 'Right goes nowhere, then somewhere, then into a goblin having a nap.', end: fight(1) },
+          },
+          {
+            id: 'climb',
+            label: 'Climb the scarecrow for a look',
+            check: { stat: 'dex', difficulty: 'normal' },
+            success: { text: 'From the top you can see the whole maze, the nephew, and a small, smug goblin.', next: 'lookout' },
+            failure: { text: 'The scarecrow wobbles, then falls, with you on it, onto a goblin.', end: fight(0) },
+          },
+        ],
+      },
+      lookout: {
+        id: 'lookout',
+        speaker: 'narrator',
+        text: "Now you know where everyone is. The goblin is three turns away, eyeing the nephew's lunch basket, and he hasn't seen you.",
+        choices: [
+          {
+            id: 'ambush',
+            label: 'Ambush the goblin',
+            check: { stat: 'str', difficulty: 'normal' },
+            success: { text: "You come round the corner at full speed. He gets into a fight he can't win.", end: fight(-1) },
+            failure: { text: 'He hears you coming a mile off. You arrive at the fight out of breath.', end: fight(1) },
+          },
+          { id: 'nephew', label: 'Go straight to the nephew', success: { text: 'You go straight to the nephew. The goblin follows, for the basket.', next: 'middle' } },
+        ],
+      },
+      middle: {
+        id: 'middle',
+        speaker: 'narrator',
+        text: 'In the middle of the maze the nephew is sitting on the lunch basket, refusing to move. A goblin is circling, looking at the basket.',
+        choices: [
+          {
+            id: 'talk',
+            label: 'Talk the nephew round',
+            check: { stat: 'int', difficulty: 'easy' },
+            success: { text: 'You explain that there is more lunch at home. He believes you. You hope it is true.', end: peace(1) },
+            failure: { text: 'He will not budge. The goblin decides the basket is his business.', end: fight(0) },
+          },
+          {
+            id: 'carry',
+            label: 'Pick him up, basket and all',
+            check: { stat: 'str', difficulty: 'normal' },
+            success: { text: 'You carry them both out. The goblin follows for a while, hopeful, then gives up.', end: peace(1.1) },
+            failure: { text: 'He is heavier than he looks. The goblin uses the moment.', end: fight(1) },
+          },
+          { id: 'share', label: 'Share the lunch with the goblin', success: { text: 'Lunch three ways. The goblin shows you the way out. Nobody gets enough lunch.', end: peace(0.8) } },
+        ],
+      },
+    },
+  },
+
+  lost_delivery: {
+    start: 'bank',
+    weapon: false,
+    moments: {
+      bank: {
+        id: 'bank',
+        speaker: 'narrator',
+        text: 'Under the bridge the river is slow and full of paper. Downstream, the forms have drifted. Upstream, there is a goblin camp built out of… forms.',
+        choices: [
+          {
+            id: 'wade',
+            label: 'Wade downstream',
+            check: { stat: 'vit', difficulty: 'normal' },
+            success: { text: "The water is cold. You gather a stack of soggy forms and, tangled in them, someone's purse.", next: 'weir', find: { gold: 0.25 } },
+            failure: { text: 'You slip and go downstream yourself, faster than the forms, and fetch up by the goblin camp.', next: 'camp' },
+          },
+          { id: 'camp', label: 'Walk up to the camp', success: { text: 'Walls of forms. A roof of forms. A hat made of a form.', next: 'camp' } },
+        ],
+      },
+      weir: {
+        id: 'weir',
+        speaker: 'narrator',
+        text: 'The last forms are caught in the branches at the weir. Just past them, a goblin is sorting forms into "hats" and "not hats".',
+        choices: [
+          {
+            id: 'fish',
+            label: 'Fish them out carefully',
+            check: { stat: 'dex', difficulty: 'normal' },
+            success: { text: 'Every form, dry-ish, and an old belt buckle wedged in the weir.', end: peace(1.1), find: { gear: 0.1 } },
+            failure: { text: 'You fall in. The goblin laughs. You do not take that well.', end: fight(0) },
+          },
+          { id: 'go', label: "Take what you've got and go", success: { text: 'You head back with most of the forms. "Most," says Fennimore later, "is a strong word."', end: peace(0.8) } },
+        ],
+      },
+      camp: {
+        id: 'camp',
+        speaker: 'narrator',
+        text: 'The goblins see you and freeze. One quietly takes off his form hat.',
+        choices: [
+          {
+            id: 'inspect',
+            label: 'Announce an official inspection',
+            check: { stat: 'int', difficulty: 'normal' },
+            success: { text: 'You read them the form about forms. They hand everything over and ask for a receipt.', end: peace(1.15) },
+            failure: { text: 'You read the wrong form. It was a declaration of war. A very old one.', end: fight(1) },
+          },
+          {
+            id: 'grab',
+            label: 'Grab an armful and run',
+            check: { stat: 'dex', difficulty: 'normal' },
+            success: { text: 'You grab a wall and run. The camp folds up behind you, quite literally.', end: peace(1) },
+            failure: { text: 'You grab the wall that was holding up the roof.', end: fight(0) },
+          },
+          {
+            id: 'clear',
+            label: 'Clear the camp',
+            check: { stat: 'str', difficulty: 'easy' },
+            success: { text: 'They scatter before you even reach them. Two come back, half-heartedly.', end: fight(-1) },
+            failure: { text: 'They do not scatter. They have been waiting for this.', end: fight(0) },
+          },
+          { id: 'ask', label: 'Ask nicely', success: { text: "They give you back the forms they weren't using, which is about half.", end: peace(0.7) } },
         ],
       },
     },

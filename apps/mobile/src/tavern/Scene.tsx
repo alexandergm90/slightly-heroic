@@ -3,6 +3,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import {
   ATTRIBUTE_INFO,
   ENEMIES,
+  findLabel,
   loggedResult,
   sceneMoment,
   TEMPLATE_BY_ID,
@@ -12,13 +13,13 @@ import {
 import type { ActiveAdventureDto, HeroDto, SceneChoiceDto, SceneLogEntryDto } from '@slightly-heroic/shared';
 import { GOLD_ICON } from '../gear/art';
 import { BREE, C } from '../intro/palette';
-import { ENEMY_PORTRAIT } from './art';
+import { ENEMY_PORTRAIT, ROAD_ART } from './art';
 
 const fillImage = { width: '100%', height: '100%' } as const;
 
-/** A negotiation that's still talking (not yet come to a fight). */
+/** A scene still under way (talking, or exploring): it hasn't come to a fight or an ending. */
 export function talking(a: ActiveAdventureDto): boolean {
-  return a.kind === 'negotiation' && !!a.scene?.moment;
+  return a.kind !== 'combat' && !!a.scene?.moment;
 }
 
 /** Fill in the hero's name and pronouns. */
@@ -32,22 +33,27 @@ function oddsColor(chance: number): string {
 }
 
 /** What the last choice led to, with a stamp saying whether it worked. */
-export function SceneOutcome({ templateId, entry, hero }: { templateId: string; entry: SceneLogEntryDto; hero: HeroDto | null }) {
+export function SceneOutcome({ templateId, entry, hero, gold }: { templateId: string; entry: SceneLogEntryDto; hero: HeroDto | null; gold: number }) {
   const result = loggedResult(templateId, entry.moment, entry.choice, entry.success);
   if (!result) return null;
+  const found = result.find ? findLabel(result.find, gold) : null;
   return (
     <Animated.View entering={FadeInDown.duration(320)} style={styles.outcome}>
-      {entry.success !== null && (
-        <Text style={[styles.stamp, entry.success ? styles.stampYes : styles.stampNo]}>{entry.success ? '✓ It worked' : '✗ It did not work'}</Text>
-      )}
-      <Text style={styles.outcomeText}>{say(result.text, hero)}</Text>
+      <Text style={styles.outcomeText}>
+        {entry.success !== null && (
+          <Text style={[styles.stamp, entry.success ? styles.stampYes : styles.stampNo]}>{entry.success ? ' ✓ It worked ' : ' ✗ It did not work '}</Text>
+        )}
+        {entry.success !== null ? '  ' : ''}
+        {say(result.text, hero)}
+        {found && <Text style={styles.found}>{`  Found: ${found}`}</Text>}
+      </Text>
     </Animated.View>
   );
 }
 
 /**
- * A negotiation on arrival: what happened last, who's talking and what they say, then the choices
- * with the hero's odds (or the price). Drawing your weapon is always there, in the footer (SceneActions).
+ * A scene on arrival (a negotiation or an exploration): what happened last, who's talking (or where
+ * you are) and what they say, then the choices with the hero's odds (or the price). Drawing your weapon is always there, in the footer (SceneActions).
  */
 export function ScenePanel({
   active,
@@ -69,12 +75,15 @@ export function ScenePanel({
   const offered = new Map(scene.choices.map((c) => [c.id, c]));
   return (
     <View style={styles.root}>
-      {last && <SceneOutcome key={scene.log.length} templateId={active.templateId} entry={last} hero={hero} />}
+      {last && <SceneOutcome key={scene.log.length} templateId={active.templateId} entry={last} hero={hero} gold={active.rewards.gold} />}
       <Animated.View key={moment.id} entering={FadeIn.duration(300).delay(last ? 250 : 0)} style={styles.speech}>
-        {moment.speaker === 'foe' && (
+        {moment.speaker === 'foe' ? (
           <View style={styles.portrait} accessibilityLabel={ENEMIES[foe].name}>
             {ENEMY_PORTRAIT[foe] && <Image source={ENEMY_PORTRAIT[foe]} style={fillImage} resizeMode="contain" />}
           </View>
+        ) : (
+          // The narrator speaks for the place.
+          ROAD_ART[t.location] && <Image source={ROAD_ART[t.location]!.icon} style={styles.place} resizeMode="contain" />
         )}
         <Text style={[styles.words, moment.speaker === 'narrator' && styles.narration]}>{say(moment.text, hero)}</Text>
       </Animated.View>
@@ -125,11 +134,13 @@ function ChoiceButton({ choice, offer, busy, index, onPress }: { choice: SceneCh
 
 const styles = StyleSheet.create({
   root: { gap: 6 },
-  outcome: { padding: 10, borderRadius: 10, backgroundColor: '#5a3a2214', gap: 4 },
-  stamp: { alignSelf: 'flex-start', fontFamily: BREE, fontSize: 12, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, overflow: 'hidden', color: '#fff8e6' },
+  outcome: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, backgroundColor: '#5a3a2214' },
+  stamp: { fontFamily: BREE, fontSize: 12, fontStyle: 'normal', color: '#fff8e6' },
   stampYes: { backgroundColor: '#3f7d2c' },
   stampNo: { backgroundColor: '#a33a2a' },
-  outcomeText: { fontFamily: BREE, fontSize: 14, color: C.ink, fontStyle: 'italic' },
+  outcomeText: { fontFamily: BREE, fontSize: 13.5, lineHeight: 19, color: C.ink, fontStyle: 'italic' },
+  found: { fontFamily: BREE, fontSize: 13, fontStyle: 'normal', color: '#8a5a06' },
+  place: { width: 50, height: 50 },
   speech: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   portrait: { width: 50, height: 50, borderRadius: 25, overflow: 'hidden', backgroundColor: '#5a3a2222', borderWidth: 2, borderColor: '#7a5532' },
   words: { flex: 1, fontFamily: BREE, fontSize: 15, lineHeight: 20, color: C.ink },

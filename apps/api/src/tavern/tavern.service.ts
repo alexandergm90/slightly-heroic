@@ -5,6 +5,9 @@ import {
   adventureEncounter,
   adventureKind,
   adventureRewards,
+  hasScene,
+  sceneFinds,
+  sceneHasWeapon,
   choicePrice,
   findChoice,
   momentChoices,
@@ -189,8 +192,8 @@ export class TavernService {
     return this.prisma.$transaction(async (tx) => {
       await this.refresh(tx, hero.id);
       const adventure = await this.arrived(tx, hero.id);
-      if (adventureKind(adventure.templateId) === 'negotiation' && adventure.scene !== FOUGHT) {
-        throw new ConflictException(fail(409, 'talk_first', 'They are waiting to hear what you have to say first.'));
+      if (hasScene(adventureKind(adventure.templateId)) && adventure.scene !== FOUGHT) {
+        throw new ConflictException(fail(409, 'talk_first', 'There is nothing to fight yet. Decide what to do first.'));
       }
       // An unfinished fight (left, restarted, or knocked out by starting a dungeon fight) is resumed
       // as it was: same seed, same hero. Only a real defeat earns a fresh fight, so walking away
@@ -258,9 +261,12 @@ export class TavernService {
       let status: TavernFightResultDto['status'];
       let rewards: TavernFightResultDto['rewards'] = null;
       if (won) {
-        const items = rollAdventureLoot(seedFromString(battle.id), { level: adventure.level!, cls: snap.cls }, adventure.gearChance ?? 0);
-        const granted = await grantRewards(tx, hero.id, { xp: adventure.xp ?? 0, gold: adventure.gold ?? 0, items }, battle.id, this.now());
-        rewards = { xp: adventure.xp ?? 0, gold: adventure.gold ?? 0, items: granted };
+        // An exploration's finds along the way are paid with the victory.
+        const found = this.foundOf(adventure);
+        const gold = (adventure.gold ?? 0) + found.gold;
+        const items = rollAdventureLoot(seedFromString(battle.id), { level: adventure.level!, cls: snap.cls }, Math.min(1, (adventure.gearChance ?? 0) + found.gearChance));
+        const granted = await grantRewards(tx, hero.id, { xp: adventure.xp ?? 0, gold, items }, battle.id, this.now());
+        rewards = { xp: adventure.xp ?? 0, gold, items: granted };
         await this.close(tx, adventure, 'won');
         status = 'won';
       } else if (adventure.defeats + 1 <= TAVERN.freeRetries) {
@@ -302,11 +308,11 @@ export class TavernService {
     return this.prisma.$transaction(async (tx) => {
       const char = await this.refresh(tx, hero.id);
       const adventure = await this.arrived(tx, hero.id);
-      if (adventureKind(adventure.templateId) !== 'negotiation' || adventure.scene === FOUGHT) {
-        throw new ConflictException(fail(409, 'bad_choice', 'The talking is over.'));
+      if (!hasScene(adventureKind(adventure.templateId)) || adventure.scene === FOUGHT) {
+        throw new ConflictException(fail(409, 'bad_choice', 'It has come to a fight. No more choices.'));
       }
       const moment = sceneMoment(adventure.templateId, adventure.scene);
-      const choice = moment && findChoice(moment, choiceId);
+      const choice = moment && findChoice(moment, choiceId, sceneHasWeapon(adventure.templateId));
       if (!moment || !choice) throw new BadRequestException(fail(400, 'bad_choice', 'That is not one of the options.'));
 
       const price = choicePrice(choice, adventure.gold ?? 0);
@@ -329,10 +335,11 @@ export class TavernService {
         return { entry, end: 'fight', result: null, tavern: await this.dto(tx, hero.id) };
       }
 
-      // Settled. The pay share applies to XP, gold and the gear chance alike.
+      // Settled. The pay share applies to XP, gold and the gear chance alike; finds come on top.
+      const found = this.foundOf({ ...adventure, sceneLog: sceneLog as unknown as Adventure['sceneLog'] });
       const xp = Math.max(1, Math.round((adventure.xp ?? 0) * end.pay));
-      const gold = Math.max(1, Math.round((adventure.gold ?? 0) * end.pay));
-      const gearChance = Math.min(1, (adventure.gearChance ?? 0) * end.pay);
+      const gold = Math.max(1, Math.round((adventure.gold ?? 0) * end.pay)) + found.gold;
+      const gearChance = Math.min(1, (adventure.gearChance ?? 0) * end.pay + found.gearChance);
       const items = rollAdventureLoot(seedFromString(`${adventure.id}:scene`), { level: adventure.level!, cls: hero.heroClass as HeroClass }, gearChance);
       const granted = await grantRewards(tx, hero.id, { xp, gold, items }, `scene:${adventure.id}`, this.now());
       await tx.adventure.update({ where: { id: adventure.id }, data: { sceneLog } });
@@ -469,18 +476,25 @@ export class TavernService {
     };
   }
 
-  private logOf(a: Adventure): SceneLogEntryDto[] {
+  private logOf(a: Pick<Adventure, 'sceneLog'>): SceneLogEntryDto[] {
     return Array.isArray(a.sceneLog) ? (a.sceneLog as unknown as SceneLogEntryDto[]) : [];
+  }
+
+  /** What an exploration has found so far, in gold and gear chance (paid only if it ends well). */
+  private foundOf(a: Pick<Adventure, 'templateId' | 'sceneLog' | 'gold' | 'gearChance'>): { gold: number; gearChance: number } {
+    const f = sceneFinds(a.templateId, this.logOf(a));
+    return { gold: f.gold ? Math.max(1, Math.round((a.gold ?? 0) * f.gold)) : 0, gearChance: f.gear };
   }
 
   /** A negotiation's state; the current moment's choices need the hero (odds and prices). */
   private sceneOf(a: Adventure, hero?: SceneContext): AdventureSceneDto | null {
-    if (adventureKind(a.templateId) !== 'negotiation') return null;
+    if (!hasScene(adventureKind(a.templateId))) return null;
     const log = this.logOf(a);
-    if (a.scene === FOUGHT) return { moment: null, choices: [], log };
+    const found = this.foundOf(a);
+    if (a.scene === FOUGHT) return { moment: null, choices: [], log, found };
     const moment = sceneMoment(a.templateId, a.scene);
-    if (!moment) return { moment: null, choices: [], log };
-    const choices = momentChoices(moment).map((c) => {
+    if (!moment) return { moment: null, choices: [], log, found };
+    const choices = momentChoices(moment, sceneHasWeapon(a.templateId)).map((c) => {
       const price = choicePrice(c, a.gold ?? 0);
       return {
         id: c.id,
@@ -489,7 +503,7 @@ export class TavernService {
         affordable: !hero || hero.gold >= price,
       };
     });
-    return { moment: moment.id, choices, log };
+    return { moment: moment.id, choices, log, found };
   }
 
   private toActive(a: Adventure, hero?: SceneContext): ActiveAdventureDto {

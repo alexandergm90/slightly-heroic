@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Image, type ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
-import { LOCATIONS, QUEST_GIVERS, SPECIALIZATION_INFO, TEMPLATE_BY_ID, type Specialization } from '@slightly-heroic/game-data';
+import { ADVENTURE_KIND_INFO, LOCATIONS, QUEST_GIVERS, SPECIALIZATION_INFO, TEMPLATE_BY_ID, type Specialization } from '@slightly-heroic/game-data';
 import type { ActiveAdventureDto, AdventureOfferDto, AdventureRewardsPreviewDto } from '@slightly-heroic/shared';
 import { NineSlice } from '../combat/NineSlice';
 import { compactBalance } from '../game/hudValues';
@@ -148,16 +148,16 @@ export function OfferCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t?.title ?? 'Adventure'}${offer.kind === 'negotiation' ? ', negotiation' : ''}, ${duration(offer.travelSeconds)} away, plus ${offer.fatigue} fatigue${tooTired ? ', too tired' : ''}, ${offer.rewards.xp} XP, ${offer.rewards.gold} gold`}
+      accessibilityLabel={`${t?.title ?? 'Adventure'}${offer.kind !== 'combat' ? `, ${ADVENTURE_KIND_INFO[offer.kind].label.toLowerCase()}` : ''}, ${duration(offer.travelSeconds)} away, plus ${offer.fatigue} fatigue${tooTired ? ', too tired' : ''}, ${offer.rewards.xp} XP, ${offer.rewards.gold} gold`}
       onPress={onPress}
       style={({ pressed }) => [styles.card, RIBBON[offer.specialization as Specialization] && styles.cardRibboned, (locked || tooTired) && { opacity: 0.72 }, pressed && { transform: [{ scale: 0.985 }] }]}
     >
       <NineSlice name="card_hero" />
       <View>
         <GiverBadge giver={t?.giver ?? ''} size={52} />
-        {offer.kind === 'negotiation' && (
+        {offer.kind !== 'combat' && (
           <View style={styles.kindBadge}>
-            <Text style={styles.kindIcon}>💬</Text>
+            <Text style={styles.kindIcon}>{ADVENTURE_KIND_INFO[offer.kind].icon}</Text>
           </View>
         )}
       </View>
@@ -218,7 +218,7 @@ export function RoadCard({
         <>
           <Text style={styles.roadSub}>You have reached {place}. {active.defeats === 0 ? 'Trouble is waiting.' : active.retriesLeft > 0 ? 'Round two. On the house.' : 'Last try. Lose again and you keep 30%.'}</Text>
           <View style={styles.roadButtons}>
-            {/* A negotiation still talking opens the road view, where the choices are. */}
+            {/* A scene under way opens the road view, where the choices are. */}
             <Pressable
               accessibilityRole="button"
               disabled={busy}
@@ -226,7 +226,7 @@ export function RoadCard({
               style={({ pressed }) => [styles.fight, pressed && { transform: [{ translateY: 2 }] }]}
             >
               <NineSlice name="cc_begin" />
-              <Text style={styles.fightText}>{talking(active) ? '💬 Talk' : active.defeats > 0 ? 'Retry' : 'Fight!'}</Text>
+              <Text style={styles.fightText}>{talking(active) ? ADVENTURE_KIND_INFO[active.kind].action : active.defeats > 0 ? 'Retry' : 'Fight!'}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" disabled={busy} onPress={onRetreat} style={styles.retreat}>
               <Text style={styles.retreatText}>Retreat</Text>

@@ -34,7 +34,7 @@ export function AdventureOutcome({ fight, adventure, onInspect }: { fight: Taver
   return (
     <View style={styles.root}>
       <Text style={styles.title}>{t?.title}</Text>
-      {fight.ending && <SceneOutcome templateId={adventure.templateId} entry={fight.ending} hero={hero} />}
+      {fight.ending && <SceneOutcome templateId={adventure.templateId} entry={fight.ending} hero={hero} gold={adventure.rewards.gold} />}
       <Animated.Text entering={FadeIn.delay(200)} style={styles.says}>
         “{won ? t?.victory : t?.defeat}”
       </Animated.Text>
@@ -86,8 +86,8 @@ export function AdventureOutcome({ fight, adventure, onInspect }: { fight: Taver
 export function OutcomeRibbon({ fight, adventure, width }: { fight: TavernFightResultDto; adventure: ActiveAdventureDto; width: number }) {
   const won = fight.status === 'won';
   const n = [...adventure.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 3);
-  // Settled by talking: nobody won a fight, but it's sorted.
-  const text = won ? (fight.ending ? 'SORTED' : 'VICTORY') : fight.status === 'retry' ? 'DEFEAT' : DEFEAT_TITLES[n % DEFEAT_TITLES.length]!;
+  // Settled without a fight: talked round (sorted), or found the way through (explored).
+  const text = won ? (fight.ending ? (adventure.kind === 'exploration' ? 'EXPLORED' : 'SORTED') : 'VICTORY') : fight.status === 'retry' ? 'DEFEAT' : DEFEAT_TITLES[n % DEFEAT_TITLES.length]!;
   return (
     <Animated.View entering={ZoomIn.springify().damping(13)} style={[styles.stamp, { width, height: width * 0.3 }]}>
       <NineSlice name={won ? 'banner_victory' : 'banner_defeat'} />

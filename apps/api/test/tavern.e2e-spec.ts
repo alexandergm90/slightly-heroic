@@ -197,10 +197,10 @@ describe('Tavern (e2e)', () => {
       return t.active!;
     }
 
-    it('offers always include a fight and a talk', async () => {
+    it('offers always include a fight and something else', async () => {
       const kinds = (await tavern.view(accountId, heroId)).offers.map((o) => o.kind);
       expect(kinds).toContain('combat');
-      expect(kinds).toContain('negotiation');
+      expect(kinds.some((k) => k !== 'combat')).toBe(true);
     });
 
     it('arriving opens the scene; no fighting until it comes to that', async () => {
@@ -262,6 +262,60 @@ describe('Tavern (e2e)', () => {
       const result = await fightAndFinish();
       expect(result.status).toBe('won');
       expect(result.rewards?.xp).toBe(view.active!.rewards.xp);
+      t = result.tavern;
+    });
+  });
+
+  describe('explorations', () => {
+    async function arriveAt(templateId: string) {
+      await prisma.character.update({ where: { id: heroId }, data: { fatigue: 0, fatigueAt: clock, gold: 1000 } });
+      t = await tavern.view(accountId, heroId);
+      t = await tavern.accept(accountId, heroId, { offerId: await as(t.offers[0]!, templateId) });
+      later(60);
+      t = await tavern.view(accountId, heroId);
+      return t.active!;
+    }
+
+    it('no weapon to draw; a sure path leads on; a sure ending pays its share', async () => {
+      const a = await arriveAt('lost_in_the_corn');
+      expect(a.kind).toBe('exploration');
+      expect(a.scene!.choices.map((c) => c.id)).toEqual(['left', 'right', 'climb']);
+      expect(a.scene!.found).toEqual({ gold: 0, gearChance: 0 });
+      await expect(tavern.scene(accountId, heroId, { choice: 'fight' })).rejects.toMatchObject({ response: { code: 'bad_choice' } });
+      await expect(tavern.fight(accountId, heroId)).rejects.toMatchObject({ response: { code: 'talk_first' } });
+      const step = await tavern.scene(accountId, heroId, { choice: 'left' });
+      expect(step.end).toBe('next');
+      expect(step.tavern.active!.scene!.moment).toBe('middle');
+      const done = await tavern.scene(accountId, heroId, { choice: 'share' });
+      expect(done.end).toBe('peace');
+      expect(done.result!.rewards).toMatchObject({ xp: Math.round(a.rewards.xp * 0.8), gold: Math.round(a.rewards.gold * 0.8) });
+      t = done.tavern;
+    });
+
+    it('finds along the way are paid on top of a peaceful ending', async () => {
+      const a = await arriveAt('down_the_wrong_pipe');
+      // As if the hero had held their breath down the right-hand tunnel (+30% gold found).
+      await prisma.adventure.updateMany({
+        where: { characterId: heroId, status: 'travelling' },
+        data: { scene: 'town', sceneLog: [{ moment: 'grate', choice: 'right', success: true }] },
+      });
+      const view = await tavern.view(accountId, heroId);
+      const found = Math.round(a.rewards.gold * 0.3);
+      expect(view.active!.scene!.found.gold).toBe(found);
+      const done = await tavern.scene(accountId, heroId, { choice: 'wait' });
+      expect(done.result!.rewards!.gold).toBe(Math.round(a.rewards.gold * 0.8) + found);
+      t = done.tavern;
+    });
+
+    it('and on top of a won fight', async () => {
+      const a = await arriveAt('extremely_haunted_woods');
+      await prisma.adventure.updateMany({
+        where: { characterId: heroId, status: 'travelling' },
+        data: { scene: '!fight', foeLevels: 1, sceneLog: [{ moment: 'fork', choice: 'lights', success: true }, { moment: 'wizard', choice: 'lunch', success: false }] },
+      });
+      const result = await fightAndFinish();
+      expect(result.status).toBe('won');
+      expect(result.rewards!.gold).toBe(a.rewards.gold + Math.round(a.rewards.gold * 0.2));
       t = result.tavern;
     });
   });

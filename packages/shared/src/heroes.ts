@@ -201,8 +201,8 @@ export interface BattleResultDto {
 
 export type AdventureTierDto = 'short' | 'medium' | 'long';
 export type SpecializationDto = 'standard' | 'experience' | 'treasure' | 'equipment' | 'dangerous';
-/** Mirrors game-data AdventureKind: a fight on arrival, or a scene first. */
-export type AdventureKindDto = 'combat' | 'negotiation';
+/** Mirrors game-data AdventureKind: a fight on arrival, or a scene first (talk, or explore). */
+export type AdventureKindDto = 'combat' | 'negotiation' | 'exploration';
 
 /** One choice made in a scene. Its words come from game-data SCENES[templateId]. */
 export interface SceneLogEntryDto {
@@ -229,6 +229,8 @@ export interface AdventureSceneDto {
   moment: string | null;
   choices: SceneChoiceDto[];
   log: SceneLogEntryDto[];
+  /** Found along the way so far, paid if it ends well. */
+  found: { gold: number; gearChance: number };
 }
 
 export interface AdventureRewardsPreviewDto {

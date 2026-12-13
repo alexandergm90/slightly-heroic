@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedReaction, withDelay, withTiming, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
-import { adventureFoeFamily, arrivalLine, FIGHT_CHOICE, ENEMIES, FOE_QUIPS, LOCATIONS, TEMPLATE_BY_ID, TRAVEL_LINES, travelLine } from '@slightly-heroic/game-data';
+import { adventureFoeFamily, arrivalLine, FIGHT_CHOICE, sceneHasWeapon, ENEMIES, FOE_QUIPS, LOCATIONS, TEMPLATE_BY_ID, TRAVEL_LINES, travelLine } from '@slightly-heroic/game-data';
 import type { ActiveAdventureDto, HeroDto } from '@slightly-heroic/shared';
 import { resetPuppet, usePuppetAnim, type PuppetAnim } from '../combat/animations';
 import { NineSlice } from '../combat/NineSlice';
@@ -102,7 +102,10 @@ export function TravelScene({
       <Strip source={art.ground} dist={dist} factor={1} tileW={tileW} top={h - GROUND_H * s} height={GROUND_H * s} />
       <Critters w={w} h={h} s={s} dist={dist} feetY={feetY} cue={critterCue} running={walking} />
       <WalkingHero hero={hero} x={w * 0.36} y={feetY} scale={(h * 0.4) / 125} dist={dist} walking={walking} />
-      {!walking && <ArrivalFoes templateId={active.templateId} w={w} feetY={feetY} scale={(h * 0.4) / 125} />}
+      {/* Exploring: nobody is waiting yet. The foes walk in only if it comes to a fight. */}
+      {!walking && !(active.kind === 'exploration' && talking(active)) && (
+        <ArrivalFoes templateId={active.templateId} w={w} feetY={feetY} scale={(h * 0.4) / 125} />
+      )}
     </View>
   );
 }
@@ -321,7 +324,7 @@ export function TravelPanel({
   hero: HeroDto | null;
   line: string | null;
   busy: boolean;
-  /** A negotiation's choice. */
+  /** A scene's choice. */
   onChoose: (choiceId: string) => void;
   onClose: () => void;
 }) {
@@ -354,8 +357,8 @@ export function TravelPanel({
       ) : arrived ? (
         <>
           {active.defeats === 0 && active.scene?.log.length ? (
-            // How the talking ended: it came to this.
-            <SceneOutcome templateId={active.templateId} entry={active.scene.log[active.scene.log.length - 1]!} hero={hero} />
+            // How the scene ended: it came to this.
+            <SceneOutcome templateId={active.templateId} entry={active.scene.log[active.scene.log.length - 1]!} hero={hero} gold={active.rewards.gold} />
           ) : (
           <Text style={styles.line}>
             {active.defeats === 0
@@ -402,7 +405,7 @@ export function TravelActions({
   now: number;
   busy: boolean;
   onFight: () => void;
-  /** A negotiation's choice (drawing your weapon). */
+  /** A scene's choice (drawing your weapon). */
   onChoose: (choiceId: string) => void;
   onRetreat: () => void;
 }) {
@@ -420,9 +423,11 @@ export function TravelActions({
     );
   }
   if (talking(active)) {
-    // Talking: the choices are in the panel; here, the way out either side of the conversation.
+    // A scene: the choices are in the panel; here, the ways out of it (the weapon only where there's someone to fight).
+    const weapon = sceneHasWeapon(active.templateId);
     return (
       <View style={styles.actions}>
+        {weapon && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Draw your weapon: stop talking and fight"
@@ -433,8 +438,9 @@ export function TravelActions({
           <NineSlice name="cc_subtab_on" />
           <Text style={styles.townText}>⚔ Draw your weapon</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={onRetreat} style={styles.retreat}>
-          <Text style={styles.retreatText}>Walk away</Text>
+        )}
+        <Pressable accessibilityRole="button" disabled={busy} onPress={onRetreat} style={[styles.retreat, !weapon && { flex: 1 }]}>
+          <Text style={styles.retreatText}>{weapon ? 'Walk away' : 'Turn back'}</Text>
           <Text style={styles.keep}>
             keep {compactBalance(keep.xp)} XP, {compactBalance(keep.gold)} gold
           </Text>
