@@ -2,7 +2,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BARKEEP_LINES, canAfford, fatigueStage, TEMPLATE_BY_ID, type BarkeepContext, type BarkeepLine } from '@slightly-heroic/game-data';
-import type { TavernDto } from '@slightly-heroic/shared';
+import type { OwnedItemDto, TavernDto } from '@slightly-heroic/shared';
+import { ItemSheet } from '../gear/ItemSheet';
 import { NineSlice } from '../combat/NineSlice';
 import { useGameInsets, useGameWidth } from '../game/insets';
 import { useToast } from '../game/toast';
@@ -64,6 +65,8 @@ export function TipsyHen() {
   );
   /** The travel view is open (over the list) while an adventure runs. */
   const [onRoad, setOnRoad] = useState(false);
+  /** A dropped item open in the item sheet, over the whole screen (not inside the result panel). */
+  const [inspect, setInspect] = useState<OwnedItemDto | null>(null);
   // With an adventure under way, coming back to the Tipsy Hen (from changing gear, from town) goes
   // straight back to the road: the trip, or the foes waiting on arrival.
   const activeId = useTavern((s) => (s.heroId === hero?.id ? (s.tavern?.active?.id ?? null) : null));
@@ -165,7 +168,7 @@ export function TipsyHen() {
                 onClose={() => setOnRoad(false)}
               />
             ) : result ? (
-              <AdventureOutcome fight={result.fight} adventure={result.adventure} />
+              <AdventureOutcome fight={result.fight} adventure={result.adventure} onInspect={setInspect} />
             ) : open && hero ? (
               <QuestDetails offer={open} heroLevel={hero.level} onClose={() => setOpenId(null)} />
             ) : inLounge && fatigue ? (
@@ -252,6 +255,7 @@ export function TipsyHen() {
           ) : null}
         </View>
       </View>
+      {inspect && hero && result && <ItemSheet owned={inspect} hero={hero} onClose={() => setInspect(null)} insets={insets} />}
     </View>
   );
 }

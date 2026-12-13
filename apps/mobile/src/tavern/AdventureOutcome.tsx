@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, ZoomIn } from 'react-native-reanimated';
 import { DEFEAT_TITLES, ITEMS, RARITY_INFO, TEMPLATE_BY_ID } from '@slightly-heroic/game-data';
@@ -7,7 +7,6 @@ import { NineSlice } from '../combat/NineSlice';
 import { compactBalance } from '../game/hudValues';
 import { GOLD_ICON, STAT_ICON } from '../gear/art';
 import { ItemIcon } from '../gear/ItemIcon';
-import { ItemSheet } from '../gear/ItemSheet';
 import { XpBar } from '../gear/XpBar';
 import { BREE, C, onGoldShadow } from '../intro/palette';
 import { useHero } from '../stores/heroStore';
@@ -20,9 +19,8 @@ import { LoadoutStrip } from './Encounter';
  * lit in its rarity colour (tap to inspect or equip). A defeat with a retry left: the abilities
  * and gear to change before going again. The last defeat: the consolation 30% and a title.
  */
-export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResultDto; adventure: ActiveAdventureDto }) {
+export function AdventureOutcome({ fight, adventure, onInspect }: { fight: TavernFightResultDto; adventure: ActiveAdventureDto; onInspect: (item: OwnedItemDto) => void }) {
   const hero = useHero((s) => s.hero);
-  const [inspect, setInspect] = useState<OwnedItemDto | null>(null);
   const t = TEMPLATE_BY_ID[adventure.templateId];
   const won = fight.status === 'won';
   const retry = fight.status === 'retry';
@@ -64,7 +62,7 @@ export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResul
             {rewards.items.map((i, n) => {
               const def = ITEMS[i.itemId];
               if (!def) return null;
-              return <LootCard key={i.id} owned={i} delay={900 + n * 260} onPress={() => setInspect(i)} />;
+              return <LootCard key={i.id} owned={i} delay={900 + n * 260} onPress={() => onInspect(i)} />;
             })}
           </View>
           <Text style={styles.hint}>Tap the gear to inspect it or put it on.</Text>
@@ -78,7 +76,6 @@ export function AdventureOutcome({ fight, adventure }: { fight: TavernFightResul
         </View>
       )}
 
-      {inspect && hero && <ItemSheet owned={inspect} hero={hero} onClose={() => setInspect(null)} />}
     </View>
   );
 }
@@ -123,7 +120,7 @@ function LootCard({ owned, delay, onPress }: { owned: OwnedItemDto; delay: numbe
     <Animated.View entering={(special ? ZoomIn.delay(delay).springify().damping(9) : FadeInDown.delay(delay).springify())} style={styles.lootItem}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${def.name}, ${rarity.label}. Inspect`} onPress={onPress} style={[styles.lootCard, { borderColor: rarity.color }]}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.lootGlow, { backgroundColor: rarity.color }, glowStyle]} />
-        <ItemIcon item={def} size={64} isNew onPress={onPress} />
+        <ItemIcon item={def} size={64} isNew />
       </Pressable>
       <Text style={[styles.lootName, { color: shade(rarity.color) }]} numberOfLines={2}>
         {def.name}
