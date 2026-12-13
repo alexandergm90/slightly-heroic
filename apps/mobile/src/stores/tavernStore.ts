@@ -33,6 +33,8 @@ interface TavernState {
   /** Gunther's stew: less fatigue, once a game day. */
   meal: () => Promise<boolean>;
   retreat: () => Promise<void>;
+  /** A negotiation: make a choice. A peaceful ending shows the result screen. */
+  choose: (choiceId: string) => Promise<void>;
   /** Take a Tavern answer from elsewhere (a finished adventure fight). */
   apply: (t: TavernDto, last?: LastOutcome) => void;
   clearError: () => void;
@@ -120,6 +122,13 @@ export const useTavern = create<TavernState>((set, get) => {
     async retreat() {
       const r = await run((id) => api.tavernRetreat(id));
       if (r) take(r.tavern, { last: { kind: 'retreated', rewards: r.rewards } });
+    },
+    async choose(choiceId) {
+      const adventure = get().tavern?.active;
+      const r = await run((id) => api.tavernScene(id, choiceId));
+      if (!r) return;
+      if (r.end === 'peace' && r.result && adventure) get().showResult(r.result, adventure);
+      else take(r.tavern);
     },
     apply(t, last) {
       take(t, last === undefined ? {} : { last });

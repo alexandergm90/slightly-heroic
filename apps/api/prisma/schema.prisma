@@ -143,6 +143,13 @@ model Adventure {
   defeats        Int       @default(0)
   /// The current or last fight (a Battle row with encounter "adventure:<templateId>").
   battleId       String?   @db.Uuid
+  /// A negotiation's place in its scene (game-data SCENES): the moment the hero is at (null: the
+  /// first), or "!fight" once it has come to blows.
+  scene          String?
+  /// The choices made so far: [{ moment, choice, success }].
+  sceneLog       Json?
+  /// Added to the enemy level when a scene ends in a fight (angrier foes, or ones caught off guard).
+  foeLevels      Int       @default(0)
   createdAt      DateTime  @default(now())
   finishedAt     DateTime?
 

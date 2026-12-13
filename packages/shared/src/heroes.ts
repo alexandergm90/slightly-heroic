@@ -128,7 +128,9 @@ export interface HeroErrorBody {
     | 'still_travelling'
     | 'too_tired'
     | 'meal_eaten'
-    | 'not_enough_gold';
+    | 'not_enough_gold'
+    | 'talk_first'
+    | 'bad_choice';
   message: string;
   suggestion?: string;
 }
@@ -199,6 +201,35 @@ export interface BattleResultDto {
 
 export type AdventureTierDto = 'short' | 'medium' | 'long';
 export type SpecializationDto = 'standard' | 'experience' | 'treasure' | 'equipment' | 'dangerous';
+/** Mirrors game-data AdventureKind: a fight on arrival, or a scene first. */
+export type AdventureKindDto = 'combat' | 'negotiation';
+
+/** One choice made in a scene. Its words come from game-data SCENES[templateId]. */
+export interface SceneLogEntryDto {
+  moment: string;
+  choice: string;
+  /** null: a choice without a check. */
+  success: boolean | null;
+}
+
+/** A choice on offer at the current moment, with the hero's odds and price. */
+export interface SceneChoiceDto {
+  id: string;
+  /** 0..1 for a check, null without one. */
+  chance: number | null;
+  /** Gold it costs (0: free). */
+  price: number;
+  /** The hero has the gold. */
+  affordable: boolean;
+}
+
+/** Where a negotiation stands. */
+export interface AdventureSceneDto {
+  /** The moment the hero is at; null once it has come to a fight. */
+  moment: string | null;
+  choices: SceneChoiceDto[];
+  log: SceneLogEntryDto[];
+}
 
 export interface AdventureRewardsPreviewDto {
   xp: number;
@@ -213,6 +244,7 @@ export interface AdventureOfferDto {
   templateId: string;
   tier: AdventureTierDto;
   specialization: SpecializationDto;
+  kind: AdventureKindDto;
   /** Fatigue it adds. */
   fatigue: number;
   /** How long the walk takes (shorter for new heroes). */
@@ -236,6 +268,11 @@ export interface ActiveAdventureDto {
   defeats: number;
   retriesLeft: number;
   rewards: AdventureRewardsPreviewDto;
+  kind: AdventureKindDto;
+  /** Added to the enemy level by how a scene went (game-data adventureEncounter). */
+  foeLevels: number;
+  /** A negotiation's scene (null for a plain fight). */
+  scene: AdventureSceneDto | null;
 }
 
 /** GET /characters/:id/tavern, and the answer to accept, reroll and retreat. */
@@ -273,13 +310,26 @@ export interface TavernFightStartDto<HeroSpec = Record<string, unknown>> extends
 
 /** POST /characters/:id/tavern/fight/:battleId/finish */
 export interface TavernFightResultDto {
-  battleId: string;
+  /** null when a scene settled it without a fight. */
+  battleId: string | null;
   outcome: 'victory' | 'defeat' | 'timeout';
   /** won: full rewards. retry: lost, may fight again. retreated: lost the last try, partial rewards. */
   status: 'won' | 'retry' | 'retreated';
   rewards: BattleRewardsDto | null;
   levelBefore: number;
   levelAfter: number;
+  tavern: TavernDto;
+  /** Settled by talking: the scene's last choice (its words are the ending). */
+  ending?: SceneLogEntryDto;
+}
+
+/** POST /characters/:id/tavern/scene { choice } */
+export interface TavernSceneDto {
+  /** The choice just made, and whether it worked. */
+  entry: SceneLogEntryDto;
+  /** next: another moment. fight: it comes to blows. peace: settled, `result` has the rewards. */
+  end: 'next' | 'fight' | 'peace';
+  result: TavernFightResultDto | null;
   tavern: TavernDto;
 }
 

@@ -84,6 +84,16 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
             tip: 'Where the trouble is. Your hero walks there, then fights whatever is waiting.',
             node: <Chip text={`📍 ${LOCATIONS[t.location]?.name ?? t.location}`} />,
           },
+          ...(offer.kind === 'negotiation'
+            ? [
+                {
+                  key: 'kind',
+                  label: 'Negotiation',
+                  tip: 'Talk first. Your stats set the odds, gold can smooth things over, and you can always draw your weapon.',
+                  node: <Chip text="💬 Talk first" />,
+                },
+              ]
+            : []),
           {
             key: 'time',
             label: `${duration(offer.travelSeconds)} walk`,
@@ -105,7 +115,7 @@ export function QuestDetails({ offer, heroLevel, onClose }: { offer: AdventureOf
       </View>
       <TipRow items={rewardTips(offer.rewards)} gap={12} />
 
-      <FoeList templateId={t.id} tier={offer.tier} specialization={offer.specialization} level={heroLevel} />
+      <FoeList templateId={t.id} tier={offer.tier} specialization={offer.specialization} level={heroLevel} label={offer.kind === 'negotiation' ? 'If it comes to blows' : 'Foes'} />
     </View>
   );
 }

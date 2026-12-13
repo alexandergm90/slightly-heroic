@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedReaction, withDelay, withTiming, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
-import { adventureFoeFamily, arrivalLine, ENEMIES, FOE_QUIPS, LOCATIONS, TEMPLATE_BY_ID, TRAVEL_LINES, travelLine } from '@slightly-heroic/game-data';
+import { adventureFoeFamily, arrivalLine, FIGHT_CHOICE, ENEMIES, FOE_QUIPS, LOCATIONS, TEMPLATE_BY_ID, TRAVEL_LINES, travelLine } from '@slightly-heroic/game-data';
 import type { ActiveAdventureDto, HeroDto } from '@slightly-heroic/shared';
 import { resetPuppet, usePuppetAnim, type PuppetAnim } from '../combat/animations';
 import { NineSlice } from '../combat/NineSlice';
@@ -17,6 +17,7 @@ import { useFrame } from '../intro/scene';
 import { CRITTERS, ROAD_ART, TAVERN_UI, type CritterKey } from './art';
 import { clock } from './cards';
 import { FoeList, LoadoutStrip } from './Encounter';
+import { SceneOutcome, ScenePanel, talking } from './Scene';
 
 /** Road art is 1180 design pixels tall; strips are 2580 wide and tile seamlessly. */
 const ART_H = 1180;
@@ -306,7 +307,24 @@ function Critter({ visit, w, s, size, dist, feetY, onGone }: { visit: Visit; w: 
 }
 
 /** The panel while travelling: where, how far along, how long, what's happening; on arrival, who's waiting. */
-export function TravelPanel({ active, now, hero, line, onClose }: { active: ActiveAdventureDto; now: number; hero: HeroDto | null; line: string | null; onClose: () => void }) {
+export function TravelPanel({
+  active,
+  now,
+  hero,
+  line,
+  busy,
+  onChoose,
+  onClose,
+}: {
+  active: ActiveAdventureDto;
+  now: number;
+  hero: HeroDto | null;
+  line: string | null;
+  busy: boolean;
+  /** A negotiation's choice. */
+  onChoose: (choiceId: string) => void;
+  onClose: () => void;
+}) {
   const road = roadOf(active);
   const t = TEMPLATE_BY_ID[active.templateId];
   const from = Date.parse(active.departedAt);
@@ -331,8 +349,14 @@ export function TravelPanel({ active, now, hero, line, onClose }: { active: Acti
         </Pressable>
       </View>
 
-      {arrived ? (
+      {arrived && talking(active) ? (
+        <ScenePanel active={active} hero={hero} busy={busy} onChoose={onChoose} />
+      ) : arrived ? (
         <>
+          {active.defeats === 0 && active.scene?.log.length ? (
+            // How the talking ended: it came to this.
+            <SceneOutcome templateId={active.templateId} entry={active.scene.log[active.scene.log.length - 1]!} hero={hero} />
+          ) : (
           <Text style={styles.line}>
             {active.defeats === 0
               ? hero
@@ -342,7 +366,8 @@ export function TravelPanel({ active, now, hero, line, onClose }: { active: Acti
                 ? 'They are still here. Round two is on the house.'
                 : 'Last try. Lose again and you keep 30%.'}
           </Text>
-          <FoeList templateId={active.templateId} tier={active.tier} specialization={active.specialization} level={active.level} />
+          )}
+          <FoeList templateId={active.templateId} tier={active.tier} specialization={active.specialization} level={active.level} foeLevels={active.foeLevels} />
           {hero && <LoadoutStrip hero={hero} />}
         </>
       ) : (
@@ -365,7 +390,22 @@ export function TravelPanel({ active, now, hero, line, onClose }: { active: Acti
 }
 
 /** Under the travel panel, always in view: Back to Town on the road; Fight (and Retreat) on arrival. */
-export function TravelActions({ active, now, busy, onFight, onRetreat }: { active: ActiveAdventureDto; now: number; busy: boolean; onFight: () => void; onRetreat: () => void }) {
+export function TravelActions({
+  active,
+  now,
+  busy,
+  onFight,
+  onChoose,
+  onRetreat,
+}: {
+  active: ActiveAdventureDto;
+  now: number;
+  busy: boolean;
+  onFight: () => void;
+  /** A negotiation's choice (drawing your weapon). */
+  onChoose: (choiceId: string) => void;
+  onRetreat: () => void;
+}) {
   const arrived = active.arrived || now >= Date.parse(active.arrivesAt);
   const keep = { xp: Math.floor(active.rewards.xp * 0.3), gold: Math.floor(active.rewards.gold * 0.3) };
   if (!arrived) {
@@ -376,6 +416,29 @@ export function TravelActions({ active, now, busy, onFight, onRetreat }: { activ
           <Text style={styles.townText}>Back to Town</Text>
         </Pressable>
         <Text style={styles.note}>The trip goes on without you watching.</Text>
+      </View>
+    );
+  }
+  if (talking(active)) {
+    // Talking: the choices are in the panel; here, the way out either side of the conversation.
+    return (
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Draw your weapon: stop talking and fight"
+          disabled={busy}
+          onPress={() => onChoose(FIGHT_CHOICE)}
+          style={({ pressed }) => [styles.fight, { height: 46 }, pressed && { transform: [{ translateY: 2 }] }]}
+        >
+          <NineSlice name="cc_subtab_on" />
+          <Text style={styles.townText}>⚔ Draw your weapon</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={onRetreat} style={styles.retreat}>
+          <Text style={styles.retreatText}>Walk away</Text>
+          <Text style={styles.keep}>
+            keep {compactBalance(keep.xp)} XP, {compactBalance(keep.gold)} gold
+          </Text>
+        </Pressable>
       </View>
     );
   }

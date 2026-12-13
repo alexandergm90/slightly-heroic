@@ -137,6 +137,7 @@ Each offer rolls one specialization (standard is twice as likely as each of the 
 - Offers persist across sessions. Their rewards are shown at the hero's current level and frozen when one is accepted.
 - Completing or retreating from an adventure replaces all three offers.
 - Templates don't repeat within the hero's last 15 adventures (or as few as the pool allows).
+- **Variety:** every set has at least one fight, and at least one negotiation whenever one fits the hero's level.
 - **Rerolls:** the first each day is free. After that a reroll costs `10 + 5 × level` gold. Rerolling replaces all three offers.
 - All offers refresh at the daily reset.
 
@@ -158,6 +159,18 @@ arrived ──retreat──▶ retreated (30% XP and gold, no gear)
 - No durability loss, no injury timer.
 - Story quests (later) allow unlimited retries.
 
+### Negotiations (scenes)
+
+A negotiation template (`kind: 'negotiation'`) has a scene in `packages/game-data/src/scenes.ts`, played on arrival before any fight:
+
+- **A scene** is a short chain of moments (usually two). Each moment has a line from the foe or the narrator, and three or four choices.
+- **A choice** may have a stat check (STR, DEX, INT, VIT or LUK; easy, normal or hard) or a gold price (a share of the adventure's gold, paid up front). It leads to the next moment, a peaceful ending, or a fight.
+- **The odds** are shown before choosing: `0.5 + 0.5 × (stat ÷ target − 1)`, clamped to 5–95% in steps of 5, where the target is an ordinary hero's stat at that level (`4.5 + 1.1 × (level − 1)`) times 0.75, 1 or 1.3 for the difficulty. A class's best stat is likely to pass at any level; its worst is a long shot. Every opening offers at least three different stats and a price, so every class has a way through.
+- **The server rolls** each check, seeded by adventure, moment and choice, so asking again gives the same answer.
+- **A peaceful ending** pays XP, gold and the gear chance times its pay share (0.5–1.2; clever solutions pay more than the plain fight, giving up pays less). The result screen says SORTED.
+- **A fight** is the ordinary adventure fight with `foeLevels` added to the enemy level: +1 or +2 when the talking made things worse, −1 when it left them off guard. Retries and retreat work as usual.
+- **Drawing your weapon** is always on offer and starts an ordinary fight. Walking away is a retreat (30%).
+
 ## 9. Content
 
 A template is handwritten: a giver, a location, a title, a description, a victory line, a defeat line, an enemy group, the tiers it fits and a level band. Each tier gives the enemies a level offset (short −1, medium ±0, long +1), and Dangerous adds 2.
@@ -167,7 +180,7 @@ A template is handwritten: a giver, a location, a title, a description, a victor
 | Recurring quest givers | 8 | 8 |
 | Locations | 6 | 6 |
 | Enemy types | 15 | 5 (the goblin family; rats and others need art) |
-| Templates | 30–40 | 14 |
+| Templates | 30–40 | 19 (14 fights, 5 negotiations) |
 | Travel lines | 100 | 40 |
 
 Travel lines use `{hero}` for the hero's name.
@@ -184,6 +197,7 @@ All routes are under `/characters/:id/tavern` and return the full `TavernDto` (o
 | `POST /tavern/reroll` | New offers (free once a day, then gold) |
 | `POST /tavern/fight` | Once arrived: battle seed and hero snapshot |
 | `POST /tavern/fight/:battleId/finish { actions, autoAbilities }` | Replayed result: rewards, retry or retreat |
+| `POST /tavern/scene { choice }` | A negotiation's choice: the next moment, a fight (`foeLevels` set), or peace with rewards (`talk_first` refuses a fight before then) |
 | `POST /tavern/retreat` | Gives up after arriving: 30% |
 
 ## 11. Screens: The Tipsy Hen

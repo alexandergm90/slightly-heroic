@@ -24,24 +24,29 @@ export function FoeList({
   tier,
   specialization,
   level,
+  foeLevels = 0,
+  label = 'Foes',
 }: {
   templateId: string;
   tier: string;
   specialization: string;
   /** The hero level the encounter is built for. */
   level: number;
+  /** How a scene changed their level. */
+  foeLevels?: number;
+  label?: string;
 }) {
   const t = TEMPLATE_BY_ID[templateId];
   const spec = specialization as Specialization;
   const encounter = useMemo(
-    () => (t ? adventureEncounter({ templateId: t.id, tier: tier as AdventureTier, specialization: spec }, level) : null),
-    [t, tier, spec, level],
+    () => (t ? adventureEncounter({ templateId: t.id, tier: tier as AdventureTier, specialization: spec }, level, foeLevels) : null),
+    [t, tier, spec, level, foeLevels],
   );
   if (!t || !encounter) return null;
   const dangerous = spec === 'dangerous';
   return (
     <View style={styles.block}>
-      <Text style={styles.section}>Foes</Text>
+      <Text style={styles.section}>{label}</Text>
       <View style={styles.foeRow}>
         <View style={styles.foes}>
           {countFoes(t.enemies).map(([key, n]) => (

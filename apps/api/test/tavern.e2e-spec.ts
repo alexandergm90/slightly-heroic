@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { ConfigService } from '@nestjs/config';
 import { simulateBattle } from '@slightly-heroic/combat';
 import { adventureEncounter, encounterSetup, FATIGUE, TAVERN, TIER_INFO, type AdventureTier, type Specialization } from '@slightly-heroic/game-data';
-import type { TavernDto } from '@slightly-heroic/shared';
+import type { AdventureOfferDto, TavernDto } from '@slightly-heroic/shared';
 import { InventoryService } from '../src/equipment/inventory.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { TavernService } from '../src/tavern/tavern.service.js';
@@ -47,13 +47,20 @@ describe('Tavern (e2e)', () => {
     else Object.assign(snap.spec, { maxHp: 100_000, damageMin: 500, damageMax: 500 });
     await prisma.battle.update({ where: { id: start.battleId }, data: { heroSpec: snap as never } });
     const a = start.adventure;
-    const enc = adventureEncounter({ templateId: a.templateId, tier: a.tier as AdventureTier, specialization: a.specialization as Specialization }, a.level);
+    const enc = adventureEncounter({ templateId: a.templateId, tier: a.tier as AdventureTier, specialization: a.specialization as Specialization }, a.level, a.foeLevels);
     const local = simulateBattle(encounterSetup(enc, snap.spec as never, start.seed, { autoAbilities: true }));
     expect(local.outcome).toBe(rig === 'win' ? 'victory' : 'defeat');
     return tavern.finish(accountId, heroId, start.battleId, { actions: [], autoAbilities: true });
   }
 
   let t: TavernDto;
+
+  /** Offers mix fights and negotiations at random: make this one a given story (same tier, same pay). */
+  const STORY_FOR: Record<string, string> = { short: 'missing_left_sock', medium: 'turnip_rustlers', long: 'goblin_tax_collector' };
+  async function as(offer: AdventureOfferDto, templateId = STORY_FOR[offer.tier]!): Promise<string> {
+    await prisma.adventure.update({ where: { id: offer.id }, data: { templateId } });
+    return offer.id;
+  }
 
   it('opens fresh, with the stew on and one offer of each length', async () => {
     t = await tavern.view(accountId, heroId);
@@ -70,7 +77,7 @@ describe('Tavern (e2e)', () => {
 
   it('accepting adds the fatigue; one adventure at a time; no fighting before arrival', async () => {
     const long = t.offers[2]!;
-    t = await tavern.accept(accountId, heroId, { offerId: long.id });
+    t = await tavern.accept(accountId, heroId, { offerId: await as(long) });
     expect(t.fatigue.value).toBe(TIER_INFO.long.fatigue);
     expect(t.active?.arrived).toBe(false);
     expect(t.active?.rewards.xp).toBe(long.rewards.xp);
@@ -104,14 +111,14 @@ describe('Tavern (e2e)', () => {
     expect(result.tavern.active).toBeNull();
     expect(result.tavern.offers).toHaveLength(3);
     // Finishing again returns the same answer without paying twice.
-    const again = await tavern.finish(accountId, heroId, result.battleId, { actions: [] });
+    const again = await tavern.finish(accountId, heroId, result.battleId!, { actions: [] });
     expect(again.rewards).toEqual(result.rewards);
     expect((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).gold).toBe(after.gold);
     t = result.tavern;
   });
 
   it('a defeat allows one free retry, then retreats with 30%', async () => {
-    t = await tavern.accept(accountId, heroId, { offerId: t.offers[0]!.id });
+    t = await tavern.accept(accountId, heroId, { offerId: await as(t.offers[0]!) });
     const tired = t.fatigue.value;
     later(60);
     const first = await fightAndFinish('lose');
@@ -153,7 +160,7 @@ describe('Tavern (e2e)', () => {
 
   it('levelling up takes fatigue off', async () => {
     await prisma.character.update({ where: { id: heroId }, data: { xp: 99, fatigue: 50, fatigueAt: clock } });
-    t = await tavern.accept(accountId, heroId, { offerId: t.offers[0]!.id });
+    t = await tavern.accept(accountId, heroId, { offerId: await as(t.offers[0]!) });
     expect(t.fatigue.value).toBe(52);
     later(60);
     const result = await fightAndFinish();
@@ -177,5 +184,85 @@ describe('Tavern (e2e)', () => {
     expect(t.fatigue.mealAvailable).toBe(true);
     expect(t.offers.map((o) => o.id)).not.toEqual(old);
     expect(t.reroll.free).toBe(true);
+  });
+
+  describe('negotiations', () => {
+    async function arriveAt(templateId: string) {
+      await prisma.character.update({ where: { id: heroId }, data: { fatigue: 0, fatigueAt: clock, gold: 1000 } });
+      t = await tavern.view(accountId, heroId);
+      const offer = t.offers[0]!;
+      t = await tavern.accept(accountId, heroId, { offerId: await as(offer, templateId) });
+      later(60);
+      t = await tavern.view(accountId, heroId);
+      return t.active!;
+    }
+
+    it('offers always include a fight and a talk', async () => {
+      const kinds = (await tavern.view(accountId, heroId)).offers.map((o) => o.kind);
+      expect(kinds).toContain('combat');
+      expect(kinds).toContain('negotiation');
+    });
+
+    it('arriving opens the scene; no fighting until it comes to that', async () => {
+      const a = await arriveAt('completely_legal_toll');
+      expect(a.kind).toBe('negotiation');
+      expect(a.scene?.moment).toBe('demand');
+      expect(a.scene?.log).toEqual([]);
+      const ids = a.scene!.choices.map((c) => c.id);
+      expect(ids).toEqual(['permit', 'loom', 'hat', 'pay', 'fight']);
+      const loom = a.scene!.choices.find((c) => c.id === 'loom')!;
+      expect(loom.chance).toBeGreaterThan(0.5); // a warrior looms well
+      expect(a.scene!.choices.find((c) => c.id === 'pay')!.price).toBe(Math.round(a.rewards.gold * 0.5));
+      await expect(tavern.fight(accountId, heroId)).rejects.toMatchObject({ response: { code: 'talk_first' } });
+      await expect(tavern.scene(accountId, heroId, { choice: 'dance' })).rejects.toMatchObject({ response: { code: 'bad_choice' } });
+    });
+
+    it('paying settles it: the price comes off, the full reward goes on, no battle', async () => {
+      const a = t.active!;
+      const price = a.scene!.choices.find((c) => c.id === 'pay')!.price;
+      const before = await prisma.character.findUniqueOrThrow({ where: { id: heroId } });
+      const r = await tavern.scene(accountId, heroId, { choice: 'pay' });
+      expect(r.end).toBe('peace');
+      expect(r.entry).toEqual({ moment: 'demand', choice: 'pay', success: null });
+      expect(r.result).toMatchObject({ battleId: null, status: 'won', outcome: 'victory', ending: r.entry });
+      expect(r.result!.rewards).toMatchObject({ xp: a.rewards.xp, gold: a.rewards.gold });
+      const after = await prisma.character.findUniqueOrThrow({ where: { id: heroId } });
+      expect(after.gold - before.gold).toBe(a.rewards.gold - price);
+      expect(after.adventuresCompleted).toBe(before.adventuresCompleted + 1);
+      expect(r.tavern.active).toBeNull();
+      t = r.tavern;
+    });
+
+    it("a price the hero can't pay is refused, and nothing changes", async () => {
+      await arriveAt('cheese_hostage');
+      await prisma.character.update({ where: { id: heroId }, data: { gold: 0 } });
+      t = await tavern.view(accountId, heroId);
+      expect(t.active!.scene!.choices.find((c) => c.id === 'swap')!.affordable).toBe(false);
+      await expect(tavern.scene(accountId, heroId, { choice: 'swap' })).rejects.toMatchObject({ response: { code: 'not_enough_gold' } });
+      expect((await tavern.view(accountId, heroId)).active!.scene!.moment).toBe('demands');
+    });
+
+    it('a check goes one of its two ways, the same way every time, and the scene moves on', async () => {
+      const r = await tavern.scene(accountId, heroId, { choice: 'stare' });
+      const row = await prisma.adventure.findFirstOrThrow({ where: { characterId: heroId, status: 'travelling' } });
+      if (r.entry.success) {
+        expect(r.end).toBe('next');
+        expect(r.tavern.active!.scene!.moment).toBe('stare');
+        expect(r.tavern.active!.scene!.log).toEqual([r.entry]);
+        expect(row.scene).toBe('stare');
+        await tavern.scene(accountId, heroId, { choice: 'fight' });
+      } else {
+        expect(r.end).toBe('fight');
+        expect(row.foeLevels).toBe(1);
+      }
+      // Once it has come to blows the talking is over and the fight is on.
+      await expect(tavern.scene(accountId, heroId, { choice: 'stare' })).rejects.toMatchObject({ response: { code: 'bad_choice' } });
+      const view = await tavern.view(accountId, heroId);
+      expect(view.active!.scene!.moment).toBeNull();
+      const result = await fightAndFinish();
+      expect(result.status).toBe('won');
+      expect(result.rewards?.xp).toBe(view.active!.rewards.xp);
+      t = result.tavern;
+    });
   });
 });

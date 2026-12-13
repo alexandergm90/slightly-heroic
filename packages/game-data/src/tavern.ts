@@ -3,6 +3,7 @@ import type { EnemyKey, HeroClass } from './combatants.js';
 import { ITEMS, RARITY_INFO, type Rarity } from './items.js';
 import { xpToNext } from './progression.js';
 import { canUse, type Encounter } from './rewards.js';
+import type { AdventureKind } from './scenes.js';
 
 /**
  * The Tavern: timed adventures with a fight on arrival, paid for in fatigue.
@@ -315,7 +316,14 @@ export interface AdventureTemplate {
   tiers: AdventureTier[];
   /** Hero levels it's offered at. */
   levels: [number, number];
+  /** Who you fight (in a negotiation, if it comes to that). */
   enemies: EnemyKey[];
+  /** What happens on arrival: a fight (the default), or a scene first (scenes.ts SCENES[id]). */
+  kind?: AdventureKind;
+}
+
+export function adventureKind(templateId: string): AdventureKind {
+  return TEMPLATE_BY_ID[templateId]?.kind ?? 'combat';
 }
 
 const T = (t: AdventureTemplate) => t;
@@ -489,6 +497,76 @@ export const ADVENTURE_TEMPLATES: AdventureTemplate[] = [
     levels: [4, 99],
     enemies: ['goblin_brute', 'goblin_archer', 'goblin_archer'],
   }),
+  // ─── Negotiations: a scene first (scenes.ts) ───
+  T({
+    id: 'completely_legal_toll',
+    title: 'A Completely Legal Toll',
+    giver: 'clerk',
+    location: 'bridge',
+    description:
+      'A goblin is charging a toll on the bridge. Clerk Fennimore would like to point out that he has no permit. Clerk Fennimore would also like someone else to point it out.',
+    victory: 'The toll is abolished. I have filed a report about it. It is forty pages long.',
+    defeat: 'The toll has gone up. There is now also a fee for complaining.',
+    tiers: ['short', 'medium'],
+    levels: [1, 99],
+    enemies: ['goblin_brute'],
+    kind: 'negotiation',
+  }),
+  T({
+    id: 'cheese_hostage',
+    title: 'The Cheese Hostage Situation',
+    giver: 'bertram',
+    location: 'sewers',
+    description:
+      'A rat has taken my prize wheel hostage and is making demands. I need someone calm to talk to it. I am not calm. I will never be calm again.',
+    victory: 'The cheese is home. It has a small bite out of it, which I am calling a scar.',
+    defeat: 'The rats have the cheese, and now also my good ladle. Negotiations are off.',
+    tiers: ['medium', 'long'],
+    levels: [1, 99],
+    enemies: ['giant_rat', 'sewer_rat'],
+    kind: 'negotiation',
+  }),
+  T({
+    id: 'squatters_rights',
+    title: "Squatters' Rights",
+    giver: 'hilda',
+    location: 'farms',
+    description:
+      "Two goblins have moved into my barn and say it's theirs by squatters' rights. I have a pitchfork, but I've been told to try talking first. Barely.",
+    victory: 'The barn is mine again. They left a thank-you note and a smell.',
+    defeat: "They've put up curtains. It's their barn now. I'm drafting a strongly worded pitchfork.",
+    tiers: ['short', 'medium'],
+    levels: [1, 99],
+    enemies: ['goblin', 'goblin_intern'],
+    kind: 'negotiation',
+  }),
+  T({
+    id: 'ghost_wants_rent',
+    title: 'The Ghost Who Wants Rent',
+    giver: 'marigold',
+    location: 'woods',
+    description:
+      "There's a ghost in my old hunting lodge, demanding rent. I've met real ghosts, dear. This one is a goblin under a bedsheet. I'd still like it gone.",
+    victory: "The ghost is gone. I've kept the sheet. It's good linen.",
+    defeat: 'The ghost has raised the rent. I am now paying a goblin to haunt me.',
+    tiers: ['medium', 'long'],
+    levels: [1, 99],
+    enemies: ['goblin_archer', 'goblin'],
+    kind: 'negotiation',
+  }),
+  T({
+    id: 'lemonade_war',
+    title: 'The Lemonade War',
+    giver: 'pip',
+    location: 'market',
+    description: "A goblin has opened a lemonade stand right next to mine and he's charging less. This is economic warfare. I am nine.",
+    victory: "Mine is the only stand now. I've doubled the prices. That's the market.",
+    defeat: "He has two stands now. I've started selling tears.",
+    tiers: ['short'],
+    levels: [1, 99],
+    enemies: ['goblin_intern'],
+    kind: 'negotiation',
+  }),
 ];
 
 export const TEMPLATE_BY_ID: Record<string, AdventureTemplate> = Object.fromEntries(ADVENTURE_TEMPLATES.map((x) => [x.id, x]));
@@ -632,18 +710,45 @@ export function generateOffers(seed: number, level: number, recent: readonly str
   const avoid = new Set(recent.slice(0, TAVERN.noRepeatWindow));
   const picked = new Set<string>();
   const specs = SPECIALIZATIONS.map((key) => ({ key, weight: SPECIALIZATION_INFO[key].weight }));
-  return TIERS.map((tier) => {
-    const fits = ADVENTURE_TEMPLATES.filter((t) => t.tiers.includes(tier) && level >= t.levels[0] && level <= t.levels[1]);
+  const choose = (tier: AdventureTier, kind?: AdventureKind): AdventureTemplate | null => {
+    const fits = ADVENTURE_TEMPLATES.filter(
+      (t) => t.tiers.includes(tier) && level >= t.levels[0] && level <= t.levels[1] && (!kind || (t.kind ?? 'combat') === kind),
+    );
     const fresh = fits.filter((t) => !picked.has(t.id) && !avoid.has(t.id));
     const unpicked = fits.filter((t) => !picked.has(t.id));
     // Fall back to the least recently seen when everything is recent.
     const oldest = [...unpicked].sort((a, b) => recentIndex(recent, b.id) - recentIndex(recent, a.id)).slice(0, 2);
-    const options = fresh.length ? fresh : oldest.length ? oldest : fits;
-    const template = options[rng.int(0, options.length - 1)]!;
+    const options = fresh.length ? fresh : oldest.length ? oldest : kind ? [] : fits;
+    return options.length ? options[rng.int(0, options.length - 1)]! : null;
+  };
+  const offers = TIERS.map((tier) => {
+    const template = choose(tier)!;
     picked.add(template.id);
     const specialization = pickWeighted(rng, specs, (x) => x.weight)!.key;
     return { templateId: template.id, tier, specialization };
   });
+  // Variety: always something to fight, and something to talk to whenever one fits.
+  for (const kind of ['negotiation', 'combat'] as const) {
+    if (offers.some((o) => adventureKind(o.templateId) === kind)) continue;
+    const order = TIERS.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = rng.int(0, i);
+      [order[i], order[j]] = [order[j]!, order[i]!];
+    }
+    for (const i of order) {
+      const others = offers.filter((_, j) => j !== i);
+      // Never swap out the only one of the other kind.
+      const otherKind = kind === 'combat' ? 'negotiation' : 'combat';
+      if (adventureKind(offers[i]!.templateId) === otherKind && !others.some((o) => adventureKind(o.templateId) === otherKind)) continue;
+      const template = choose(offers[i]!.tier, kind);
+      if (!template) continue;
+      picked.delete(offers[i]!.templateId);
+      picked.add(template.id);
+      offers[i] = { ...offers[i]!, templateId: template.id };
+      break;
+    }
+  }
+  return offers;
 }
 
 function recentIndex(recent: readonly string[], id: string): number {
@@ -662,7 +767,7 @@ export function adventureEnemyLevel(level: number, tier: AdventureTier, speciali
 }
 
 /** The adventure's fight as an Encounter, ready for encounterSetup(). */
-export function adventureEncounter(offer: AdventureOffer, level: number): Encounter {
+export function adventureEncounter(offer: AdventureOffer, level: number, foeLevels = 0): Encounter {
   const t = TEMPLATE_BY_ID[offer.templateId];
   if (!t) throw new Error(`Unknown adventure template: ${offer.templateId}`);
   const counts: Partial<Record<EnemyKey, number>> = {};
@@ -672,7 +777,8 @@ export function adventureEncounter(offer: AdventureOffer, level: number): Encoun
     room: 1,
     name: t.title,
     description: t.description,
-    level: adventureEnemyLevel(level, offer.tier, offer.specialization, t.enemies.length),
+    // A scene can make the foes angrier (higher) or catch them off guard (lower).
+    level: Math.max(1, adventureEnemyLevel(level, offer.tier, offer.specialization, t.enemies.length) + foeLevels),
     enemies: t.enemies.map((key) => {
       counts[key] = (counts[key] ?? 0) + 1;
       return { key, id: `${key}_${counts[key]}` };

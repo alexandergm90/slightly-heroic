@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { TavernDto, TavernFightResultDto, TavernRetreatDto } from '@slightly-heroic/shared';
+import type { TavernDto, TavernFightResultDto, TavernRetreatDto, TavernSceneDto } from '@slightly-heroic/shared';
 import { AccountGuard, AccountId } from '../auth/account.guard.js';
 import { RATE_LIMITS } from '../rate-limits.js';
 import { TavernService } from './tavern.service.js';
@@ -51,6 +51,14 @@ export class TavernController {
   @Throttle(RATE_LIMITS.battles)
   finish(@AccountId() accountId: string, @Param('id') id: string, @Param('battleId') battleId: string, @Body() body: unknown): Promise<TavernFightResultDto> {
     return this.tavern.finish(accountId, id, battleId, body);
+  }
+
+  /** POST /characters/:id/tavern/scene { choice } → a negotiation's next step: another moment, a fight, or peace. */
+  @Post('scene')
+  @HttpCode(200)
+  @Throttle(RATE_LIMITS.battles)
+  scene(@AccountId() accountId: string, @Param('id') id: string, @Body() body: unknown): Promise<TavernSceneDto> {
+    return this.tavern.scene(accountId, id, body);
   }
 
   /** POST /characters/:id/tavern/retreat → give up after arriving: 30% of XP and gold. */

@@ -17,6 +17,7 @@ import type {
   TavernFightResultDto,
   TavernFightStartDto,
   TavernRetreatDto,
+  TavernSceneDto,
 } from '@slightly-heroic/shared';
 import { secret } from './storage';
 
@@ -112,6 +113,7 @@ export const api = {
   tavernReroll: (heroId: string) => post<TavernDto>(`/characters/${heroId}/tavern/reroll`, {}),
   tavernMeal: (heroId: string) => post<TavernDto>(`/characters/${heroId}/tavern/meal`, {}),
   tavernRetreat: (heroId: string) => post<TavernRetreatDto>(`/characters/${heroId}/tavern/retreat`, {}),
+  tavernScene: (heroId: string, choice: string) => post<TavernSceneDto>(`/characters/${heroId}/tavern/scene`, { choice }),
   tavernFight: (heroId: string) => post<TavernFightStartDto>(`/characters/${heroId}/tavern/fight`, {}),
   tavernFinish: (heroId: string, battleId: string, body: BattleFinishRequest) =>
     post<TavernFightResultDto>(`/characters/${heroId}/tavern/fight/${battleId}/finish`, body),

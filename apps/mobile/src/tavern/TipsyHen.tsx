@@ -37,7 +37,7 @@ export function TipsyHen() {
   const error = useTavern((s) => s.error);
   const last = useTavern((s) => s.last);
   const result = useTavern((s) => (s.heroId === hero?.id ? s.result : null));
-  const { load, accept, reroll, retreat, meal, clearError, dismissResult } = useTavern.getState();
+  const { load, accept, reroll, retreat, meal, choose, clearError, dismissResult } = useTavern.getState();
   const fight = () => router.push({ pathname: '/combat', params: { adventure: '1' } });
   const toast = useToast((s) => s.show);
   const insets = useGameInsets();
@@ -165,6 +165,8 @@ export function TipsyHen() {
                 now={now}
                 hero={hero}
                 line={trip.text}
+                busy={busy}
+                onChoose={(c) => void choose(c)}
                 onClose={() => setOnRoad(false)}
               />
             ) : result ? (
@@ -225,6 +227,7 @@ export function TipsyHen() {
                 now={now}
                 busy={busy}
                 onFight={fight}
+                onChoose={(c) => void choose(c)}
                 onRetreat={() => {
                   setOnRoad(false);
                   void retreat();

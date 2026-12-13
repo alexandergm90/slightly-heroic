@@ -364,6 +364,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
       const encounter = adventureEncounter(
         { templateId: a.templateId, tier: a.tier as AdventureTier, specialization: a.specialization as Specialization },
         a.level,
+        a.foeLevels,
       );
       const s = get();
       const run: EncounterRun = { encounter, battleId: res.battleId, heroSpec: res.hero as HeroStats['spec'], startAuto: s.auto, adventure: a };
@@ -392,7 +393,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
         if (get().runId !== runId) return;
         set({ adventureResult: r, resultStatus: 'done' });
         useHero.getState().applyBattleResult({
-          battleId: r.battleId,
+          battleId: r.battleId ?? s.run.battleId,
           encounter: s.run.encounter.key,
           outcome: r.outcome,
           rewards: r.rewards,

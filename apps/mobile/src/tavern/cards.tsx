@@ -8,6 +8,7 @@ import { STAT_ICON } from '../gear/art';
 import { BREE, C, onGoldShadow } from '../intro/palette';
 import { GIVER_COLOR, GIVER_PORTRAIT, RIBBON, TAVERN_UI } from './art';
 import { FatigueCost } from './fatigue';
+import { talking } from './Scene';
 import type { TipItem } from './Tips';
 
 /** "10 s", "3 min", "1 h 5 min". */
@@ -147,12 +148,19 @@ export function OfferCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t?.title ?? 'Adventure'}, ${duration(offer.travelSeconds)} away, plus ${offer.fatigue} fatigue${tooTired ? ', too tired' : ''}, ${offer.rewards.xp} XP, ${offer.rewards.gold} gold`}
+      accessibilityLabel={`${t?.title ?? 'Adventure'}${offer.kind === 'negotiation' ? ', negotiation' : ''}, ${duration(offer.travelSeconds)} away, plus ${offer.fatigue} fatigue${tooTired ? ', too tired' : ''}, ${offer.rewards.xp} XP, ${offer.rewards.gold} gold`}
       onPress={onPress}
       style={({ pressed }) => [styles.card, RIBBON[offer.specialization as Specialization] && styles.cardRibboned, (locked || tooTired) && { opacity: 0.72 }, pressed && { transform: [{ scale: 0.985 }] }]}
     >
       <NineSlice name="card_hero" />
-      <GiverBadge giver={t?.giver ?? ''} size={52} />
+      <View>
+        <GiverBadge giver={t?.giver ?? ''} size={52} />
+        {offer.kind === 'negotiation' && (
+          <View style={styles.kindBadge}>
+            <Text style={styles.kindIcon}>💬</Text>
+          </View>
+        )}
+      </View>
       <View style={styles.cardBody}>
         <Text style={styles.cardTitle} numberOfLines={2}>
           {t?.title ?? offer.templateId}
@@ -210,9 +218,15 @@ export function RoadCard({
         <>
           <Text style={styles.roadSub}>You have reached {place}. {active.defeats === 0 ? 'Trouble is waiting.' : active.retriesLeft > 0 ? 'Round two. On the house.' : 'Last try. Lose again and you keep 30%.'}</Text>
           <View style={styles.roadButtons}>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={onFight} style={({ pressed }) => [styles.fight, pressed && { transform: [{ translateY: 2 }] }]}>
+            {/* A negotiation still talking opens the road view, where the choices are. */}
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={talking(active) ? onPress : onFight}
+              style={({ pressed }) => [styles.fight, pressed && { transform: [{ translateY: 2 }] }]}
+            >
               <NineSlice name="cc_begin" />
-              <Text style={styles.fightText}>{active.defeats > 0 ? 'Retry' : 'Fight!'}</Text>
+              <Text style={styles.fightText}>{talking(active) ? '💬 Talk' : active.defeats > 0 ? 'Retry' : 'Fight!'}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" disabled={busy} onPress={onRetreat} style={styles.retreat}>
               <Text style={styles.retreatText}>Retreat</Text>
@@ -237,6 +251,20 @@ export function RoadCard({
 const shadow = { textShadowColor: '#120c0a', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } };
 
 const styles = StyleSheet.create({
+  kindBadge: {
+    position: 'absolute',
+    right: -4,
+    bottom: -3,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fbf0d6',
+    borderWidth: 1.5,
+    borderColor: '#8a6239',
+  },
+  kindIcon: { fontSize: 12 },
   medallion: { alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: C.ink },
   medallionText: { fontFamily: BREE, color: C.cream, ...shadow },
   ribbon: { flexDirection: 'row', alignSelf: 'flex-start' },
