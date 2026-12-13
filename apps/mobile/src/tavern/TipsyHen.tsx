@@ -8,10 +8,11 @@ import { useGameInsets, useGameWidth } from '../game/insets';
 import { useToast } from '../game/toast';
 import { BREE, C } from '../intro/palette';
 import { useHero } from '../stores/heroStore';
-import { serverNow, useTavern, type LastOutcome } from '../stores/tavernStore';
+import { useTavern, type LastOutcome } from '../stores/tavernStore';
 import { AdventureOutcome } from './AdventureOutcome';
 import { Hourglass, OfferCard, RoadCard } from './cards';
 import { GiverOnStage, QuestDetails } from './QuestDetails';
+import { useServerClock } from './clock';
 import { TavernStage } from './TavernStage';
 import { TravelPanel, TravelScene, useTravelLines } from './Travel';
 
@@ -191,22 +192,6 @@ export function TipsyHen() {
       </View>
     </View>
   );
-}
-
-/** Server time, ticking every half second while something is counting down. */
-function useServerClock(ticking: boolean): number {
-  const [now, setNow] = useState(serverNow);
-  useEffect(() => {
-    if (!ticking) return;
-    const tick = () => setNow(serverNow());
-    const first = setTimeout(tick, 0);
-    const t = setInterval(tick, 500);
-    return () => {
-      clearTimeout(first);
-      clearInterval(t);
-    };
-  }, [ticking]);
-  return now;
 }
 
 export function barkeepContext(t: TavernDto | null, arrived: boolean, last: LastOutcome): BarkeepContext | null {

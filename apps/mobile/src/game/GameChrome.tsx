@@ -15,6 +15,7 @@ import { CHAT, HUD_H, NAV_H, useGameInsets, useGameWidth } from './insets';
 import { compactBalance, levelProgress } from './hudValues';
 import { Slice9 } from './Slice9';
 import { useToast } from './toast';
+import { QuestsBadge, useQuestsStatus, useTavernSync } from '../tavern/QuestsBadge';
 import { useSharedPartImages, type PartImages } from './partImages';
 
 /** The HUD's XP fill. Grows smoothly after a fight; on a level-up it fills, empties and fills again. */
@@ -61,6 +62,7 @@ const TABS: { key: string; label: string; href: Href; icon: number }[] = [
 export function GameChrome() {
   const [switching, setSwitching] = useState(false);
   const { images, ready } = useSharedPartImages();
+  useTavernSync();
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <TopHud images={ready ? images : null} onSwitch={() => setSwitching(true)} />
@@ -174,6 +176,8 @@ function BottomNav() {
   const path = usePathname();
   const recenter = useTownCamera((s) => s.recenter);
   const active = TABS.find((t) => path === t.href)?.key ?? (path.startsWith('/building') ? 'town' : null);
+  const quest = useQuestsStatus();
+  const questNote = quest.kind === 'arrived' ? ', your hero has arrived' : quest.kind === 'travelling' ? ', adventure under way' : '';
   return (
     <View style={[styles.nav, { height: NAV_H + safeBottom, paddingBottom: safeBottom }]}>
       <Slice9 art="nav_bar" />
@@ -185,7 +189,7 @@ function BottomNav() {
             key={t.key}
             accessibilityRole="tab"
             aria-selected={on}
-            accessibilityLabel={t.label}
+            accessibilityLabel={t.key === 'quests' ? t.label + questNote : t.label}
             onPress={() => {
               if (t.key === 'town' && path === '/town') recenter();
               else if (!on || path.startsWith('/building')) router.replace(t.href);
@@ -200,6 +204,7 @@ function BottomNav() {
             <View style={[styles.tabIcon, big && styles.tabIconBig]}>
               <Image accessible={false} source={t.icon} style={[styles.iconLayer, styles.iconShadow]} resizeMode="contain" />
               <Image accessible={false} source={t.icon} style={styles.iconLayer} resizeMode="contain" />
+              {t.key === 'quests' && <QuestsBadge status={quest} />}
             </View>
             <Text style={[styles.tabLabel, on && { color: C.gold }]}>{t.label}</Text>
           </Pressable>
