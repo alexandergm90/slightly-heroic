@@ -423,21 +423,21 @@ export function TravelActions({
     );
   }
   if (talking(active)) {
-    // A scene: the choices are in the panel; here, the ways out of it (the weapon only where there's someone to fight).
+    // A scene: the choices in the panel are the main event. Down here, the ways out of it, kept quiet so
+    // nobody skips the talking by reflex: walking away, and (where someone's there) a dark-red weapon.
     const weapon = sceneHasWeapon(active.templateId);
     return (
-      <View style={styles.actions}>
+      <View style={[styles.actions, { justifyContent: 'space-between' }]}>
         {weapon && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Draw your weapon: stop talking and fight"
-          disabled={busy}
-          onPress={() => onChoose(FIGHT_CHOICE)}
-          style={({ pressed }) => [styles.fight, { height: 46 }, pressed && { transform: [{ translateY: 2 }] }]}
-        >
-          <NineSlice name="cc_subtab_on" />
-          <Text style={styles.townText}>⚔ Draw your weapon</Text>
-        </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Draw your weapon: stop talking and fight"
+            disabled={busy}
+            onPress={() => onChoose(FIGHT_CHOICE)}
+            style={({ pressed }) => [styles.weapon, pressed && { transform: [{ translateY: 1 }], backgroundColor: '#5e1912' }]}
+          >
+            <Text style={styles.weaponText}>⚔ Draw your weapon</Text>
+          </Pressable>
         )}
         <Pressable accessibilityRole="button" disabled={busy} onPress={onRetreat} style={[styles.retreat, !weapon && { flex: 1 }]}>
           <Text style={styles.retreatText}>{weapon ? 'Walk away' : 'Turn back'}</Text>
@@ -532,6 +532,8 @@ const styles = StyleSheet.create({
   fight: { flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' },
   fightText: { fontFamily: BREE, fontSize: 21, color: C.onGold, ...onGoldShadow },
   retreat: { alignItems: 'center', paddingHorizontal: 6 },
+  weapon: { height: 40, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 10, borderWidth: 2, borderColor: '#45110b', backgroundColor: '#7a2219' },
+  weaponText: { fontFamily: BREE, fontSize: 14, color: '#ffe6cc' },
   retreatText: { fontFamily: BREE, fontSize: 15, color: C.ink, textDecorationLine: 'underline' },
   keep: { fontFamily: BREE, fontSize: 11, color: C.muted },
   town: { height: 48, alignItems: 'center', justifyContent: 'center' },

@@ -3,11 +3,13 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import {
   ATTRIBUTE_INFO,
   ENEMIES,
+  choiceHints,
   findLabel,
   loggedResult,
   sceneMoment,
   TEMPLATE_BY_ID,
   travelLine,
+  type ChoiceHint,
   type SceneChoice,
 } from '@slightly-heroic/game-data';
 import type { ActiveAdventureDto, HeroDto, SceneChoiceDto, SceneLogEntryDto } from '@slightly-heroic/shared';
@@ -88,7 +90,8 @@ export function ScenePanel({
         <Text style={[styles.words, moment.speaker === 'narrator' && styles.narration]}>{say(moment.text, hero)}</Text>
       </Animated.View>
       <View style={styles.choices}>
-        {moment.choices.map((c, i) => (
+        {/* Only what's still open: a choice that failed and led back here is gone. */}
+        {moment.choices.filter((c) => offered.has(c.id)).map((c, i) => (
           <ChoiceButton key={`${moment.id}:${c.id}`} choice={c} offer={offered.get(c.id)} busy={busy} index={i} onPress={() => onChoose(c.id)} />
         ))}
       </View>
@@ -102,16 +105,21 @@ function ChoiceButton({ choice, offer, busy, index, onPress }: { choice: SceneCh
   const chance = offer?.chance ?? null;
   const stat = choice.check ? ATTRIBUTE_INFO[choice.check.stat].short : null;
   const odds = chance === null ? '' : `, ${stat} check, ${Math.round(chance * 100)} percent`;
+  // Hints at what's in it (the safe choice says so on its badge instead).
+  const hints = choiceHints(choice).filter((h) => h !== 'safe');
   return (
     <Animated.View entering={FadeInDown.delay(300 + index * 70).duration(260)}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${choice.label}${odds}${price ? `, costs ${price} gold${short ? ', not enough gold' : ''}` : ''}`}
+        accessibilityLabel={`${choice.label}${odds}${price ? `, costs ${price} gold${short ? ', not enough gold' : ''}` : ''}${chance === null && !price ? ', safe' : ''}${hints.map((h) => `, ${HINTS[h].say}`).join('')}`}
         disabled={busy || short}
         onPress={onPress}
         style={({ pressed }) => [styles.choice, short && { opacity: 0.5 }, pressed && { transform: [{ translateY: 1 }], backgroundColor: '#f3e2bd' }]}
       >
-        <Text style={styles.choiceText}>{choice.label}</Text>
+        <Text style={styles.choiceText}>
+          {choice.label}
+          {hints.length > 0 && <Text style={styles.hints}>{`  ${hints.map((h) => HINTS[h].icon).join(' ')}`}</Text>}
+        </Text>
         {chance !== null && stat ? (
           <View style={[styles.odds, { borderColor: oddsColor(chance) }]}>
             <Text style={styles.oddsStat}>{stat}</Text>
@@ -124,13 +132,20 @@ function ChoiceButton({ choice, offer, busy, index, onPress }: { choice: SceneCh
           </View>
         ) : (
           <View style={[styles.odds, { borderColor: '#3f7d2c' }]}>
-            <Text style={[styles.oddsValue, { color: '#3f7d2c' }]}>Sure</Text>
+            <Text style={[styles.oddsValue, { color: '#3f7d2c' }]}>✓ Safe</Text>
           </View>
         )}
       </Pressable>
     </Animated.View>
   );
 }
+
+const HINTS: Record<Exclude<ChoiceHint, 'safe'>, { icon: string; say: string }> = {
+  bonus: { icon: '⭐', say: 'pays extra' },
+  gold: { icon: '🪙', say: 'might find gold' },
+  gear: { icon: '🎁', say: 'might find treasure' },
+  fight: { icon: '⚔️', say: 'risk of a fight' },
+};
 
 const styles = StyleSheet.create({
   root: { gap: 6 },
@@ -160,6 +175,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fbf0d6',
   },
   choiceText: { flex: 1, fontFamily: BREE, fontSize: 14.5, color: C.ink },
+  hints: { fontSize: 12, letterSpacing: 1 },
   odds: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 64, justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 8, borderWidth: 1.5, backgroundColor: '#fffaf0' },
   oddsStat: { fontFamily: BREE, fontSize: 11, color: C.muted },
   oddsValue: { fontFamily: BREE, fontSize: 15 },

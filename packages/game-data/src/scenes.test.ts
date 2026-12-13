@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ATTRIBUTES, type Attributes } from './items.js';
 import { CLASS_PROGRESSION } from './stats.js';
 import { ADVENTURE_TEMPLATES, adventureEncounter, adventureKind, generateOffers, TEMPLATE_BY_ID } from './tavern.js';
-import { checkChance, FIGHT_CHOICE, findChoice, momentChoices, rollChoice, sceneFinds, SCENES, sceneHasWeapon, sceneMoment, type SceneResult } from './scenes.js';
+import { checkChance, choiceHints, FIGHT_CHOICE, findChoice, momentChoices, rollChoice, sceneFinds, SCENES, sceneHasWeapon, sceneMoment, type SceneResult } from './scenes.js';
 
 const negotiations = ADVENTURE_TEMPLATES.filter((t) => t.kind === 'negotiation');
 const explorations = ADVENTURE_TEMPLATES.filter((t) => t.kind === 'exploration');
@@ -38,7 +38,8 @@ describe('scene scripts', () => {
             expect(!!r.next !== !!r.end, `${key}.${choice.id}: next or end`).toBe(true);
             if (r.next) {
               expect(script.moments[r.next], r.next).toBeDefined();
-              expect(r.next).not.toBe(key);
+              // Only a failure may lead back to its own moment (losing that choice); a success always moves on.
+              if (r === choice.success) expect(r.next).not.toBe(key);
               reached.add(r.next);
             }
             if (r.end?.kind === 'peace') expect(r.end.pay).toBeGreaterThan(0);
@@ -78,13 +79,13 @@ describe('scene scripts', () => {
 });
 
 describe('check odds', () => {
-  it('are 5..95%, in steps of 5', () => {
+  it('are 10..95%, in steps of 5', () => {
     for (const level of [1, 5, 20, 60])
       for (const cls of Object.keys(CLASS_PROGRESSION) as (keyof typeof CLASS_PROGRESSION)[])
         for (const stat of ATTRIBUTES)
           for (const difficulty of ['easy', 'normal', 'hard'] as const) {
             const p = checkChance({ stat, difficulty }, bare(cls, level), level);
-            expect(p).toBeGreaterThanOrEqual(0.05);
+            expect(p).toBeGreaterThanOrEqual(0.1);
             expect(p).toBeLessThanOrEqual(0.95);
             expect(Math.round(p * 20)).toBeCloseTo(p * 20, 9);
           }
@@ -163,4 +164,60 @@ it('over many draws, explorations and negotiations both turn up', () => {
   const seen = new Set<string>();
   for (let seed = 1; seed <= 200; seed++) for (const o of generateOffers(seed, 5)) seen.add(adventureKind(o.templateId));
   expect([...seen].sort()).toEqual(['combat', 'exploration', 'negotiation']);
+});
+
+describe('softer failures', () => {
+  it('a failure that leads back to its own moment loses that choice, and the moment keeps a way on', () => {
+    let loops = 0;
+    for (const [id, script] of Object.entries(SCENES)) {
+      for (const moment of Object.values(script.moments)) {
+        const looping = moment.choices.filter((c) => c.failure?.next === moment.id);
+        loops += looping.length;
+        if (!looping.length) continue;
+        // Even with every looping choice failed, something else is still open.
+        const log = looping.map((c) => ({ moment: moment.id, choice: c.id, success: false }));
+        expect(momentChoices(moment, sceneHasWeapon(id), log).length, `${id}.${moment.id}`).toBeGreaterThan(0);
+        expect(moment.choices.some((c) => c.failure?.next !== moment.id && (c.check ? true : c.success.next !== moment.id))).toBe(true);
+      }
+    }
+    expect(loops).toBeGreaterThanOrEqual(8);
+  });
+
+  it('the lost choice is gone from the list and cannot be chosen again', () => {
+    const door = sceneMoment('squatters_rights', 'door')!;
+    const log = [{ moment: 'door', choice: 'deed', success: false }];
+    expect(momentChoices(door, true, log).map((c) => c.id)).not.toContain('deed');
+    expect(findChoice(door, 'deed', true, log)).toBeNull();
+    expect(findChoice(door, 'deed', true, [])).not.toBeNull();
+    // The same choice at another moment is not affected.
+    expect(momentChoices(door, true, [{ moment: 'deed', choice: 'deed', success: false }]).map((c) => c.id)).toContain('deed');
+  });
+
+  it('every negotiation can now fail without a fight somewhere', () => {
+    for (const t of negotiations) {
+      const soft = Object.values(SCENES[t.id]!.moments).some((m) => m.choices.some((c) => c.failure && c.failure.end?.kind !== 'fight'));
+      expect(soft, t.id).toBe(true);
+    }
+  });
+});
+
+describe('choice hints', () => {
+  const woods = (m: string, c: string) => sceneMoment('extremely_haunted_woods', m)!.choices.find((x) => x.id === c)!;
+  it('come from the script', () => {
+    expect(choiceHints(woods('fork', 'prints'))).toEqual(['safe']);
+    expect(choiceHints(woods('fork', 'lights'))).toEqual(['gold', 'fight']);
+    expect(choiceHints(woods('wizard', 'lunch'))).toEqual(['gear', 'fight']);
+    expect(choiceHints(woods('clearing', 'sneak'))).toEqual(['bonus', 'fight']);
+    expect(choiceHints(woods('clearing', 'charge'))).toEqual(['fight']);
+  });
+  it('a risky choice always says so, and every safe choice really is', () => {
+    for (const script of Object.values(SCENES))
+      for (const m of Object.values(script.moments))
+        for (const c of m.choices) {
+          const h = choiceHints(c);
+          const fights = c.success.end?.kind === 'fight' || c.failure?.end?.kind === 'fight';
+          expect(h.includes('fight'), c.id).toBe(fights);
+          if (h.includes('safe')) expect(fights).toBe(false);
+        }
+  });
 });

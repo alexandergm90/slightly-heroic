@@ -165,11 +165,13 @@ A negotiation template (`kind: 'negotiation'`) has a scene in `packages/game-dat
 
 - **A scene** is a short chain of moments (usually two). Each moment has a line from the foe or the narrator, and three or four choices.
 - **A choice** may have a stat check (STR, DEX, INT, VIT or LUK; easy, normal or hard) or a gold price (a share of the adventure's gold, paid up front). It leads to the next moment, a peaceful ending, or a fight.
-- **The odds** are shown before choosing: `0.5 + 0.5 × (stat ÷ target − 1)`, clamped to 5–95% in steps of 5, where the target is an ordinary hero's stat at that level (`4.5 + 1.1 × (level − 1)`) times 0.75, 1 or 1.3 for the difficulty. A class's best stat is likely to pass at any level; its worst is a long shot. Every opening offers at least three different stats and a price, so every class has a way through.
+- **The odds** are shown before choosing: `0.5 + 0.5 × (stat ÷ target − 1)`, clamped to 10–95% in steps of 5, where the target is an ordinary hero's stat at that level (`4.5 + 1.1 × (level − 1)`) times 0.75, 1 or 1.3 for the difficulty. A class's best stat is likely to pass at any level; its worst is a long shot, never hopeless. Attributes are totals, so gear counts. Every opening offers at least three different stats and a price, so every class has a way through.
 - **The server rolls** each check, seeded by adventure, moment and choice, so asking again gives the same answer.
+- **Failing doesn't always mean a fight.** A failure can lead to a worse ending, or back to the same moment with that choice gone ("This is a recipe for onion soup."). Every negotiation has at least one failure like that.
+- **Hints** on each choice, worked out from the script: ⭐ pays extra, 🪙 might find gold, 🎁 might find treasure, ⚔️ risk of a fight. A choice with no check and no price says ✓ Safe.
 - **A peaceful ending** pays XP, gold and the gear chance times its pay share (0.5–1.2; clever solutions pay more than the plain fight, giving up pays less). The result screen says SORTED.
 - **A fight** is the ordinary adventure fight with `foeLevels` added to the enemy level: +1 or +2 when the talking made things worse, −1 when it left them off guard. Retries and retreat work as usual.
-- **Drawing your weapon** is always on offer and starts an ordinary fight. Walking away is a retreat (30%).
+- **Drawing your weapon** is always on offer, as a quieter dark-red button below the choices so nobody skips the talking by reflex, and starts an ordinary fight. Walking away is a retreat (30%).
 
 ### Explorations (scenes)
 

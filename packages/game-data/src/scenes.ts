@@ -103,10 +103,10 @@ export function referenceStat(level: number): number {
 }
 
 const DIFFICULTY_SCALE: Record<CheckDifficulty, number> = { easy: 0.75, normal: 1, hard: 1.3 };
-export const CHECK_ODDS = { slope: 0.5, min: 0.05, max: 0.95 };
+export const CHECK_ODDS = { slope: 0.5, min: 0.1, max: 0.95 };
 
 /**
- * The chance a check succeeds, 0.05..0.95, in steps of 5%. Relative to the hero's level, so a check
+ * The chance a check succeeds, 0.10..0.95, in steps of 5% (gear counts: these are total attributes). Relative to the hero's level, so a check
  * never becomes a sure thing: a class's best stat makes it likely, its worst stat a long shot.
  */
 export function checkChance(check: SceneCheck, attributes: Attributes, level: number): number {
@@ -128,16 +128,43 @@ export function sceneMoment(templateId: string, momentId: string | null | undefi
 }
 
 /** A moment's choices, the weapon included where the scene has one. */
-export function momentChoices(moment: SceneMoment, weapon = true): SceneChoice[] {
-  return weapon ? [...moment.choices, { id: FIGHT_CHOICE, label: 'Draw your weapon', success: FIGHT_RESULT }] : moment.choices;
+/**
+ * The choices still open at a moment. A failure can lead back to the same moment (`next` = its own id):
+ * the choice that failed is gone ("they won't fall for that twice"), the rest stay.
+ */
+/** One step taken in a scene, as the server logs it. */
+export interface SceneLogEntry {
+  moment: string;
+  choice: string;
+  success: boolean | null;
+}
+
+export function momentChoices(moment: SceneMoment, weapon = true, log: readonly SceneLogEntry[] = []): SceneChoice[] {
+  const open = moment.choices.filter((c) => !log.some((e) => e.moment === moment.id && e.choice === c.id));
+  return weapon ? [...open, { id: FIGHT_CHOICE, label: 'Draw your weapon', success: FIGHT_RESULT }] : open;
 }
 
 export function sceneHasWeapon(templateId: string): boolean {
   return SCENES[templateId]?.weapon !== false;
 }
 
-export function findChoice(moment: SceneMoment, choiceId: string, weapon = true): SceneChoice | null {
-  return momentChoices(moment, weapon).find((c) => c.id === choiceId) ?? null;
+export function findChoice(moment: SceneMoment, choiceId: string, weapon = true, log: readonly SceneLogEntry[] = []): SceneChoice | null {
+  return momentChoices(moment, weapon, log).find((c) => c.id === choiceId) ?? null;
+}
+
+/** What a choice hints at, shown as small icons; worked out from the script, so nothing to tag by hand. */
+export type ChoiceHint = 'bonus' | 'gold' | 'gear' | 'fight' | 'safe';
+
+export function choiceHints(choice: SceneChoice): ChoiceHint[] {
+  if (choice.id === FIGHT_CHOICE) return [];
+  const ok = choice.success;
+  const hints: ChoiceHint[] = [];
+  if (ok.end?.kind === 'peace' && ok.end.pay > 1) hints.push('bonus');
+  if (ok.find?.gold) hints.push('gold');
+  if (ok.find?.gear) hints.push('gear');
+  if (ok.end?.kind === 'fight' || choice.failure?.end?.kind === 'fight') hints.push('fight');
+  if (!choice.check && !choice.price && ok.end?.kind !== 'fight') hints.push('safe');
+  return hints;
 }
 
 /**
@@ -166,7 +193,7 @@ export function loggedResult(templateId: string, momentId: string, choiceId: str
 }
 
 /** Everything found along the way so far, from the log of choices. */
-export function sceneFinds(templateId: string, log: readonly { moment: string; choice: string; success: boolean | null }[]): Required<SceneFind> {
+export function sceneFinds(templateId: string, log: readonly SceneLogEntry[]): Required<SceneFind> {
   const out = { gold: 0, gear: 0 };
   for (const e of log) {
     const find = loggedResult(templateId, e.moment, e.choice, e.success)?.find;
@@ -204,7 +231,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: 'Ask to see his permit',
             check: { stat: 'int', difficulty: 'normal' },
             success: { text: 'He rummages in his hat and, to your surprise, produces a permit.', next: 'permit' },
-            failure: { text: 'You ask for his permit. He points at his hat again, more firmly. Then at his club.', end: fight(1) },
+            failure: { text: 'He holds your permit next to his permit. His is bigger. "Denied." He keeps yours, too.', next: 'demand' },
           },
           {
             id: 'loom',
@@ -291,7 +318,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: 'Out-stare it',
             check: { stat: 'vit', difficulty: 'normal' },
             success: { text: 'You stare. It stares. Neither of you blinks.', next: 'stare' },
-            failure: { text: 'You blink first. The rat takes this as a declaration of war.', end: fight(1) },
+            failure: { text: 'You blink first. They cheer, and take a victory nibble of the cheese. That won\'t work twice.', next: 'demands' },
           },
           {
             id: 'sneak',
@@ -373,7 +400,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: 'Show them the deed',
             check: { stat: 'int', difficulty: 'normal' },
             success: { text: 'They study the deed. One of them holds it upside down.', next: 'deed' },
-            failure: { text: "The deed turns out to be Hilda's shopping list. They are offended by the amount of turnips.", end: fight(1) },
+            failure: { text: 'The goblin examines the deed carefully. "This is a recipe for onion soup." He keeps it anyway, for later.', next: 'door' },
           },
           {
             id: 'carry',
@@ -441,7 +468,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: 'Ask it about the afterlife',
             check: { stat: 'int', difficulty: 'normal' },
             success: { text: 'The ghost was not expecting that question.', next: 'afterlife' },
-            failure: { text: 'He was not ready for that question. He panics and attacks.', end: fight(0) },
+            failure: { text: '"Heaven?" says the sheet. "Heard of it. Bit far. Next."', next: 'boo' },
           },
           {
             id: 'roar',
@@ -468,7 +495,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: 'Offer him a proper haunting job',
             check: { stat: 'luk', difficulty: 'normal' },
             success: { text: 'You suggest a career haunting the Mildly Haunted Woods properly. He loves it. He is already practising.', end: peace(1.15) },
-            failure: { text: 'He takes the job offer as an insult to his current career.', end: fight(0) },
+            failure: { text: '"Accountancy?" The goblin shudders. "I\'ve seen what it does to people."', next: 'unmasked' },
           },
           {
             id: 'escort',
@@ -530,7 +557,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: "Offer him a job at Pip's stand",
             check: { stat: 'int', difficulty: 'normal' },
             success: { text: 'He puts the jug down.', next: 'merger' },
-            failure: { text: 'Pip overhears and screams "NO MERGERS". The goblin takes it personally.', end: fight(0) },
+            failure: { text: '"We don\'t need a manager," says the smallest goblin. "I am the manager."', next: 'stand' },
           },
           {
             id: 'buy',
@@ -718,7 +745,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: 'Swap it for a button',
             check: { stat: 'luk', difficulty: 'normal' },
             success: { text: 'A rat considers your button, takes it, and hands over the key. Fair trade.', end: peace(1) },
-            failure: { text: 'The rats do not want your button. They want all of your buttons.', end: fight(0) },
+            failure: { text: "A rat inspects your button and hands it back. Not today. The town goes back to ignoring you.", next: 'town' },
           },
           { id: 'wait', label: 'Wait for them to sleep', success: { text: 'It takes hours. You leave with the key, and a cramp you will have for days.', end: peace(0.8) } },
         ],
@@ -777,7 +804,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: 'Work the crane to lift the boulder',
             check: { stat: 'int', difficulty: 'normal' },
             success: { text: 'Up goes the boulder; off go the goblins. Underneath is a box marked NOT WIZARD STUFF.', end: peace(1.1) },
-            failure: { text: 'Wrong lever. The boulder swings into the goblins. They blame you, which is fair.', end: fight(1) },
+            failure: { text: "Wrong lever. Somewhere far above, a bell rings. Nothing else happens. The goblins keep digging.", next: 'pit' },
           },
           {
             id: 'dig',
@@ -843,7 +870,7 @@ export const SCENES: Record<string, SceneScript> = {
             label: 'Talk the nephew round',
             check: { stat: 'int', difficulty: 'easy' },
             success: { text: 'You explain that there is more lunch at home. He believes you. You hope it is true.', end: peace(1) },
-            failure: { text: 'He will not budge. The goblin decides the basket is his business.', end: fight(0) },
+            failure: { text: "He puts his fingers in his ears and hums. The goblin hums along.", next: 'middle' },
           },
           {
             id: 'carry',

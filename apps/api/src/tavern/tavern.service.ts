@@ -312,7 +312,7 @@ export class TavernService {
         throw new ConflictException(fail(409, 'bad_choice', 'It has come to a fight. No more choices.'));
       }
       const moment = sceneMoment(adventure.templateId, adventure.scene);
-      const choice = moment && findChoice(moment, choiceId, sceneHasWeapon(adventure.templateId));
+      const choice = moment && findChoice(moment, choiceId, sceneHasWeapon(adventure.templateId), this.logOf(adventure));
       if (!moment || !choice) throw new BadRequestException(fail(400, 'bad_choice', 'That is not one of the options.'));
 
       const price = choicePrice(choice, adventure.gold ?? 0);
@@ -494,7 +494,7 @@ export class TavernService {
     if (a.scene === FOUGHT) return { moment: null, choices: [], log, found };
     const moment = sceneMoment(a.templateId, a.scene);
     if (!moment) return { moment: null, choices: [], log, found };
-    const choices = momentChoices(moment, sceneHasWeapon(a.templateId)).map((c) => {
+    const choices = momentChoices(moment, sceneHasWeapon(a.templateId), log).map((c) => {
       const price = choicePrice(c, a.gold ?? 0);
       return {
         id: c.id,

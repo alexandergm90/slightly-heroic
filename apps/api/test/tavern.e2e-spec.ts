@@ -266,6 +266,27 @@ describe('Tavern (e2e)', () => {
     });
   });
 
+  describe('lost options', () => {
+    it('a failed check that leads back loses that choice: hidden, and refused if sent anyway', async () => {
+      await prisma.character.update({ where: { id: heroId }, data: { fatigue: 0, fatigueAt: clock, gold: 1000 } });
+      t = await tavern.view(accountId, heroId);
+      t = await tavern.accept(accountId, heroId, { offerId: await as(t.offers[0]!, 'squatters_rights') });
+      later(60);
+      // As if the deed had turned out to be a soup recipe.
+      await prisma.adventure.updateMany({
+        where: { characterId: heroId, status: 'travelling' },
+        data: { scene: 'door', sceneLog: [{ moment: 'door', choice: 'deed', success: false }] },
+      });
+      const view = await tavern.view(accountId, heroId);
+      expect(view.active!.scene!.moment).toBe('door');
+      expect(view.active!.scene!.choices.map((c) => c.id)).toEqual(['carry', 'haunted', 'pay', 'fight']);
+      await expect(tavern.scene(accountId, heroId, { choice: 'deed' })).rejects.toMatchObject({ response: { code: 'bad_choice' } });
+      const paid = await tavern.scene(accountId, heroId, { choice: 'pay' });
+      expect(paid.end).toBe('peace');
+      t = paid.tavern;
+    });
+  });
+
   describe('explorations', () => {
     async function arriveAt(templateId: string) {
       await prisma.character.update({ where: { id: heroId }, data: { fatigue: 0, fatigueAt: clock, gold: 1000 } });
