@@ -8,3 +8,4 @@ export * from './tavern.js';
 export * from './scenes.js';
 export * from './dungeons.js';
 export * from './enemyIntros.js';
+export * from './balance.js';

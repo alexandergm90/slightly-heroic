@@ -366,13 +366,41 @@ Run the full 1–N simulation after every new dungeon, so stat budgets and class
 - The Razorback's reflect was the Rogue's other wall (its damage-over-time abilities unlock at level 50): 8%, from 12%.
 - The Tax Collector last: 850 HP, 13–17.
 
-**Clear chance now** (whole runs, best common and uncommon gear, auto):
+**How it's measured** (`packages/game-data/src/balance.ts`). §7's targets describe players as a group, so they're checked on a population, not on one hero: each class in three gear profiles on auto, weighted poor 1, average 2, optimised 1.
+- *poor*: commons and uncommons from three levels ago;
+- *average*: the best commons and uncommons for the level;
+- *optimised*: the best non-legendary gear for the level, other dungeons' boss gear included;
+- *previous* (simulated, not in the mix): only what earlier dungeons gave.
+
+Each profile wears, slot by slot, the strongest item it allows (damage per second times effective health), not the highest-level one. Fairness between classes is measured in levels: the level at which each class reaches half and 90% clear chance, linear between measured levels, within 1.5 levels of the other classes. A spread in percentage points can't work when each class's curve rises within two levels: one level behind already shows as 50 points.
+
+**The gear budget.** Profiles showed the Mine's rares outclassing the Forest's gear: a hero arriving in them cleared the Forest at level 12 90–100% of the time, and a rarity step was worth about six item levels. Armour and trinkets now follow `ITEM_BUDGET` (balance.ts), held by a test in `progression.test.ts`:
+- an item's value is how much stronger it makes a hero of its own level holding an ordinary weapon (`itemValue`, by damage per second times effective health);
+- its budget is the slot's share for an uncommon at level 6 (chest 22%, off-hand 18%, head 14%, hands and feet 13%, amulet 11%, ring 9%), times rarity (common 0.88, uncommon 1, rare 1.12, epic 1.25, legendary 1.4), growing 4% a level, and 0.8 of that when the item has a passive;
+- every item is within 12% of its budget (all are within about 10%).
+
+Growing with level is what lets new gear replace old: a rarity step is now worth about three levels. On a level-16 hero the Forest's uncommons beat the Mine's rares in every slot, and Mine-geared heroes clear the Forest at 12 8% of the time. All 67 armour pieces and trinkets were rescaled to the budget. Grubbert's Crown and the Mine's two epics lost the most, and the Forest's early gear gained. Weapons already followed a rule (damage in step with level) and are the reference, not budgeted.
+
+**Foe strength.** A dungeon can scale its foes' health and damage (`foeStrength`) without moving the room levels players see. The Forest's foes deal 28% more damage. Damage rather than health, because longer fights favour crowd control and widened the gap between classes.
+
+**Clear chance now** (population, 20 runs per profile and level):
 
 | Level | Warrior | Rogue | Wizard | Ranger | Average | Target |
 |---|---|---|---|---|---|---|
-| 14 | 8% | 21% | 20% | 50% | 25% | 10–25%, spread ≤ 25 |
-| 16 | 98% | 50% | 100% | 100% | 87% | 40–60%, spread ≤ 20 |
-| 18 | 100% | 94% | 100% | 100% | 99% | 85–95%, spread ≤ 10 |
+| 14 | 0% | 15% | 63% | 9% | 22% | 10–25% |
+| 16 | 48% | 46% | 75% | 48% | 54% | 40–60% |
+| 18 | 89% | 78% | 100% | 89% | 89% | 85–95% |
 | 20 | 100% | 100% | 100% | 100% | 100% | 98%+ |
 
-**Not met: level 16, and the spread at 14 and 16.** Each class's clear chance goes from near 0 to near 100% within about two levels, at a different level per class. Fights are close to deterministic for a given class and gear, and hero power per level outgrows enemy scaling, so the boss's numbers only move the step, never soften it. Making the boss harder widens the gap further: longer fights favour the classes with crowd control (Frost Nova's chill, the chicken's taunt). Meeting §7's curve needs a decision above the Forest: gentler per-level hero growth or steeper enemy scaling, more variance in fights, or targets that fit step-shaped curves. The Mine shows the same shape (Lv 6: Warrior 10%, Rogue 90%) and hasn't been rebalanced yet for the same reason.
+| Level reached | Warrior | Rogue | Wizard | Ranger |
+|---|---|---|---|---|
+| half clear | 16.1 | 16.2 | 13.6 | 16.1 |
+| 90% clear | 18.2 | 19.1 | 17.2 | 18.2 |
+
+**Met:** every average. The Warrior, Rogue and Ranger reach half clear within 0.1 levels of each other and 90% within 0.9. **Not met: the Wizard is 2.5 levels ahead.** Both of the Forest's hard fights, Old Tusk and the Tax Collector, hinge on Arcane Barrier and Frost Nova's stun. Without the barrier the Wizard wins neither, and without the stun 5% and 52%. The barrier lasts 8 s on a 9 s cooldown and absorbs 40% of every hit, about twice the healing of the Warrior's Second Wind. That's a change to the Wizard's kit, its own decision. The test holds the lead at 3 levels until then.
+
+The Mine, unchanged by the gear budget: 0% at 4, 52% at 6, 84% at 8 (target 90%), 100% at 10; half clear within 1.6 levels between classes (Warrior 6.9, Wizard 5.3), 90% within 1.3.
+
+**Findings from the profiles:**
+- **Gear profile matters far more than class.** At a given level the spread between players is mostly gear, which is what makes the population curve gradual.
+- **Smart play barely beats auto**, and the rule "save a stun for the heal" sometimes loses (the Warrior's Shield Bash misses other wind-ups while it waits). Auto already holds stuns for wind-ups and Evasion for incoming hits, so there's little left for a careful player to gain. §7 wants smart play to beat the targets "by a clear margin": that needs abilities whose timing matters more than auto can judge, not a weaker auto.

@@ -310,25 +310,25 @@ export const ITEM_LIST: Def[] = [
   // ─── Armour ──────────────────────────────────────────────────────────────
   {
     id: 'slightly_dented_helmet', name: 'Slightly Dented Helmet', slot: 'head', rarity: 'common', level: 2, visual: 'cooking_pot_helmet',
-    description: 'The dent is load-bearing.', stats: { armor: 4 }, attributes: { vit: 1 },
+    description: 'The dent is load-bearing.', stats: { armor: 7 }, attributes: { vit: 1 },
   },
   {
     id: 'bucket_of_courage', name: 'Bucket of Courage', slot: 'head', rarity: 'uncommon', level: 3, visual: 'bucket_helmet',
-    description: 'Limited visibility, unlimited confidence.', stats: { armor: 5, hp: 10 }, attributes: { str: 1 },
+    description: 'Limited visibility, unlimited confidence.', stats: { armor: 5, hp: 9 }, attributes: { str: 1 },
   },
   {
     id: 'suspiciously_green_hood', name: 'Suspiciously Green Hood', slot: 'head', rarity: 'uncommon', level: 4, visual: 'green_hood',
-    description: 'A goblin is looking for this.', stats: { armor: 3, dodge: 0.02 }, attributes: { dex: 2 },
+    description: 'A goblin is looking for this.', stats: { armor: 5, dodge: 0.03 }, attributes: { dex: 3 },
   },
   {
     id: 'goblin_supervisor_helmet', name: "Goblin Supervisor's Helmet", slot: 'head', rarity: 'rare', level: 6, visual: 'goblin_supervisor_helmet',
     description: 'Wearing it makes you want to schedule meetings.', flavor: '"Per my last war cry..."',
-    stats: { armor: 7, hp: 15 }, attributes: { str: 1, vit: 2 },
+    stats: { armor: 5, hp: 11 }, attributes: { str: 1, vit: 2 },
   },
   {
     id: 'grubbert_crown', name: "Grubbert's Royal Crown", slot: 'head', rarity: 'legendary', level: 9, visual: 'grubbert_crown', tag: 'boss',
     description: 'Too big for anyone. Worn anyway.', flavor: 'Heavy is the head. Mostly because of the crown.',
-    stats: { armor: 8, hp: 25, critChance: 0.03 }, attributes: { str: 2, dex: 2, int: 2, luk: 3 },
+    stats: { armor: 4, hp: 12, critChance: 0.01 }, attributes: { str: 1, dex: 1, int: 1, luk: 1 },
     passive: { name: 'Royal Entitlement', text: '+15% gold and +5% damage.', percents: { goldPct: 0.15, damagePct: 0.05 } },
   },
   {
@@ -337,52 +337,52 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'tin_can_cuirass', name: 'Tin Can Cuirass', slot: 'chest', rarity: 'rare', level: 6, visual: 'tin_can_cuirass',
-    description: 'Hammered from 48 bean tins. You can still read the labels.', stats: { armor: 12, hp: 25 }, attributes: { str: 1, vit: 2 },
+    description: 'Hammered from 48 bean tins. You can still read the labels.', stats: { armor: 9, hp: 19 }, attributes: { str: 1, vit: 2 },
   },
   {
     id: 'questionable_leather_boots', name: 'Questionable Leather Boots', slot: 'feet', rarity: 'uncommon', level: 3, visual: 'patched_leather_trousers',
-    description: 'Do not ask what the leather was.', stats: { armor: 4, dodge: 0.01 }, attributes: { dex: 1 },
+    description: 'Do not ask what the leather was.', stats: { armor: 7, dodge: 0.02 }, attributes: { dex: 2 },
   },
   {
     id: 'tin_greaves', name: 'Tin Greaves', slot: 'feet', rarity: 'rare', level: 7, visual: 'tin_greaves',
-    description: 'You clank. Enemies hear you coming and feel sorry for you.', stats: { armor: 8, hp: 15 }, attributes: { vit: 2 },
+    description: 'You clank. Enemies hear you coming and feel sorry for you.', stats: { armor: 6, hp: 11 }, attributes: { vit: 2 },
   },
   {
     id: 'suspiciously_clean_gloves', name: 'Suspiciously Clean Gloves', slot: 'hands', rarity: 'common', level: 2,
-    description: 'Nobody has ever done anything in these.', stats: { armor: 2, critChance: 0.01 },
+    description: 'Nobody has ever done anything in these.', stats: { armor: 7, critChance: 0.04 },
   },
   {
     id: 'oven_mitts_of_warding', name: 'Oven Mitts of Warding', slot: 'hands', rarity: 'uncommon', level: 4,
-    description: 'Protect against fire, hot pans and handshakes.', stats: { armor: 4, hp: 10 }, attributes: { vit: 1 },
+    description: 'Protect against fire, hot pans and handshakes.', stats: { armor: 4, hp: 9 }, attributes: { vit: 1 },
   },
   {
     id: 'gloves_of_firm_handshakes', name: 'Gloves of Firm Handshakes', slot: 'hands', rarity: 'rare', level: 7,
-    description: 'Every deal you make is slightly better.', stats: { armor: 5, damage: 2, attackSpeed: 0.04 }, attributes: { str: 1, dex: 1 },
+    description: 'Every deal you make is slightly better.', stats: { armor: 3, damage: 1, attackSpeed: 0.03 }, attributes: { str: 1, dex: 1 },
   },
 
   // ─── Jewellery ───────────────────────────────────────────────────────────
   {
     id: 'copper_ring_probably', name: 'Copper Ring (Probably)', slot: 'ring', rarity: 'common', level: 1,
-    description: 'Turns your finger green. Lucky?', attributes: { luk: 1 },
+    description: 'Turns your finger green. Lucky?', stats: { hp: 8 }, attributes: { luk: 1 },
   },
   {
     id: 'band_of_mild_competence', name: 'Band of Mild Competence', slot: 'ring', rarity: 'uncommon', level: 4,
-    description: 'You feel adequate.', stats: { damage: 1 }, attributes: { str: 1, dex: 1, int: 1 },
+    description: 'You feel adequate.', stats: { hp: 8 }, attributes: { str: 1, dex: 1, int: 1 },
   },
   {
     id: 'ring_of_poor_decisions', name: 'Ring of Poor Decisions', slot: 'ring', rarity: 'rare', level: 5,
     description: 'Big swings. Bigger regrets.', flavor: 'Seemed like a good idea at the time.',
-    stats: { critChance: 0.06, critDamage: 0.2, dodge: -0.03 }, attributes: { luk: 3 },
+    stats: { critChance: 0.06, critDamage: 0.2, dodge: 0 }, attributes: { luk: 3 },
   },
   {
     id: 'signet_of_middle_management', name: 'Signet of Middle Management', slot: 'ring', rarity: 'epic', level: 5, tag: 'boss',
     description: "Grubbert's ring. Stamps everything as approved.", flavor: 'Delegation is a form of attack.',
-    stats: { damage: 2, armor: 3 }, attributes: { str: 2, dex: 2, int: 2 },
+    stats: { armor: 2, hp: 6 }, attributes: { str: 1, dex: 1, int: 1 },
     passive: { name: 'Delegation', text: 'Abilities recharge 10% faster.', percents: { cooldownPct: 0.1 } },
   },
   {
     id: 'lucky_rat_tooth', name: 'Lucky Rat Tooth', slot: 'amulet', rarity: 'common', level: 2,
-    description: 'The rat was not lucky.', attributes: { luk: 2 },
+    description: 'The rat was not lucky.', stats: { hp: 10 }, attributes: { luk: 2 },
   },
   {
     id: 'amulet_of_mild_inconvenience', name: 'Amulet of Mild Inconvenience', slot: 'amulet', rarity: 'uncommon', level: 3,
@@ -390,7 +390,7 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'pendant_of_unearned_confidence', name: 'Pendant of Unearned Confidence', slot: 'amulet', rarity: 'epic', level: 7,
-    description: 'You have no idea what you are doing, and it is working.', stats: { hp: 20, critChance: 0.03 }, attributes: { vit: 2, luk: 2 },
+    description: 'You have no idea what you are doing, and it is working.', attributes: { luk: 2 },
     passive: { name: 'Fake It', text: '+10% max HP and +10% XP.', percents: { hpPct: 0.1, xpPct: 0.1 } },
   },
 
@@ -401,11 +401,11 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'a_plank', name: 'A Plank', slot: 'offHand', rarity: 'common', level: 2, classes: W, visual: 'plank_shield',
-    description: 'It is a plank.', stats: { armor: 5, block: 0.11 },
+    description: 'It is a plank.', stats: { armor: 6, block: 0.14 },
   },
   {
     id: 'pot_lid_shield', name: 'Pot Lid Bulwark', slot: 'offHand', rarity: 'uncommon', level: 5, classes: W, visual: 'pot_lid_shield',
-    description: 'Still has a little bit of stew on it.', stats: { armor: 7, block: 0.14, hp: 10 },
+    description: 'Still has a little bit of stew on it.', stats: { armor: 6, block: 0.13, hp: 9 },
   },
   {
     id: 'management_stick', name: 'The Management Stick', slot: 'mainHand', rarity: 'epic', level: 5, classes: W, visual: 'management_stick', tag: 'boss',
@@ -421,7 +421,7 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'spare_rusty_dagger', name: 'Spare Rusty Dagger', slot: 'offHand', rarity: 'uncommon', level: 4, classes: R, visual: 'rusty_dagger_off',
-    description: 'In case the first one gets stuck.', stats: { damage: 2, critChance: 0.02 }, attributes: { dex: 1 },
+    description: 'In case the first one gets stuck.', stats: { damage: 1, critChance: 0.01 }, attributes: { dex: 1 },
   },
   {
     id: 'royal_letter_opener', name: 'Royal Letter Opener', slot: 'mainHand', rarity: 'epic', level: 5, classes: R, visual: 'kitchen_knife', tag: 'boss',
@@ -433,7 +433,7 @@ export const ITEM_LIST: Def[] = [
   // ─── Wizard weapons ──────────────────────────────────────────────────────
   {
     id: 'dog_eared_spellbook', name: 'Dog-Eared Spellbook', slot: 'offHand', rarity: 'uncommon', level: 3, classes: Z, visual: 'dog_eared_spellbook',
-    description: 'Several important pages are bookmarked with toast.', stats: { hp: 5 }, attributes: { int: 2 },
+    description: 'Several important pages are bookmarked with toast.', stats: { hp: 14 }, attributes: { int: 5 },
   },
   {
     id: 'staff_of_occasional_sparks', name: 'Staff of Occasional Sparks', slot: 'mainHand', rarity: 'rare', level: 4, classes: Z, visual: 'crooked_staff',
@@ -453,7 +453,7 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'quiver_of_mostly_arrows', name: 'Quiver of Mostly Arrows', slot: 'offHand', rarity: 'uncommon', level: 4, classes: G, visual: 'quiver_of_mostly_arrows',
-    description: 'Some of them are sticks.', stats: { damage: 1, attackSpeed: 0.04 }, attributes: { dex: 1 },
+    description: 'Some of them are sticks.', stats: { damage: 1, attackSpeed: 0.06 }, attributes: { dex: 1 },
   },
   {
     id: 'hunters_bow', name: "Hunter's Bow", slot: 'mainHand', rarity: 'rare', level: 6, classes: G, visual: 'hunters_bow',
@@ -461,7 +461,7 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'grubberts_poultry_whistle', name: "Grubbert's Poultry Whistle", slot: 'amulet', rarity: 'epic', level: 5, classes: G, tag: 'boss',
-    description: 'One toot and every chicken in the valley takes it personally.', stats: { hp: 15 }, attributes: { dex: 2, luk: 2 },
+    description: 'One toot and every chicken in the valley takes it personally.', stats: { hp: 12 }, attributes: { dex: 2, luk: 2 },
     passive: { name: 'Chicken Lord', text: 'Fowl Play summons a chicken twice as tough.', ability: { ability: 'distracting_chicken', summonHpPct: 1 } },
   },
   // ─── The Abandoned Mine's own (phase 6): every one tied to who drops it (dungeons.ts loot.enemies) ───
@@ -472,40 +472,40 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'cracked_mining_helmet', name: 'Cracked Mining Helmet', slot: 'head', rarity: 'common', level: 3, visual: 'cracked_mining_helmet',
-    description: 'The crack lets the ideas in.', stats: { armor: 4, hp: 6 },
+    description: 'The crack lets the ideas in.', stats: { armor: 6, hp: 8 },
   },
   {
     id: 'dusty_work_boots', name: 'Dusty Work Boots', slot: 'feet', rarity: 'common', level: 2, visual: 'dusty_work_boots',
-    description: 'Previously worn by an intern. Previously worn out by an intern.', stats: { armor: 3 }, attributes: { vit: 1 },
+    description: 'Previously worn by an intern. Previously worn out by an intern.', stats: { armor: 6 }, attributes: { vit: 1 },
   },
   {
     id: 'lantern_of_mild_illumination', name: 'Lantern of Mild Illumination', slot: 'offHand', rarity: 'common', level: 2, classes: Z, visual: 'lantern_of_mild_illumination',
-    description: 'Lights up the room. Some of it.', stats: { hp: 5 }, attributes: { int: 1 },
+    description: 'Lights up the room. Some of it.', stats: { hp: 9 }, attributes: { int: 2 },
   },
   // Uncommons, levels 5–7
   {
     id: 'rat_hide_boots', name: 'Rat-Hide Boots', slot: 'feet', rarity: 'uncommon', level: 5, visual: 'rat_hide_boots',
-    description: 'Still faintly squeaky.', stats: { armor: 5, dodge: 0.02 }, attributes: { dex: 2 },
+    description: 'Still faintly squeaky.', stats: { armor: 6, dodge: 0.03 }, attributes: { dex: 3 },
   },
   {
     id: 'reinforced_overalls', name: 'Reinforced Overalls', slot: 'chest', rarity: 'uncommon', level: 5, visual: 'reinforced_overalls',
-    description: 'The reinforcement is mostly patches of other overalls.', stats: { armor: 9, hp: 15 }, attributes: { vit: 1 },
+    description: 'The reinforcement is mostly patches of other overalls.', stats: { armor: 10, hp: 16 }, attributes: { vit: 1 },
   },
   {
     id: 'ring_of_cheese_rind', name: 'Ring of Cheese Rind', slot: 'ring', rarity: 'uncommon', level: 5,
-    description: 'The rats wanted it back. You can tell.', stats: { hp: 10 }, attributes: { luk: 2 },
+    description: 'The rats wanted it back. You can tell.', stats: { hp: 15 }, attributes: { luk: 3 },
   },
   {
     id: 'candle_hard_hat', name: 'Candle Hard Hat', slot: 'head', rarity: 'uncommon', level: 6, visual: 'candle_hard_hat',
-    description: 'Safety first. Fire second.', stats: { armor: 6, hp: 12 }, attributes: { int: 1 },
+    description: 'Safety first. Fire second.', stats: { armor: 7, hp: 14 }, attributes: { int: 1 },
   },
   {
     id: 'foremans_gloves', name: "Foreman's Gloves", slot: 'hands', rarity: 'uncommon', level: 6,
-    description: 'Never touched a pickaxe. Pointed at plenty.', stats: { armor: 6, hp: 10 }, attributes: { str: 1, vit: 1 },
+    description: 'Never touched a pickaxe. Pointed at plenty.', stats: { armor: 5, hp: 9 }, attributes: { str: 1, vit: 1 },
   },
   {
     id: 'union_pin', name: 'Union Pin', slot: 'amulet', rarity: 'uncommon', level: 6,
-    description: 'Local 404: Goblins Not Found.', stats: { hp: 15, armor: 2 }, attributes: { vit: 1 },
+    description: 'Local 404: Goblins Not Found.', stats: { hp: 14, armor: 2 }, attributes: { vit: 1 },
   },
   {
     id: 'pickaxe_of_mild_industry', name: 'Pickaxe of Mild Industry', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: W, visual: 'pickaxe_of_mild_industry',
@@ -526,19 +526,19 @@ export const ITEM_LIST: Def[] = [
   // Rares, levels 7–9
   {
     id: 'backup_backup_dagger', name: 'Backup Backup Dagger', slot: 'offHand', rarity: 'rare', level: 7, classes: R, visual: 'backup_backup_dagger',
-    description: 'For when the backup dagger needs a backup.', stats: { damage: 3, critChance: 0.03 }, attributes: { dex: 2 },
+    description: 'For when the backup dagger needs a backup.', stats: { damage: 2, critChance: 0.02 }, attributes: { dex: 2 },
   },
   {
     id: 'quiver_of_mostly_dynamite', name: 'Quiver of Mostly Dynamite', slot: 'offHand', rarity: 'rare', level: 7, classes: G, visual: 'quiver_of_mostly_dynamite',
-    description: 'Some of them are arrows.', stats: { damage: 2, attackSpeed: 0.06 }, attributes: { dex: 2 },
+    description: 'Some of them are arrows.', stats: { damage: 2, attackSpeed: 0.05 }, attributes: { dex: 2 },
   },
   {
     id: 'foremans_clipboard', name: "Foreman's Clipboard", slot: 'offHand', rarity: 'rare', level: 7, classes: Z, visual: 'foremans_clipboard',
-    description: 'Every spell needs a form. This one has all the forms.', stats: { hp: 15, critChance: 0.03 }, attributes: { int: 2, vit: 1 },
+    description: 'Every spell needs a form. This one has all the forms.', stats: { hp: 22, critChance: 0.04 }, attributes: { int: 3, vit: 1 },
   },
   {
     id: 'night_shift_signet', name: 'Night Shift Signet', slot: 'ring', rarity: 'rare', level: 7,
-    description: 'Awarded for showing up. At night.', stats: { critChance: 0.03, attackSpeed: 0.03 }, attributes: { str: 1, dex: 1, int: 1 },
+    description: 'Awarded for showing up. At night.', stats: { critChance: 0.04, attackSpeed: 0.04 }, attributes: { str: 1, dex: 1, int: 1 },
   },
   {
     id: 'union_approved_pickaxe', name: 'Union-Approved Pickaxe', slot: 'mainHand', rarity: 'rare', level: 8, classes: W, visual: 'union_approved_pickaxe',
@@ -558,37 +558,37 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'mine_cart_lid', name: 'Mine Cart Lid', slot: 'offHand', rarity: 'rare', level: 8, classes: W, visual: 'mine_cart_lid',
-    description: 'The cart is still looking for it.', stats: { armor: 10, block: 0.16, hp: 15 },
+    description: 'The cart is still looking for it.', stats: { armor: 9, block: 0.15, hp: 14 },
   },
   {
     id: 'hi_vis_vest', name: 'Hi-Vis Vest of Safety', slot: 'chest', rarity: 'rare', level: 8, visual: 'hi_vis_vest',
-    description: 'Every enemy can see you now. That was the idea?', stats: { armor: 14, hp: 30, dodge: 0.02 }, attributes: { vit: 2 },
+    description: 'Every enemy can see you now. That was the idea?', stats: { armor: 11, hp: 23, dodge: 0.02 }, attributes: { vit: 2 },
   },
   {
     id: 'lamp_helmet_of_foresight', name: 'Lamp Helmet of Foresight', slot: 'head', rarity: 'rare', level: 9, visual: 'lamp_helmet_of_foresight',
-    description: 'Sees about four feet into the future.', stats: { armor: 9, hp: 20, dodge: 0.02 }, attributes: { dex: 2 },
+    description: 'Sees about four feet into the future.', stats: { armor: 8, hp: 17, dodge: 0.02 }, attributes: { dex: 2 },
   },
   {
     id: 'blast_proof_mittens', name: 'Blast-Proof Mittens', slot: 'hands', rarity: 'rare', level: 9,
-    description: 'Tested extensively by an intern.', stats: { armor: 8, hp: 20 }, attributes: { vit: 2, int: 1 },
+    description: 'Tested extensively by an intern.', stats: { armor: 6, hp: 16 }, attributes: { vit: 2, int: 1 },
   },
   {
     id: 'steel_toe_boots', name: 'Steel-Toe Boots', slot: 'feet', rarity: 'rare', level: 9, visual: 'steel_toe_boots',
-    description: 'Drop a rock on them. Go on.', stats: { armor: 10, hp: 20 }, attributes: { vit: 2, str: 1 },
+    description: 'Drop a rock on them. Go on.', stats: { armor: 7, hp: 15 }, attributes: { vit: 1, str: 1 },
   },
   // Grubbert's own
   {
     id: 'grubberts_lunchbox', name: "Grubbert's Lunchbox", slot: 'offHand', rarity: 'rare', level: 8, tag: 'boss', visual: 'grubberts_lunchbox',
-    description: 'Labelled "THE KING\'S. DO NOT EAT." Somebody did.', stats: { hp: 25 }, attributes: { vit: 2, luk: 1 },
+    description: 'Labelled "THE KING\'S. DO NOT EAT." Somebody did.', stats: { hp: 35 }, attributes: { vit: 3, luk: 1 },
   },
   {
     id: 'grubberts_golden_tooth', name: "Grubbert's Golden Tooth", slot: 'amulet', rarity: 'epic', level: 8, tag: 'boss',
-    description: 'Apparently, dental insurance was part of the benefits package.', stats: { critChance: 0.03 }, attributes: { luk: 3, vit: 2 },
+    description: 'Apparently, dental insurance was part of the benefits package.', stats: { critChance: 0.02 }, attributes: { luk: 2, vit: 2 },
     passive: { name: 'Dental Plan', text: '+6% max HP.', percents: { hpPct: 0.06 } },
   },
   {
     id: 'grubberts_ermine_cloak', name: "Grubbert's Ermine Cloak", slot: 'chest', rarity: 'epic', level: 9, tag: 'boss', visual: 'grubberts_ermine_cloak',
-    description: 'Real ermine. Probably. Smells like rat.', stats: { armor: 14, hp: 35 }, attributes: { vit: 2, luk: 2 },
+    description: 'Real ermine. Probably. Smells like rat.', stats: { armor: 10, hp: 26 }, attributes: { vit: 1, luk: 1 },
     passive: { name: 'Royal Allowance', text: '+10% gold.', percents: { goldPct: 0.1 } },
   },
 
@@ -596,15 +596,15 @@ export const ITEM_LIST: Def[] = [
   // Commons
   {
     id: 'bandits_bandana', name: "Bandit's Bandana", slot: 'head', rarity: 'common', level: 11, visual: 'rogue_bandana',
-    description: 'Hides your face. Not your accent.', stats: { armor: 6, hp: 10, dodge: 0.02 }, attributes: { dex: 2 },
+    description: 'Hides your face. Not your accent.', stats: { armor: 7, hp: 11, dodge: 0.02 }, attributes: { dex: 2 },
   },
   {
     id: 'moth_eaten_wolf_pelt', name: 'Moth-Eaten Wolf Pelt', slot: 'chest', rarity: 'common', level: 11, visual: 'woodland_jerkin',
-    description: 'The moths got there first. Then the wolf. Then you.', stats: { armor: 12, hp: 25 },
+    description: 'The moths got there first. Then the wolf. Then you.', stats: { armor: 14, hp: 28 },
   },
   {
     id: 'muddy_hunting_boots', name: 'Muddy Hunting Boots', slot: 'feet', rarity: 'common', level: 11, visual: 'dusty_work_boots',
-    description: 'Half of the forest floor comes with them.', stats: { armor: 7, dodge: 0.02 },
+    description: 'Half of the forest floor comes with them.', stats: { armor: 11, dodge: 0.03 },
   },
   {
     id: 'foragers_hatchet', name: "Forager's Hatchet", slot: 'mainHand', rarity: 'common', level: 12, classes: W, visual: 'rusty_shortsword',
@@ -613,19 +613,19 @@ export const ITEM_LIST: Def[] = [
   // Uncommons
   {
     id: 'boar_tusk_buckler', name: 'Boar-Tusk Buckler', slot: 'offHand', rarity: 'uncommon', level: 13, classes: W, visual: 'plank_shield',
-    description: 'The boar wants it back.', stats: { armor: 12, block: 0.15, hp: 15 },
+    description: 'The boar wants it back.', stats: { armor: 12, block: 0.16, hp: 16 },
   },
   {
     id: 'cutpurses_gloves', name: "Cutpurse's Gloves", slot: 'hands', rarity: 'uncommon', level: 12,
-    description: "Several of the fingers are someone else's.", stats: { armor: 6, critChance: 0.03 }, attributes: { dex: 2 },
+    description: "Several of the fingers are someone else's.", stats: { armor: 10, critChance: 0.05 }, attributes: { dex: 3 },
   },
   {
     id: 'spare_dagger_not_yours', name: 'Spare Dagger (Not Yours)', slot: 'offHand', rarity: 'uncommon', level: 12, classes: R, visual: 'rusty_dagger_off',
-    description: "Found in your boot. You don't own that boot.", stats: { damage: 3, critChance: 0.03, attackSpeed: 0.04 },
+    description: "Found in your boot. You don't own that boot.", stats: { damage: 2, critChance: 0.02, attackSpeed: 0.03 },
   },
   {
     id: 'ring_of_questionable_ownership', name: 'Ring of Questionable Ownership', slot: 'ring', rarity: 'uncommon', level: 13,
-    description: 'It was like this when I found it.', stats: { critChance: 0.03 }, attributes: { luk: 2 },
+    description: 'It was like this when I found it.', stats: { hp: 15, critChance: 0.04 }, attributes: { luk: 3 },
     passive: { name: 'Finders Keepers', text: '+5% gold.', percents: { goldPct: 0.05 } },
   },
   {
@@ -634,7 +634,7 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'mushroom_cap_hood', name: 'Mushroom Cap Hood', slot: 'head', rarity: 'uncommon', level: 14, visual: 'ranger_hood',
-    description: 'Smells earthy. Hums at night.', stats: { armor: 8, hp: 20 }, attributes: { int: 2 },
+    description: 'Smells earthy. Hums at night.', stats: { armor: 10, hp: 26 }, attributes: { int: 3 },
   },
   {
     id: 'woodcutters_axe', name: "Woodcutter's Axe", slot: 'mainHand', rarity: 'uncommon', level: 14, classes: W, visual: 'pickaxe_of_mild_industry',
@@ -655,7 +655,7 @@ export const ITEM_LIST: Def[] = [
   // Rares
   {
     id: 'alphas_fang_necklace', name: "Alpha's Fang Necklace", slot: 'amulet', rarity: 'rare', level: 15,
-    description: 'Still slightly growly.', stats: { critChance: 0.04 }, attributes: { str: 1, dex: 1 },
+    description: 'Still slightly growly.', stats: { critChance: 0.06 }, attributes: { str: 1, dex: 1 },
     passive: { name: 'Top Dog', text: '+6% damage.', percents: { damagePct: 0.06 } },
   },
   {
@@ -665,7 +665,7 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'razorback_greaves', name: 'Razorback Greaves', slot: 'feet', rarity: 'rare', level: 16, visual: 'tin_greaves',
-    description: 'Bristly on the inside, sadly.', stats: { armor: 14, hp: 30 }, attributes: { vit: 2 },
+    description: 'Bristly on the inside, sadly.', stats: { armor: 12, hp: 25 }, attributes: { vit: 2 },
   },
   {
     id: 'staff_of_eminent_domain', name: 'Staff of Eminent Domain', slot: 'mainHand', rarity: 'rare', level: 16, classes: Z, visual: 'divining_rod',
@@ -684,50 +684,50 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'druids_moss_robe', name: "Druid's Moss Robe", slot: 'chest', rarity: 'rare', level: 17, visual: 'apprentice_robe',
-    description: "Waterproof, if you're a frog.", stats: { armor: 16, hp: 40 }, attributes: { int: 3, vit: 1 },
+    description: "Waterproof, if you're a frog.", stats: { armor: 21, hp: 52 }, attributes: { int: 4, vit: 1 },
   },
   {
     id: 'tome_of_forest_law', name: 'Tome of Forest Law', slot: 'offHand', rarity: 'rare', level: 17, classes: Z, visual: 'dog_eared_spellbook',
-    description: 'Every page just says "no".', stats: { hp: 20, critChance: 0.03 }, attributes: { int: 3 },
+    description: 'Every page just says "no".', stats: { hp: 50, critChance: 0.06 }, attributes: { int: 5 },
     passive: { name: 'By the Book', text: 'Frost Nova freezes 0.5s longer.', ability: { ability: 'frost_nova', stunMs: 500 } },
   },
   {
     id: 'quiver_of_borrowed_arrows', name: 'Quiver of Borrowed Arrows', slot: 'offHand', rarity: 'rare', level: 17, classes: G, visual: 'quiver_of_mostly_arrows',
-    description: 'Each arrow is signed by someone else.', stats: { damage: 3, attackSpeed: 0.07 }, attributes: { dex: 3 },
+    description: 'Each arrow is signed by someone else.', stats: { damage: 4, attackSpeed: 0.09 }, attributes: { dex: 4 },
   },
   {
     id: 'gauntlets_of_firm_repossession', name: 'Gauntlets of Firm Repossession', slot: 'hands', rarity: 'rare', level: 18,
-    description: 'They come for what is owed.', stats: { armor: 12, hp: 25 }, attributes: { str: 3, vit: 1 },
+    description: 'They come for what is owed.', stats: { armor: 12, hp: 26 }, attributes: { str: 3, vit: 1 },
   },
   {
     id: 'helm_of_the_unpaid_hedge_knight', name: 'Helm of the Unpaid Hedge Knight', slot: 'head', rarity: 'rare', level: 19, visual: 'goblin_supervisor_helmet',
-    description: "He'll be back for it once he's paid.", stats: { armor: 15, hp: 35 }, attributes: { vit: 3 },
+    description: "He'll be back for it once he's paid.", stats: { armor: 14, hp: 34 }, attributes: { vit: 3 },
   },
   // The Tax Collector's own
   {
     id: 'ink_stained_gloves', name: 'Ink-Stained Gloves', slot: 'hands', rarity: 'rare', level: 17, tag: 'boss',
-    description: 'Every finger has signed something regrettable.', stats: { armor: 10, critChance: 0.03 }, attributes: { int: 2, luk: 2 },
+    description: 'Every finger has signed something regrettable.', stats: { armor: 14, critChance: 0.04 }, attributes: { int: 3, luk: 3 },
     passive: { name: 'Paper Cuts', text: '+8% gold.', percents: { goldPct: 0.08 } },
   },
   {
     id: 'pendant_of_compound_interest', name: 'Pendant of Compound Interest', slot: 'amulet', rarity: 'epic', level: 18, tag: 'boss',
-    description: 'It grows slowly. Then all at once.', stats: { hp: 25, critChance: 0.03 }, attributes: { luk: 3, vit: 2 },
+    description: 'It grows slowly. Then all at once.', stats: { hp: 32, critChance: 0.04 }, attributes: { luk: 4, vit: 3 },
     passive: { name: 'It Adds Up', text: '+10% XP.', percents: { xpPct: 0.1 } },
   },
   {
     id: 'collectors_feathered_hat', name: "The Collector's Feathered Hat", slot: 'head', rarity: 'epic', level: 18, tag: 'boss', visual: 'wizard_hat',
-    description: 'The feather is from a very expensive bird.', stats: { armor: 14, hp: 30 }, attributes: { int: 3, luk: 2 },
+    description: 'The feather is from a very expensive bird.', stats: { armor: 14, hp: 29 }, attributes: { int: 3, luk: 2 },
     passive: { name: 'Paperwork, Faster', text: 'Abilities recharge 8% faster.', percents: { cooldownPct: 0.08 } },
   },
   {
     id: 'coat_of_many_pockets', name: 'Coat of Many Pockets', slot: 'chest', rarity: 'epic', level: 19, tag: 'boss', visual: 'grubberts_ermine_cloak',
-    description: "Most of the pockets are full of other people's money.", stats: { armor: 22, hp: 45 }, attributes: { vit: 3, luk: 2 },
+    description: "Most of the pockets are full of other people's money.", stats: { armor: 21, hp: 43 }, attributes: { vit: 3, luk: 2 },
     passive: { name: 'Deep Pockets', text: 'Start every fight with a barrier of 10% of your max HP.', fight: { startBarrier: 0.1 } },
   },
   {
     id: 'ring_of_absolute_exemption', name: 'The Ring of Absolute Exemption', slot: 'ring', rarity: 'legendary', level: 19, tag: 'boss',
     description: 'Whoever wears it pays nothing. Ever.', flavor: 'Not even attention.',
-    stats: { hp: 30, critChance: 0.05 }, attributes: { str: 2, dex: 2, int: 2, luk: 4 },
+    stats: { hp: 27, critChance: 0.04 }, attributes: { str: 2, dex: 2, int: 2, luk: 4 },
     passive: { name: 'Exempt', text: "The first harmful effect in each fight doesn't apply.", fight: { statusWard: 1 } },
   },
 ];

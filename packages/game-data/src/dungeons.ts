@@ -2,7 +2,7 @@ import { createRng } from '@slightly-heroic/combat';
 import type { EnemyKey, HeroClass } from './combatants.js';
 import type { Attributes, StatBonuses } from './items.js';
 import { momentChoices, type SceneBuff, type SceneChoice, type SceneEnd, type SceneFind, type SceneLogEntry, type SceneMoment, type SceneResult, type SceneScript } from './scenes.js';
-import { canUse, FOREST_POOLS, MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type LootDrop, type LootRoll } from './rewards.js';
+import { canUse, FOREST_POOLS, MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type FoeStrength, type LootDrop, type LootRoll } from './rewards.js';
 import { goldPerFatigue, xpPerFatigue } from './tavern.js';
 
 /**
@@ -153,6 +153,8 @@ export interface DungeonDef {
   verdicts?: Record<VerdictTone, string>;
   /** Run flags its events can set, and what each changes in later fights (docs/darkwood-spec.md §5). */
   flags?: Record<string, RunFlagDef>;
+  /** Tunes every foe here (health and damage multipliers), keeping the room levels players see. */
+  foeStrength?: FoeStrength;
 }
 
 /** A run flag: set by an event's outcome (`SceneResult.flag`), it lasts the rest of the run. */
@@ -836,6 +838,9 @@ const DARKWOOD_FOREST: DungeonDef = {
   name: 'The Darkwood Forest',
   emoji: '🌲',
   levels: [11, 20],
+  // Tuned on the player population (balance.ts, darkwood-spec §11): with this, 22% clear at 14, half at 16,
+  // 90% at 18. Damage rather than health: tougher foes lengthen fights, which favours crowd control.
+  foeStrength: { hp: 1, damage: 1.28 },
   blurb: 'The trees are dark. The bandits are darker. The paperwork is darkest.',
   enemyFamily: 'Wolves, boars, bandits',
   bossName: 'The Tax Collector',
@@ -1001,6 +1006,7 @@ export function dungeonEncounter(d: DungeonDef, roomId: string, intro = false, f
     loot: `${d.key}:${room.kind}`,
     ...(room.kind === 'boss' ? { boss: true } : {}),
     ...(tweaks.length ? { tweaks } : {}),
+    ...(d.foeStrength ? { strength: d.foeStrength } : {}),
   };
 }
 

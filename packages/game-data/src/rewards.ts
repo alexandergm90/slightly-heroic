@@ -167,6 +167,14 @@ export interface Encounter {
   boss?: boolean;
   /** Changes from the run's flags. */
   tweaks?: EnemyTweak[];
+  /** The dungeon's tuning of its foes' health and damage (1 = as their level gives). */
+  strength?: FoeStrength;
+}
+
+/** Multipliers on a dungeon's foes (their summons too), for tuning a dungeon without moving its levels. */
+export interface FoeStrength {
+  hp: number;
+  damage: number;
 }
 
 /** Elites and mini-bosses: a base enemy with more health and damage, and its own name. */
@@ -231,9 +239,29 @@ export function encounterSetup(
     combatants: [
       { ...hero, id: 'hero', team: 'hero' },
       ...encounter.enemies.map((x) =>
-        (encounter.tweaks ?? []).filter((t) => t.enemy === x.key).reduce(tweaked, enemySpecAt(x.key, x.id, encounter.level, x.rank, x.name)),
+        strengthened(
+          (encounter.tweaks ?? []).filter((t) => t.enemy === x.key).reduce(tweaked, enemySpecAt(x.key, x.id, encounter.level, x.rank, x.name)),
+          encounter.strength,
+        ),
       ),
     ],
+  };
+}
+
+/** An enemy spec with its dungeon's strength applied (to its summons as well). */
+export function strengthened(spec: CombatantSpec, s: FoeStrength | undefined): CombatantSpec {
+  if (!s) return spec;
+  const scale = <T extends { maxHp: number; damageMin: number; damageMax: number }>(x: T): T => ({
+    ...x,
+    maxHp: Math.round(x.maxHp * s.hp),
+    damageMin: Math.round(x.damageMin * s.damage),
+    damageMax: Math.round(x.damageMax * s.damage),
+  });
+  const special = (x: SpecialSpec): SpecialSpec => (x.summon ? { ...x, summon: scale(x.summon) } : x);
+  return {
+    ...scale(spec),
+    ...(spec.special ? { special: special(spec.special) } : {}),
+    ...(spec.specials ? { specials: spec.specials.map(special) } : {}),
   };
 }
 

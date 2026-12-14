@@ -1008,8 +1008,8 @@ export const ENEMIES = {
     key: 'tax_collector',
     rig: 'tax_collector',
     name: 'The Tax Collector',
-    // Tuned with all four mechanics (progression.test.ts, darkwood-spec §9): at the recommended level 18
-    // about 99% of ordinarily geared heroes clear the run, every class above 85%.
+    // Tuned with all four mechanics (darkwood-spec §9 and §11). The Forest's foeStrength scales his
+    // damage further; progression.test.ts holds the whole run to the clear-chance targets.
     maxHp: 850,
     damageMin: 13,
     damageMax: 17,
