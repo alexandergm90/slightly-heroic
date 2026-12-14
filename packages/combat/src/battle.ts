@@ -15,7 +15,7 @@ import type {
   SummonSpec,
   Team,
 } from './types.js';
-import { DOT_STATUSES, MAX_POISON_STACKS } from './types.js';
+import { BUFF_STATUSES, DOT_STATUSES, MAX_POISON_STACKS } from './types.js';
 
 const DEFAULT_OPENING_DELAY_MS = 800;
 const DEFAULT_MAX_DURATION_MS = 5 * 60 * 1000;
@@ -30,6 +30,8 @@ const DEFAULT_HIT_INTERVAL_MS = 160;
 const DEFAULT_PIERCE_MULTIPLIER = 0.7;
 const BLIND_MISS_CHANCE = 0.7;
 const CHILL_SLOW = 1.5;
+/** Default `specialGapMs`: a phase special waits this long after the last special landed. */
+const DEFAULT_SPECIAL_GAP_MS = 3000;
 /** Shared ability cooldown: after an ability's last hit, the next ability waits this long (no three-at-once pile-ups). */
 export const ABILITY_GAP_MS = 750;
 /** Buff strength when a spec leaves `percent` out. */
@@ -77,6 +79,8 @@ interface Status {
   percent?: number;
   /** Poison stacks (tick damage is per stack). */
   stacks?: number;
+  /** Put there by a passive (`onStart`, `onLowHp`): a dispel leaves it. */
+  fromPassive?: boolean;
 }
 
 interface Fighter {
@@ -99,6 +103,12 @@ interface Fighter {
   specialTurn: number;
   /** `once` specials already used. */
   specialsUsed: Set<string>;
+  /** When its last special landed (for `specialGapMs`). */
+  lastSpecialAt: number;
+  /** `fizzleFirst` specials that have fizzled already. */
+  fizzled: Set<string>;
+  /** Harmful effects its ward (`statusWard`) will still stop. */
+  wardLeft: number;
   /** A summon's summoner: it leaves when they die. */
   ownerId?: string;
   statuses: Map<StatusId, Status>;
@@ -170,6 +180,9 @@ export class Battle {
       specials,
       specialTurn: 0,
       specialsUsed: new Set<string>(),
+      lastSpecialAt: -Infinity,
+      fizzled: new Set<string>(),
+      wardLeft: (spec.passives ?? []).reduce((sum, ps) => sum + (ps.statusWard ?? 0), 0),
       statuses: new Map(),
       expiresAt: Infinity,
       taunt: false,
@@ -202,7 +215,9 @@ export class Battle {
       targetId: this.heroTargetId,
       autoAbilities: this.auto,
     });
-    for (const f of this.fighters) for (const ps of this.passives(f)) for (const st of ps.onStart ?? []) this.applyStatus(f, f, st);
+    for (const f of this.fighters) for (const ps of this.passives(f)) for (const st of ps.onStart ?? []) this.applyStatus(f, f, st, true);
+    // A fighter that starts past a phase threshold goes into it right away.
+    for (const f of this.fighters) this.checkPhase(f);
   }
 
   // ── Public API ─────────────────────────────────────────────────────────
@@ -298,6 +313,8 @@ export class Battle {
       if (f.expiresAt !== Infinity) candidates.push({ at: f.expiresAt, prio: 1, index: f.index, run: () => this.despawn(f) });
       if (f.stunnedUntil > 0) {
         candidates.push({ at: f.stunnedUntil, prio: 1, index: f.index, run: () => this.endStun(f) });
+        // A phase transition goes ahead through a stun.
+        if (f.pending && isPhase(f.pending)) candidates.push({ at: f.pending.impactAt, prio: 2, index: f.index, run: () => this.resolve(f) });
         continue;
       }
       if (f.pending) {
@@ -347,7 +364,7 @@ export class Battle {
   private autoChoice(hero: Fighter): { id: string; at: number } | null {
     let best: { id: string; at: number } | null = null;
     const specialists = this.fighters.some((e) => e.alive && e.spec.team !== hero.spec.team && e.specials.length > 0);
-    const foes = this.fighters.filter((e) => e.alive && e.spec.team !== hero.spec.team && e.pending?.kind === 'special');
+    const foes = this.fighters.filter((e) => e.alive && e.spec.team !== hero.spec.team && isStoppable(e.pending));
     const charging = foes.length > 0;
     const incoming = foes.some((e) => e.pending!.targetId === hero.spec.id);
     for (const a of hero.spec.abilities ?? []) {
@@ -476,16 +493,32 @@ export class Battle {
     });
   }
 
-  /** The special to use next: a ready `once` special first, then the rotation (skipping phases not reached). */
+  /** Whether a special's phase has been reached and it isn't spent. */
+  private specialReady(f: Fighter, s: SpecialSpec): boolean {
+    return (s.belowHp === undefined || f.hp <= f.spec.maxHp * s.belowHp) && !f.specialsUsed.has(s.id);
+  }
+
+  /**
+   * The special to use next, by priority: a phase transition, then a ready `once` special
+   * (health-triggered), then the rotation (skipping phases not reached).
+   */
   private nextSpecial(f: Fighter): SpecialSpec | undefined {
-    const ready = (s: SpecialSpec) => (s.belowHp === undefined || f.hp <= f.spec.maxHp * s.belowHp) && !f.specialsUsed.has(s.id);
-    const once = f.specials.find((s) => s.once && ready(s));
+    const phase = f.specials.find((s) => s.phase && this.specialReady(f, s));
+    if (phase) return phase;
+    const once = f.specials.find((s) => s.once && this.specialReady(f, s));
     if (once) return once;
     for (let i = 0; i < f.specials.length; i++) {
       const s = f.specials[(f.specialTurn + i) % f.specials.length]!;
-      if (!s.once && ready(s)) return s;
+      if (!s.once && !s.phase && this.specialReady(f, s)) return s;
     }
     return undefined;
+  }
+
+  /** A phase whose threshold was just crossed starts soon: after the special gap, not the cooldown. */
+  private checkPhase(f: Fighter): void {
+    if (!f.alive || f.pending?.kind === 'special' || !f.specials.some((s) => s.phase && this.specialReady(f, s))) return;
+    const at = Math.max(this.now, f.lastSpecialAt + (f.spec.specialGapMs ?? DEFAULT_SPECIAL_GAP_MS));
+    if (at < f.specialNextAt) f.specialNextAt = at;
   }
 
   private startCharge(f: Fighter): void {
@@ -500,17 +533,17 @@ export class Battle {
       f.specialNextAt = this.now + special.cooldownMs;
       return;
     }
-    if (special.once) f.specialsUsed.add(special.id);
+    if (special.once || special.phase) f.specialsUsed.add(special.id);
     else f.specialTurn = (f.specials.indexOf(special) + 1) % f.specials.length;
     f.pending = {
       kind: 'special',
       actionId: special.id,
       targetId: target.spec.id,
       impactAt: this.now + special.chargeMs,
-      critical: false,
+      critical: special.dodgeable ? this.rng.chance(this.critChance(f, false)) : false,
       ability: special,
       hitIndex: 0,
-      hitsLeft: 0,
+      hitsLeft: (special.hits ?? 1) - 1,
     };
     f.specialNextAt = f.pending.impactAt + special.cooldownMs;
     f.nextAttackAt = Math.max(f.nextAttackAt, f.pending.impactAt + RECOVERY_MS * 2);
@@ -529,6 +562,16 @@ export class Battle {
     const p = f.pending!;
     f.pending = null;
     const effect = p.ability;
+
+    if (p.kind === 'special' && p.hitIndex === 0) {
+      f.lastSpecialAt = this.now;
+      const sp = effect as SpecialSpec;
+      if (sp.fizzleFirst && !f.fizzled.has(sp.id)) {
+        f.fizzled.add(sp.id);
+        this.emit({ type: 'FIZZLED', timestamp: this.now, sourceId: f.spec.id, specialId: sp.id, text: sp.fizzleFirst });
+        return;
+      }
+    }
 
     // Self-cast: heals, buffs, summons. No attack roll.
     if (effect && 'targetSelf' in effect && effect.targetSelf) {
@@ -563,7 +606,7 @@ export class Battle {
           ...p,
           targetId: next,
           impactAt: this.now + interval,
-          critical: (effect && 'alwaysCrit' in effect && !!effect.alwaysCrit) || this.rng.chance(this.critChance(f, true)),
+          critical: (effect && 'alwaysCrit' in effect && !!effect.alwaysCrit) || this.rng.chance(this.critChance(f, p.kind !== 'special')),
           hitIndex: p.hitIndex + 1,
           hitsLeft: p.hitsLeft - 1,
         };
@@ -577,6 +620,9 @@ export class Battle {
     const ability = p.kind === 'ability' ? (effect as AbilitySpec | undefined) : undefined;
     const base = p.kind === 'basic' ? (p.scale ?? 1) : p.kind === 'counter' ? (p.scale ?? 0) : (effect?.damageMultiplier ?? 0);
     const multiplier = base * scale;
+    if (effect?.dispel && p.hitIndex === 0) this.dispel(target, f);
+    const special = p.kind === 'special' ? (effect as SpecialSpec | undefined) : undefined;
+    const label = special?.hitLabels?.[p.hitIndex];
     let damage = 0;
     let dodged = false;
     let blocked = false;
@@ -588,8 +634,9 @@ export class Battle {
         dodged = true;
       } else if ((p.kind === 'basic' || p.kind === 'special') && f.statuses.has('blind') && this.rng.chance(BLIND_MISS_CHANCE)) {
         dodged = true;
-      } else if (p.kind === 'basic') {
-        // Only basic attacks can be dodged or blocked normally: abilities and specials are the big moments.
+      } else if (p.kind === 'basic' || special?.dodgeable) {
+        // Only basic attacks (and specials made of many small hits) can be dodged or blocked normally:
+        // abilities and specials are the big moments.
         dodged = this.rng.chance(target.spec.dodgeChance ?? 0);
         blocked = !dodged && this.rng.chance(target.spec.blockChance ?? 0);
       }
@@ -631,6 +678,7 @@ export class Battle {
       targetHp: target.hp,
       ...(p.hitIndex > 0 || p.hitsLeft > 0 ? { hitIndex: p.hitIndex } : {}),
       ...(absorbed > 0 ? { absorbed } : {}),
+      ...(label ? { label } : {}),
     });
     if (saved) this.spendFatal(target, saved);
     if (target.statuses.has('barrier') && (target.statuses.get('barrier')!.absorb ?? 0) <= 0) this.endStatus(target, 'barrier', 'broken');
@@ -758,12 +806,14 @@ export class Battle {
   }
 
   private checkLowHp(f: Fighter): void {
-    if (f.lowHpDone || !f.alive) return;
+    if (!f.alive) return;
+    this.checkPhase(f);
+    if (f.lowHpDone) return;
     for (const ps of this.passives(f)) {
       if (!ps.onLowHp || f.hp > f.spec.maxHp * ps.onLowHp.belowHp) continue;
       f.lowHpDone = true;
       if (ps.onLowHp.name) this.emit({ type: 'PHASE', timestamp: this.now, sourceId: f.spec.id, name: ps.onLowHp.name });
-      for (const st of ps.onLowHp.statuses) this.applyStatus(f, f, st);
+      for (const st of ps.onLowHp.statuses) this.applyStatus(f, f, st, true);
     }
   }
 
@@ -805,7 +855,22 @@ export class Battle {
 
   // ── Statuses & summons ─────────────────────────────────────────────────
 
-  private applyStatus(target: Fighter, source: Fighter, spec: StatusSpec): void {
+  /** A ward stops the next harmful effect from an enemy, if it has any left. */
+  private warded(target: Fighter, source: Fighter, effect: StatusId | 'dispel'): boolean {
+    if (target.wardLeft <= 0 || source.spec.team === target.spec.team) return false;
+    target.wardLeft--;
+    this.emit({ type: 'WARDED', timestamp: this.now, targetId: target.spec.id, sourceId: source.spec.id, effect });
+    return true;
+  }
+
+  /** Strips the temporary buffs (see AbilityEffect.dispel). */
+  private dispel(target: Fighter, source: Fighter): void {
+    if (!target.alive || this.warded(target, source, 'dispel')) return;
+    for (const [id, st] of [...target.statuses]) if (BUFF_STATUSES.includes(id) && !st.fromPassive) this.endStatus(target, id, 'dispelled');
+  }
+
+  private applyStatus(target: Fighter, source: Fighter, spec: StatusSpec, fromPassive = false): void {
+    if (!BUFF_STATUSES.includes(spec.id) && this.warded(target, source, spec.id)) return;
     let durationMs = spec.durationMs;
     const dot = DOT_STATUSES.includes(spec.id);
     let tick = 0;
@@ -823,6 +888,7 @@ export class Battle {
     const st: Status = existing ?? { until, sourceId: source.spec.id };
     st.until = until;
     st.sourceId = source.spec.id;
+    st.fromPassive = fromPassive;
     let amount: number | undefined;
     if (dot) {
       st.tickDamage = tick;
@@ -877,7 +943,7 @@ export class Battle {
     else this.checkLowHp(f);
   }
 
-  private endStatus(f: Fighter, id: StatusId, reason: 'expired' | 'broken' | 'consumed'): void {
+  private endStatus(f: Fighter, id: StatusId, reason: 'expired' | 'broken' | 'consumed' | 'dispelled'): void {
     if (!f.statuses.delete(id)) return;
     this.emit({ type: 'STATUS_ENDED', timestamp: this.now, targetId: f.spec.id, status: id, reason });
   }
@@ -916,6 +982,9 @@ export class Battle {
       specials: [],
       specialTurn: 0,
       specialsUsed: new Set<string>(),
+      lastSpecialAt: -Infinity,
+      fizzled: new Set<string>(),
+      wardLeft: 0,
       ownerId: owner.spec.id,
       statuses: new Map(),
       expiresAt: this.now + summon.durationMs,
@@ -952,7 +1021,8 @@ export class Battle {
 
   private stun(target: Fighter, source: Fighter, ms: number): void {
     const until = this.now + Math.round(ms * (1 - (target.spec.stunResist ?? 0)));
-    if (target.pending) {
+    // A phase transition can't be stopped: the fighter is stunned, the charge carries on.
+    if (target.pending && !isPhase(target.pending)) {
       const p = target.pending;
       target.pending = null;
       this.emit({ type: 'INTERRUPTED', timestamp: this.now, sourceId: target.spec.id, kind: p.kind, actionId: p.actionId });
@@ -960,9 +1030,11 @@ export class Battle {
       if (p.kind === 'special' && p.ability) {
         const sp = p.ability as SpecialSpec;
         target.specialNextAt = until + sp.cooldownMs * 0.6;
-        // A cancelled once-only special (a summon) is tried again; a rotating one keeps its place.
-        if (sp.once) target.specialsUsed.delete(sp.id);
-        else target.specialTurn = Math.max(0, target.specials.indexOf(sp));
+        // A cancelled once-only special (a summon) is tried again, unless stopping it spends it (a heal);
+        // a rotating one keeps its place.
+        if (sp.once) {
+          if (!sp.consumedOnInterrupt) target.specialsUsed.delete(sp.id);
+        } else target.specialTurn = Math.max(0, target.specials.indexOf(sp));
       }
     }
     target.stunnedUntil = Math.max(target.stunnedUntil, until);
@@ -1020,7 +1092,7 @@ export class Battle {
   /** Stuns go to whoever is charging a special (that's what they're for); everything else to the target. */
   private abilityTarget(f: Fighter, ability: AbilitySpec): Fighter | undefined {
     if (ability.stunMs) {
-      const charging = this.fighters.find((e) => e.alive && e.spec.team !== f.spec.team && e.pending?.kind === 'special');
+      const charging = this.fighters.find((e) => e.alive && e.spec.team !== f.spec.team && isStoppable(e.pending));
       if (charging) return charging;
     }
     // Executes and the like go for an enemy they get their bonus against.
@@ -1046,6 +1118,16 @@ export class Battle {
   private emit(event: EventInput): void {
     this.log.push({ ...event, seq: this.seq++ } as CombatEvent);
   }
+}
+
+/** A charge that's a phase transition (a stun won't stop it). */
+function isPhase(p: Pending): boolean {
+  return p.kind === 'special' && !!(p.ability as SpecialSpec | undefined)?.phase;
+}
+
+/** A special being charged that a stun would stop. */
+function isStoppable(p: Pending | null): boolean {
+  return !!p && p.kind === 'special' && !isPhase(p);
 }
 
 /** A combatant's specials: `specials`, or the one `special`. */

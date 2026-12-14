@@ -110,3 +110,14 @@ test('back-mounted off-hands leave the fist free and clear when swapped or unequ
     assert.equal(swapped.offHand[0].part, 'items/mine_cart_lid');
   }
 });
+
+test('every enemy, and everything an enemy summons, has a rig to draw it with', async () => {
+  const { RIGS } = await import('../src/combat/rigs.ts');
+  const { ENEMIES } = await import('@slightly-heroic/game-data');
+  const missing = [];
+  for (const [key, t] of Object.entries(ENEMIES)) {
+    if (!RIGS[t.rig]) missing.push(`${key} → ${t.rig}`);
+    for (const s of t.specials ?? (t.special ? [t.special] : [])) if (s.summon && !RIGS[s.summon.rig]) missing.push(`${key}.${s.id} → ${s.summon.rig}`);
+  }
+  assert.deepEqual(missing, []);
+});

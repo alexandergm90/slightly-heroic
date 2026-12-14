@@ -68,6 +68,8 @@ export interface SceneResult {
   find?: SceneFind;
   /** Dungeon events: lasts the rest of the run. */
   buff?: SceneBuff;
+  /** Dungeon events: a run flag (one of the dungeon's `flags`), which can change later fights. */
+  flag?: string;
   /** The next moment, or… */
   next?: string;
   /** …how it ends. */

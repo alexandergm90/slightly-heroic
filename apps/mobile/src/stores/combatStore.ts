@@ -395,7 +395,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
       const def = DUNGEON_BY_KEY[res.run.dungeon];
       const room = res.run.rooms[res.run.room];
       if (!def || !room) throw new Error('Unknown dungeon room');
-      const encounter = dungeonEncounter(def, room.id, res.run.intro, res.run.foeLevels);
+      const encounter = dungeonEncounter(def, room.id, res.run.intro, res.run.foeLevels, res.run.flags.map((f) => f.id));
       const s = get();
       const run: EncounterRun = { encounter, battleId: res.battleId, heroSpec: res.hero as HeroStats['spec'], startAuto: s.auto, dungeon: res.run };
       // The intro run plays at normal speed so it can be followed; after that, 2× unless the player chose.

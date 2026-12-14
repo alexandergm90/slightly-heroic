@@ -7,6 +7,7 @@ import {
   DUNGEON_ROADMAP,
   DUNGEON_RUN,
   buffRef,
+  keepsRef,
   buffSummary,
   buffTemporary,
   canUse,
@@ -30,6 +31,7 @@ import {
   roomLevel,
   roomRewards,
   runBuffs,
+  runFlags,
   spendKey,
   tavernDay,
   type DungeonDef,
@@ -177,7 +179,7 @@ export class DungeonsService {
 
     const snap = battle.heroSpec as unknown as Snapshot;
     const replay = simulateBattle(
-      encounterSetup(dungeonEncounter(def, roomId, run.intro, run.foeLevels), snap.spec, battle.seed, { autoAbilities: input.autoAbilities !== false, actions }),
+      encounterSetup(dungeonEncounter(def, roomId, run.intro, run.foeLevels, runFlags(def, run.buffs)), snap.spec, battle.seed, { autoAbilities: input.autoAbilities !== false, actions }),
     );
     const won = replay.outcome === 'victory';
 
@@ -242,7 +244,7 @@ export class DungeonsService {
       const entry: SceneLogEntryDto = { moment: moment.id, choice: choice.id, success: roll.success };
       const nextLog = [...log, entry];
       const sceneLog = nextLog as unknown as Prisma.InputJsonValue;
-      const buffs = roll.result.buff ? [...run.buffs, buffRef(roomId, entry)] : run.buffs;
+      const buffs = keepsRef(roll.result) ? [...run.buffs, buffRef(roomId, entry)] : run.buffs;
       const { next, end } = roll.result;
 
       if (next) {
@@ -416,6 +418,7 @@ export class DungeonsService {
       retriesLeft: Math.max(0, DUNGEON_RUN.freeRetries - run.defeats),
       event: def && here?.event && run.status === 'active' ? this.eventOf(def, here, run, hero) : null,
       buffs: def ? runBuffs(def, run.buffs).map((b) => ({ label: b.label, summary: buffSummary(b) })) : [],
+      flags: def ? runFlags(def, run.buffs).map((id) => ({ id, label: def.flags![id]!.label })) : [],
     };
   }
 

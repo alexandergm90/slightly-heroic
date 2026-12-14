@@ -101,6 +101,12 @@ export interface AbilityEffect {
   summon?: SummonSpec;
   /** Always a critical hit. */
   alwaysCrit?: boolean;
+  /**
+   * Strips the target's temporary combat buffs before anything else lands: buff statuses applied
+   * during the fight by abilities, items or specials. Statuses from passives (`onStart`, `onLowHp`),
+   * gear stats and run blessings stay.
+   */
+  dispel?: boolean;
   /** Ignores this share (0..1) of the target's armour. */
   armorPierce?: number;
   /** Extra damage multiplier against targets that are low on health, stunned, or have one of `statuses`. */
@@ -148,6 +154,8 @@ export interface PassiveSpec {
   dotBoost?: { status: StatusId; durationMultiplier: number; damageMultiplier: number };
   /** Extra crit chance on abilities. */
   abilityCritChance?: number;
+  /** The first this-many harmful effects from enemies (debuffs, damage over time, a dispel) don't apply. */
+  statusWard?: number;
 }
 
 export interface AbilitySpec extends AbilityEffect {
@@ -189,6 +197,19 @@ export interface SpecialSpec extends AbilityEffect {
   belowHp?: number;
   /** At most once per fight (an interrupted cast comes back). */
   once?: boolean;
+  /**
+   * A phase transition: once, starts as soon as its `belowHp` is reached (after the fighter's
+   * special gap), goes before every other special, and a stun can't cancel it.
+   */
+  phase?: boolean;
+  /** An interrupted `once` special is spent instead of coming back (a heal stunned away). */
+  consumedOnInterrupt?: boolean;
+  /** Each hit can be dodged and blocked like a basic attack, and can crit. */
+  dodgeable?: boolean;
+  /** A floater per hit, in order ("Road tax", "Equipment tax", …). The engine passes them on. */
+  hitLabels?: string[];
+  /** The first cast fizzles when it lands (nothing happens) and this is said instead. */
+  fizzleFirst?: string;
 }
 
 /** Static stats for one combatant entering a battle. */
@@ -216,6 +237,8 @@ export interface CombatantSpec {
   damageReduction?: number;
   /** 0..1: stuns on this combatant are this much shorter (bosses). */
   stunResist?: number;
+  /** A phase special starts no sooner than this after the last special landed. Default 3000. */
+  specialGapMs?: number;
   passives?: PassiveSpec[];
   abilities?: AbilitySpec[];
   special?: SpecialSpec;
@@ -319,6 +342,8 @@ export interface AttackEvent extends BaseEvent {
   hitIndex?: number;
   /** Damage soaked by a barrier (not included in `damage`). */
   absorbed?: number;
+  /** The special's floater for this hit (`hitLabels`). */
+  label?: string;
 }
 
 export interface HealEvent extends BaseEvent {
@@ -391,8 +416,8 @@ export interface StatusEndedEvent extends BaseEvent {
   type: 'STATUS_ENDED';
   targetId: string;
   status: StatusId;
-  /** `broken`: a barrier was used up. `consumed`: detonated. */
-  reason: 'expired' | 'broken' | 'consumed';
+  /** `broken`: a barrier was used up. `consumed`: detonated. `dispelled`: stripped by an enemy. */
+  reason: 'expired' | 'broken' | 'consumed' | 'dispelled';
 }
 
 export interface SummonedEvent extends BaseEvent {
@@ -408,6 +433,22 @@ export interface PhaseEvent extends BaseEvent {
   type: 'PHASE';
   sourceId: string;
   name: string;
+}
+
+/** A ward (`statusWard`) stopped a harmful effect: a status, or a dispel. */
+export interface WardedEvent extends BaseEvent {
+  type: 'WARDED';
+  targetId: string;
+  sourceId: string;
+  effect: StatusId | 'dispel';
+}
+
+/** A special landed and did nothing (`fizzleFirst`), with what's said instead. */
+export interface FizzledEvent extends BaseEvent {
+  type: 'FIZZLED';
+  sourceId: string;
+  specialId: string;
+  text: string;
 }
 
 /** A summon's time ran out (it leaves; it didn't die). */
@@ -444,6 +485,8 @@ export type CombatEvent =
   | StatusEndedEvent
   | SummonedEvent
   | PhaseEvent
+  | WardedEvent
+  | FizzledEvent
   | DespawnedEvent
   | DeathEvent
   | BattleEndEvent;

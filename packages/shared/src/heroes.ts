@@ -406,6 +406,8 @@ export interface DungeonRunDto {
   event: DungeonEventDto | null;
   /** Blessings from events, for the rest of the run (already in the hero's fights). */
   buffs: { label: string; summary: string }[];
+  /** Run flags from events, which change later fights (game-data `runFlags`; pass the ids to dungeonEncounter). */
+  flags: { id: string; label: string }[];
 }
 
 /** Where an event room stands (scene ids come from game-data: the room's `event.script`). */

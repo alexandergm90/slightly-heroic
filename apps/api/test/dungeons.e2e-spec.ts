@@ -174,6 +174,12 @@ describe('Dungeons (e2e)', () => {
     const goldAfter = (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).gold;
     expect(goldAfter).toBe(goldBefore - wish.price + chose.result!.rewards!.gold);
     expect(chose.dungeons.run).toMatchObject({ room: 8, event: null, buffs: [{ label: 'Feeling Lucky', summary: '+4 LUK, +5% crit' }] });
+    expect(chose.dungeons.run!.flags).toEqual([]);
+    // A run flag (here: the intern befriended in Workers' Compensation) is stored as a ref like a blessing,
+    // and shows on the run for the client to build the same fights.
+    const stored = await prisma.dungeonRun.findFirstOrThrow({ where: { characterId: heroId, status: 'active' } });
+    await prisma.dungeonRun.update({ where: { id: stored.id }, data: { buffs: [...stored.buffs, 'compensation:claim:ask:1'] } });
+    expect((await dungeons.view(accountId, heroId)).run!.flags).toEqual([{ id: 'intern_befriended', label: 'Half the royal guard is on a break' }]);
 
     // The blessing is in the next fight's hero.
     const start = await dungeons.fight(accountId, heroId);

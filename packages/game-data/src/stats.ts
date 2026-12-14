@@ -1,4 +1,4 @@
-import type { AbilitySpec, CombatantSpec } from '@slightly-heroic/combat';
+import type { AbilitySpec, CombatantSpec, PassiveSpec } from '@slightly-heroic/combat';
 import { ABILITIES, ABILITY_UNLOCKS, activeLoadout, HERO_CLASSES, type HeroClass } from './combatants.js';
 import {
   ATTRIBUTES,
@@ -104,8 +104,33 @@ export const PER_POINT = {
 };
 
 export const CAPS = { crit: 0.6, dodge: 0.4, block: 0.5, damageReduction: 0.5, attackSpeed: 0.5, cooldown: 0.4 };
+/**
+ * Economy bonuses from gear, summed over every item, stop here (docs/darkwood-spec.md §6): they
+ * never stop being useful, so old economy gear mustn't outlive its level. Luck, the class passive
+ * and run blessings come on top.
+ */
+export const GEAR_CAPS = { goldPct: 0.5, xpPct: 0.3, cooldownPct: 0.25 } as const;
+
+/** The gear's economy percentages after GEAR_CAPS, and what the caps cut off (for the sheet). */
+export function gearPercents(items: readonly ItemDef[]): { pct: Required<PassivePercents>; over: Partial<Record<keyof typeof GEAR_CAPS, number>> } {
+  const pct: Required<PassivePercents> = { damagePct: 0, hpPct: 0, goldPct: 0, xpPct: 0, cooldownPct: 0 };
+  for (const item of items) {
+    const p = item.passive?.percents;
+    if (p) for (const k of Object.keys(pct) as (keyof PassivePercents)[]) pct[k] += p[k] ?? 0;
+  }
+  const over: Partial<Record<keyof typeof GEAR_CAPS, number>> = {};
+  for (const k of Object.keys(GEAR_CAPS) as (keyof typeof GEAR_CAPS)[]) {
+    if (pct[k] > GEAR_CAPS[k]) {
+      over[k] = r3(pct[k] - GEAR_CAPS[k]);
+      pct[k] = GEAR_CAPS[k];
+    }
+  }
+  return { pct, over };
+}
 /** Defense → damage reduction: armor / (armor + ARMOR_K). */
 export const ARMOR_K = 100;
+/** A status meant to last the whole fight. */
+const FIGHT_LONG_MS = 10 * 60 * 1000;
 /** Bare hands, if the main hand is empty. */
 export const FISTS = { min: 2, max: 4 };
 
@@ -188,15 +213,11 @@ function combatFrom(build: HeroBuild, total: Attributes, items: ItemDef[]): Comb
   const prog = CLASS_PROGRESSION[build.cls];
   const tmpl = HERO_CLASSES[build.cls];
   const gear: Required<StatBonuses> = { hp: 0, armor: 0, damage: 0, critChance: 0, critDamage: 0, dodge: 0, block: 0, attackSpeed: 0 };
-  const pct: Required<PassivePercents> = { damagePct: 0, hpPct: 0, goldPct: 0, xpPct: 0, cooldownPct: 0 };
+  const { pct } = gearPercents(items);
   const add = (s?: StatBonuses) => {
     if (s) for (const k of Object.keys(gear) as (keyof StatBonuses)[]) gear[k] += s[k] ?? 0;
   };
-  for (const item of items) {
-    add(item.stats);
-    const p = item.passive?.percents;
-    if (p) for (const k of Object.keys(pct) as (keyof PassivePercents)[]) pct[k] += p[k] ?? 0;
-  }
+  for (const item of items) add(item.stats);
   const passive = passiveOf(build);
   add(passive?.stats);
   if (passive?.percents) for (const k of Object.keys(pct) as (keyof PassivePercents)[]) pct[k] += passive.percents[k] ?? 0;
@@ -312,7 +333,19 @@ export function heroStats(build: HeroBuild): HeroStats {
     abilities: abilitiesFor(build, combat, items),
   };
   const passive = passiveOf(build);
-  if (passive?.engine) spec.passives = [{ id: passive.id, name: passive.name, ...passive.engine }];
+  const passives: PassiveSpec[] = passive?.engine ? [{ id: passive.id, name: passive.name, ...passive.engine }] : [];
+  // Gear effects that act in the fight (a starting barrier, a ward), as passives of their own.
+  for (const item of items) {
+    const f = item.passive?.fight;
+    if (!f) continue;
+    passives.push({
+      id: `item:${item.id}`,
+      name: item.passive!.name,
+      ...(f.startBarrier ? { onStart: [{ id: 'barrier', durationMs: FIGHT_LONG_MS, absorbPercent: f.startBarrier }] } : {}),
+      ...(f.statusWard ? { statusWard: f.statusWard } : {}),
+    });
+  }
+  if (passives.length) spec.passives = passives;
   return { attributes, combat, bare, spec };
 }
 

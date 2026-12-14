@@ -2,7 +2,7 @@ import { createRng } from '@slightly-heroic/combat';
 import type { EnemyKey, HeroClass } from './combatants.js';
 import type { Attributes, StatBonuses } from './items.js';
 import { momentChoices, type SceneBuff, type SceneChoice, type SceneEnd, type SceneFind, type SceneLogEntry, type SceneMoment, type SceneResult, type SceneScript } from './scenes.js';
-import { MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type LootDrop, type LootRoll } from './rewards.js';
+import { MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type LootDrop, type LootRoll } from './rewards.js';
 import { goldPerFatigue, xpPerFatigue } from './tavern.js';
 
 /**
@@ -139,6 +139,15 @@ export interface DungeonDef {
   loot?: DungeonLoot;
   /** What the overview says about the hero's level, in the region's own voice (see `levelVerdict`). */
   verdicts?: Record<VerdictTone, string>;
+  /** Run flags its events can set, and what each changes in later fights (docs/darkwood-spec.md §5). */
+  flags?: Record<string, RunFlagDef>;
+}
+
+/** A run flag: set by an event's outcome (`SceneResult.flag`), it lasts the rest of the run. */
+export interface RunFlagDef {
+  /** For the overview while it's active ("Your papers are in order"). */
+  label: string;
+  tweaks: EnemyTweak[];
 }
 
 /** How a hero's level compares with a dungeon's boss: deadly (5+ below) … trivial (5+ above). */
@@ -424,7 +433,12 @@ const MINE_EVENTS: DungeonRoom[] = [
                 id: 'ask',
                 label: 'Ask how the arm is',
                 check: { stat: 'luk', difficulty: 'easy' },
-                success: { text: 'Nobody ever asks. He drops the claim and gives you his lunch money.', find: { gold: 0.2 }, end: peace(1) },
+                success: {
+                  text: 'Nobody ever asks. He drops the claim, gives you his lunch money, and mentions that half the royal guard is on a break.',
+                  find: { gold: 0.2 },
+                  flag: 'intern_befriended',
+                  end: peace(1),
+                },
                 failure: { text: 'He shows you. It is the arm he hits people with.', end: fight(0) },
               },
             ],
@@ -449,6 +463,13 @@ const ABANDONED_MINE: DungeonDef = {
     fair: 'A fair fight. Grubbert hates those.',
     easy: 'Grubbert has requested additional security.',
     trivial: "At this point, it's workplace harassment.",
+  },
+  flags: {
+    // Workers' Compensation: be kind to the intern and he lets slip that the guard is short-staffed.
+    intern_befriended: {
+      label: 'Half the royal guard is on a break',
+      tweaks: [{ enemy: 'king_grubbert', fewerSummons: { special: 'call_the_guards', by: 1 } }],
+    },
   },
   status: 'playable',
   rooms: [
@@ -594,9 +615,10 @@ export function roomLevel(d: DungeonDef, roomId: string, intro = false): number 
  * The fight in a room, in the shape encounterSetup takes. Encounter keys look like `dungeon:<dungeon>:<room>`.
  * `foeLevels`: an event that came to blows can make the foes angrier (+) or catch them off guard (-).
  */
-export function dungeonEncounter(d: DungeonDef, roomId: string, intro = false, foeLevels = 0): Encounter {
+export function dungeonEncounter(d: DungeonDef, roomId: string, intro = false, foeLevels = 0, flags: readonly string[] = []): Encounter {
   const room = dungeonRoom(d, roomId);
   if (!room) throw new Error(`No room ${roomId} in ${d.key}`);
+  const tweaks = flags.flatMap((f) => d.flags?.[f]?.tweaks ?? []).filter((t) => room.enemies.some((e) => e.key === t.enemy));
   return {
     key: `dungeon:${d.key}:${room.id}`,
     dungeon: d.key,
@@ -607,6 +629,7 @@ export function dungeonEncounter(d: DungeonDef, roomId: string, intro = false, f
     enemies: room.enemies,
     loot: `${d.key}:${room.kind}`,
     ...(room.kind === 'boss' ? { boss: true } : {}),
+    ...(tweaks.length ? { tweaks } : {}),
   };
 }
 
@@ -696,7 +719,10 @@ export function eventFinds(room: DungeonRoom, log: readonly SceneLogEntry[]): Re
   return out;
 }
 
-/** A run's buffs are stored as `<room>:<moment>:<choice>:<1|0>` (whether the check passed). */
+/**
+ * A run's buffs and flags are stored as refs to the outcomes that gave them,
+ * `<room>:<moment>:<choice>:<1|0>` (whether the check passed).
+ */
 export function buffRef(roomId: string, entry: SceneLogEntry): string {
   return `${roomId}:${entry.moment}:${entry.choice}:${entry.success === false ? 0 : 1}`;
 }
@@ -709,6 +735,23 @@ export function runBuffs(d: DungeonDef, refs: readonly string[]): SceneBuff[] {
     const buff = room && moment && choice ? eventResult(room, { moment, choice, success: ok === '0' ? false : null })?.buff : undefined;
     return buff ? [buff] : [];
   });
+}
+
+/** Whether an event outcome is worth a ref: it gives a buff or sets a flag. */
+export function keepsRef(result: SceneResult): boolean {
+  return !!(result.buff || result.flag);
+}
+
+/** The run flags behind a run's refs: only the dungeon's own, each once. */
+export function runFlags(d: DungeonDef, refs: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const ref of refs) {
+    const [roomId, moment, choice, ok] = ref.split(':');
+    const room = roomId ? dungeonRoom(d, roomId) : undefined;
+    const flag = room && moment && choice ? eventResult(room, { moment, choice, success: ok === '0' ? false : null })?.flag : undefined;
+    if (flag && d.flags?.[flag]) out.add(flag);
+  }
+  return [...out];
 }
 
 /** Buffs added up, in the shape HeroBuild.temporary takes. */

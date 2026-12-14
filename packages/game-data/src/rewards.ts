@@ -1,4 +1,4 @@
-import { createRng, type BattleSetup, type CombatantSpec, type Rng, type SpecialSpec } from '@slightly-heroic/combat';
+import { createRng, type BattleSetup, type CombatantSpec, type Rng, type SpecialSpec, type StatusSpec } from '@slightly-heroic/combat';
 import { ENEMIES, enemySpec, type EnemyKey, type HeroClass } from './combatants.js';
 import { ITEMS } from './items.js';
 
@@ -101,6 +101,20 @@ export const MINE_POOLS = { common: MINE_COMMON, uncommon: MINE_UNCOMMON, shiftU
 
 // ─── Encounters ─────────────────────────────────────────────────────────────
 
+/**
+ * A run flag's change to one kind of enemy in a fight (docs/darkwood-spec.md §5). Data only: the
+ * engine sees an ordinary enemy spec.
+ */
+export interface EnemyTweak {
+  enemy: EnemyKey;
+  /** The special's first cast fizzles, and this is said instead. */
+  fizzleFirst?: { special: string; text: string };
+  /** The special summons this many fewer. */
+  fewerSummons?: { special: string; by: number };
+  /** Statuses the enemy starts the fight with. */
+  onStart?: StatusSpec[];
+}
+
 export interface Encounter {
   key: string;
   dungeon: string;
@@ -113,6 +127,8 @@ export interface Encounter {
   enemies: EncounterEnemy[];
   loot: string;
   boss?: boolean;
+  /** Changes from the run's flags. */
+  tweaks?: EnemyTweak[];
 }
 
 /** Elites and mini-bosses: a base enemy with more health and damage, and its own name. */
@@ -174,7 +190,28 @@ export function encounterSetup(
   return {
     seed,
     ...opts,
-    combatants: [{ ...hero, id: 'hero', team: 'hero' }, ...encounter.enemies.map((x) => enemySpecAt(x.key, x.id, encounter.level, x.rank, x.name))],
+    combatants: [
+      { ...hero, id: 'hero', team: 'hero' },
+      ...encounter.enemies.map((x) =>
+        (encounter.tweaks ?? []).filter((t) => t.enemy === x.key).reduce(tweaked, enemySpecAt(x.key, x.id, encounter.level, x.rank, x.name)),
+      ),
+    ],
+  };
+}
+
+/** An enemy spec with one run-flag tweak applied. */
+export function tweaked(spec: CombatantSpec, t: EnemyTweak): CombatantSpec {
+  const each = (x: SpecialSpec): SpecialSpec => {
+    let y = x;
+    if (t.fizzleFirst?.special === x.id) y = { ...y, fizzleFirst: t.fizzleFirst.text };
+    if (t.fewerSummons?.special === x.id && y.summon) y = { ...y, summon: { ...y.summon, count: Math.max(0, (y.summon.count ?? 1) - t.fewerSummons.by) } };
+    return y;
+  };
+  return {
+    ...spec,
+    ...(spec.special ? { special: each(spec.special) } : {}),
+    ...(spec.specials ? { specials: spec.specials.map(each) } : {}),
+    ...(t.onStart?.length ? { passives: [...(spec.passives ?? []), { id: `flag:${t.enemy}`, name: 'Run flag', onStart: t.onStart }] } : {}),
   };
 }
 

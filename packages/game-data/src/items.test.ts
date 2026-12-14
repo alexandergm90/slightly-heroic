@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AWAITING_WORN_ART, DRAWN_SLOTS, ITEMS, WORN_ART, WORN_STAND_INS } from './items.js';
+import { AWAITING_WORN_ART, DRAWN_SLOTS, ITEMS, WORN_ART, WORN_STAND_INS, type ItemDef } from './items.js';
+import { GEAR_CAPS, gearPercents, heroStats } from './stats.js';
 
 const items = Object.values(ITEMS);
 const drawn = items.filter((i) => DRAWN_SLOTS.includes(i.slot));
@@ -28,5 +29,35 @@ describe('worn art', () => {
 
   it('gloves, rings and amulets are never given a drawing', () => {
     expect(items.filter((i) => !DRAWN_SLOTS.includes(i.slot) && i.visual).map((i) => i.id)).toEqual([]);
+  });
+});
+
+describe('economy caps and fight effects', () => {
+  const fake = (id: string, passive: ItemDef['passive'], slot: ItemDef['slot'] = 'ring'): ItemDef => ({ id, name: id, slot, rarity: 'epic', level: 1, description: '', passive });
+
+  it('caps the gear\'s gold, XP and cooldown percentages, and reports what was cut', () => {
+    const items = [
+      fake('a', { name: 'A', text: '', percents: { goldPct: 0.3, xpPct: 0.2, cooldownPct: 0.2, damagePct: 0.4 } }),
+      fake('b', { name: 'B', text: '', percents: { goldPct: 0.3, xpPct: 0.2, cooldownPct: 0.1 } }),
+    ];
+    const { pct, over } = gearPercents(items);
+    expect(pct).toMatchObject({ goldPct: GEAR_CAPS.goldPct, xpPct: GEAR_CAPS.xpPct, cooldownPct: GEAR_CAPS.cooldownPct, damagePct: 0.4 });
+    expect(over).toEqual({ goldPct: 0.1, xpPct: 0.1, cooldownPct: 0.05 });
+    expect(gearPercents([items[0]!]).over).toEqual({});
+  });
+
+  it('turns fight effects into hero passives: a starting barrier and a ward', () => {
+    const coat = fake('test_coat', { name: 'Deep Pockets', text: '', fight: { startBarrier: 0.1 } }, 'chest');
+    const ring = fake('test_ring', { name: 'Exempt', text: '', fight: { statusWard: 1 } });
+    Object.assign(ITEMS, { [coat.id]: coat, [ring.id]: ring });
+    try {
+      const { spec } = heroStats({ cls: 'warrior', level: 18, equipped: { chest: coat.id, ring: ring.id } });
+      const coatPassive = spec.passives?.find((p) => p.id === 'item:test_coat');
+      expect(coatPassive?.onStart).toEqual([expect.objectContaining({ id: 'barrier', absorbPercent: 0.1 })]);
+      expect(spec.passives?.find((p) => p.id === 'item:test_ring')?.statusWard).toBe(1);
+    } finally {
+      delete (ITEMS as Record<string, ItemDef>)[coat.id];
+      delete (ITEMS as Record<string, ItemDef>)[ring.id];
+    }
   });
 });

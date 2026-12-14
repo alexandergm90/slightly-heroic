@@ -57,6 +57,56 @@ Ten launch dungeons. Names are working titles; the humour is not.
 
 All ten are in `DUNGEON_ROADMAP` now, so the selection screen, level unlocks and later systems (Market stock, Smithy materials, achievements) can be written against the full list. Only the Mine has rooms; the rest are `planned`.
 
+### The master plan (decided 2026-12-14)
+
+Each dungeon teaches a different thing, has its own gear identity and its own joke, so the game isn't ten versions of the same office gag.
+
+| Dungeon | Main mechanic | Gear identity | Comedy | Rig families it adds |
+|---|---|---|---|---|
+| Abandoned Mine | interrupts, basic combat | foundational stats | corporate exploitation, unpaid interns | humanoid, small humanoid |
+| Darkwood Forest | buff removal, summons | economy, cooldowns | bureaucracy in the wilderness | **quadruped** |
+| Forgotten Crypt | resurrection, curses | lifesteal, regeneration | death as an administrative inconvenience: skeletons working past retirement, a necromancer's employment agency, a ghost whose haunting contract hasn't expired | **flying** |
+| Murky Marshes | poison, stacking effects | damage over time, resistance | a deeply dysfunctional ecosystem: a frog monarchy, slimes with career ambitions, inspectors investigating excessive swampiness | **blob** |
+| Ruined Keep | armour, blocking, formations | defence, counterattacks | nobility and incompetence: bought knighthoods, permanent renovations, a king who says the damage is intentional | |
+| Frostbite Peaks | slow, freeze, endurance | haste, crowd control | | **large humanoid** |
+| Sunken Pyramid | traps, illusions, curses | crits, evasion | | **crawler** |
+| Molten Depths | burning, escalating danger | raw damage, risk and reward | | |
+| Wizard's Mistake | unpredictable magic | ability modifications | | |
+| Dread Citadel | everything combined, multi-phase bosses | endgame builds and synergies | | |
+
+**Rig families.** Every family implements the same animation interface (`darkwood-spec.md` §8.3) and attachment points, so the combat view never knows how an enemy is built. Frogs, scarabs and yetis get their own families or variants, not a stretched quadruped. Serpentine (snakes, worms, tentacles) is optional.
+
+**Honest Gerald** turns up in every dungeon's events with worse stock and a more elaborate story for how he got there:
+
+| Dungeon | Gerald's shop |
+|---|---|
+| Abandoned Mine | Honest Gerald's Discount Gear |
+| Darkwood Forest | Honest Gerald's Forest Outlet |
+| Forgotten Crypt | Previously Owned Burial Goods |
+| Murky Marshes | Gerald's Waterproof Emporium |
+| Ruined Keep | Royal Liquidation Sale |
+| Frostbite Peaks | Gerald's Slightly Used Winterwear |
+| Sunken Pyramid | Definitely Not Stolen Antiquities |
+| Molten Depths | Fire Sale |
+| Wizard's Mistake | Gerald's Magical Mystery Merchandise |
+| Dread Citadel | Gerald's Going Out of Business Sale |
+
+**Event consequences**, one or two per dungeon, through run flags (`darkwood-spec.md` §5):
+
+| Dungeon | Consequence |
+|---|---|
+| Mine | helping the intern means one fewer Royal Guard |
+| Forest | tax exemption makes the first Audit fail |
+| Crypt | blessing a grave prevents a resurrection |
+| Marshes | finding an antidote reduces poison |
+| Keep | rescuing a knight gives a temporary ally |
+| Peaks | finding a torch reduces freezing |
+| Pyramid | reading an inscription reveals a boss weakness |
+
+**The rules every dungeon follows**, set by the Forest: the combat design rule (two answers per boss mechanic, a route for every class), real drop sources, a legendary with its own mechanic and bad-luck protection, the economy caps, the balance targets, and the content validator (`darkwood-spec.md` §3, §6–8).
+
+**Scale at the Mine's and Forest's density:** 100 rooms (150–200 room set-ups), 40–50 standard enemies, 30 elites, 10 mini-bosses, 10 bosses, 15–25 summons and special NPCs, about 300 items (10+ legendaries), about 60 events with 200–250 choices. Art: about 300 item icons, 220 worn designs, 60 event pictures, 100 portraits and 10 fight backgrounds.
+
 The Old Mine and Night Shift (two 5-room dungeons) merged into the Abandoned Mine; their encounters and the unlimited `POST /battles` route were removed in phase 3.
 
 ## 3. Room layout
@@ -244,3 +294,8 @@ Every change locks the hero row (same as the Tavern), and a finish pays exactly 
 | 9 | reward balance and the economy (Market, Smithy) | |
 
 Finish the Mine and build the Forest before mass-producing the other eight. The Forest will show whether anything about the Mine leaked into the engine. Once a dungeon is only config, enemies, art, loot and dialogue, the rest can follow.
+
+**Decided 2026-12-14: all ten dungeons get built now, in three stages.**
+1. **Infrastructure, with the Forest** (`darkwood-spec.md`): per-dungeon scenes, loot by source, rig families and the quadruped, humanoid enemy outfits, casting priority, dispel, run flags, new item effects, the content validator, the economy caps, legendary protection, and the balance simulations with the stricter targets (the Mine rebalanced to match).
+2. **Prove it with the Crypt**: flying enemies, undead, resurrection and healing reduction. If it's mostly config and art, the architecture works.
+3. **The other seven**, each in the same order: design document, enemies and abilities, rooms, events, items, simulations on placeholder art, art, visual integration, final balance. The full progression simulation runs after every new bracket.

@@ -91,6 +91,16 @@ export interface ItemPassive {
   text: string;
   percents?: PassivePercents;
   ability?: AbilityTweak;
+  /** Effects that act in the fight itself. */
+  fight?: ItemFightEffect;
+}
+
+/** An item effect the combat engine plays out (it becomes one of the hero's passives). */
+export interface ItemFightEffect {
+  /** Starts every fight with a barrier of this share of max HP (0..1). */
+  startBarrier?: number;
+  /** The first this-many harmful effects from enemies in each fight don't apply. */
+  statusWard?: number;
 }
 
 /**
@@ -215,7 +225,7 @@ const R = ['rogue'] as HeroClass[];
 const Z = ['wizard'] as HeroClass[];
 const G = ['ranger'] as HeroClass[];
 
-const ITEM_LIST: Def[] = [
+export const ITEM_LIST: Def[] = [
   // ─── Starter kits (level 1, common) ──────────────────────────────────────
   {
     id: 'saucepan_helmet', name: 'Saucepan Helmet', slot: 'head', rarity: 'common', level: 1, tag: 'starter', visual: 'saucepan_helmet',

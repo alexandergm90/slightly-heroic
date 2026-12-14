@@ -8,6 +8,8 @@ import {
   buffSummary,
   buffTemporary,
   dungeonCollection,
+  runFlags,
+  keepsRef,
   dungeonRoom,
   lootSources,
   eventChoices,
@@ -35,6 +37,7 @@ import {
   runBuffs,
   spendKey,
   STARTER_KITS,
+  type Encounter,
   type HeroClass,
 } from './index.js';
 
@@ -284,5 +287,49 @@ describe('level verdicts', () => {
     const tones = [1, 3, 4, 6, 7, 8, 9, 12, 13, 40].map((l) => levelVerdict(mine, l).tone);
     expect(tones).toEqual(['deadly', 'deadly', 'hard', 'hard', 'fair', 'fair', 'easy', 'easy', 'trivial', 'trivial']);
     expect(levelVerdict(mine, 13).text).toMatch(/harassment/);
+  });
+});
+
+describe('run flags', () => {
+  const mine = DUNGEON_BY_KEY.abandoned_mine!;
+  const befriended = 'compensation:claim:ask:1';
+
+  it('an event outcome with a flag is kept as a ref, and read back as the flag', () => {
+    expect(keepsRef({ text: '', flag: 'x' })).toBe(true);
+    expect(keepsRef({ text: '', buff: { label: 'b' } })).toBe(true);
+    expect(keepsRef({ text: '', find: { gold: 1 } })).toBe(false);
+    expect(runFlags(mine, [befriended])).toEqual(['intern_befriended']);
+    // A failed check, an outcome without a flag, and junk give nothing.
+    expect(runFlags(mine, ['compensation:claim:ask:0', 'compensation:claim:pay:1', 'nope:x:y:1'])).toEqual([]);
+    expect(runFlags(mine, [befriended, befriended])).toEqual(['intern_befriended']);
+  });
+
+  it('befriending the intern sends one fewer Royal Guard to the boss fight, and changes nothing else', () => {
+    const plain = dungeonEncounter(mine, 'grubbert');
+    const flagged = dungeonEncounter(mine, 'grubbert', false, 0, ['intern_befriended']);
+    expect(plain.tweaks).toBeUndefined();
+    expect(dungeonEncounter(mine, 'orientation', false, 0, ['intern_befriended']).tweaks).toBeUndefined();
+    const hero = heroStats({ cls: 'warrior', level: 20, equipped: {} }).spec;
+    const call = (e: Encounter) =>
+      encounterSetup(e, hero, 1).combatants.find((c) => c.id === 'grubbert')!.specials!.find((s) => s.id === 'call_the_guards')!.summon!.count;
+    expect(call(plain)).toBe(2);
+    expect(call(flagged)).toBe(1);
+    const guards = (e: Encounter) => simulateBattle(encounterSetup(e, hero, 3)).events.filter((x) => x.type === 'SUMMONED').length;
+    expect(guards(plain)).toBe(2);
+    expect(guards(flagged)).toBe(1);
+  });
+
+  it('every flag an event sets is defined by its dungeon, and every defined flag can be set', () => {
+    for (const d of DUNGEON_ROADMAP) {
+      const set = new Set<string>();
+      for (const slot of d.rooms ?? []) {
+        for (const room of [slot].flat()) {
+          for (const m of Object.values(room.event?.script.moments ?? {})) {
+            for (const c of m.choices) for (const r of [c.success, c.failure]) if (r?.flag) set.add(r.flag);
+          }
+        }
+      }
+      expect([...set].sort(), d.key).toEqual(Object.keys(d.flags ?? {}).sort());
+    }
   });
 });
