@@ -74,6 +74,8 @@ Each dungeon teaches a different thing, has its own gear identity and its own jo
 | Wizard's Mistake | unpredictable magic | ability modifications | | |
 | Dread Citadel | everything combined, multi-phase bosses | endgame builds and synergies | | |
 
+**Comedy.** The Mine, the Forest and the Crypt all lean on workplace and bureaucracy jokes. From the Marshes on, the humour spreads out: incompetent royalty, absurd religions, terrible wizards, questionable science, dysfunctional ecosystems and ridiculous military traditions. Otherwise the game becomes an RPG about middle management.
+
 **Rig families.** Every family implements the same animation interface (`darkwood-spec.md` §8.3) and attachment points, so the combat view never knows how an enemy is built. Frogs, scarabs and yetis get their own families or variants, not a stretched quadruped. Serpentine (snakes, worms, tentacles) is optional.
 
 **Honest Gerald** turns up in every dungeon's events with worse stock and a more elaborate story for how he got there:
@@ -297,5 +299,5 @@ Finish the Mine and build the Forest before mass-producing the other eight. The 
 
 **Decided 2026-12-14: all ten dungeons get built now, in three stages.**
 1. **Infrastructure, with the Forest** (`darkwood-spec.md`): per-dungeon scenes, loot by source, rig families and the quadruped, humanoid enemy outfits, casting priority, dispel, run flags, new item effects, the content validator, the economy caps, legendary protection, and the balance simulations with the stricter targets (the Mine rebalanced to match).
-2. **Prove it with the Crypt**: flying enemies, undead, resurrection and healing reduction. If it's mostly config and art, the architecture works.
+2. **Prove it with the Crypt**: flying enemies, undead, resurrection and healing reduction. If it's mostly config and art, the architecture works. Spec: `crypt-spec.md` (draft).
 3. **The other seven**, each in the same order: design document, enemies and abilities, rooms, events, items, simulations on placeholder art, art, visual integration, final balance. The full progression simulation runs after every new bracket.
