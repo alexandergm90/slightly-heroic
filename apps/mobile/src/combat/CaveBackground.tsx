@@ -52,6 +52,38 @@ function Mote({ i, width, height, clock }: Scene & { i: number }) {
   return <Circle cx={x} cy={y} r={1.1} transform={transform} color="#ffdb8780" />;
 }
 
+/** A spark off the lanterns, drifting up and fading. */
+function Ember({ i, width, height, clock }: Scene & { i: number }) {
+  const period = 4200 + i * 700;
+  const x0 = width * (0.2 + ((i * 0.317) % 0.6));
+  const p = useDerivedValue(() => ((clock.value + i * 1900) % period) / period);
+  const cx = useDerivedValue(() => x0 + 14 * Math.sin(p.value * 6 + i));
+  const cy = useDerivedValue(() => height * (0.82 - 0.6 * p.value));
+  const opacity = useDerivedValue(() => Math.sin(p.value * Math.PI) * 0.85);
+  return <Circle cx={cx} cy={cy} r={1.4} color="#ff9a3c" opacity={opacity} />;
+}
+
+/** Every so often the ceiling sheds a little: a few grains falling. */
+function DustFall({ width, height, clock }: Scene) {
+  const period = 9000;
+  const x = width * 0.63;
+  const p = useDerivedValue(() => (clock.value % period) / period);
+  const fall = useDerivedValue(() => Math.max(0, (p.value - 0.8) / 0.2));
+  const opacity = useDerivedValue(() => (fall.value > 0 ? 0.7 * (1 - fall.value) : 0));
+  return (
+    <Group opacity={opacity}>
+      {[0, 1, 2, 3, 4].map((k) => (
+        <DustGrain key={k} k={k} x={x} height={height} fall={fall} />
+      ))}
+    </Group>
+  );
+}
+
+function DustGrain({ k, x, height, fall }: { k: number; x: number; height: number; fall: SharedValue<number> }) {
+  const cy = useDerivedValue(() => 8 + fall.value * height * (0.35 + k * 0.08));
+  return <Circle cx={x + (k - 2) * 5} cy={cy} r={1 + (k % 2) * 0.5} color="#c9b49a" />;
+}
+
 export function CaveForeground({ width, height, clock }: Scene) {
   const x = 26;
   const p = useDerivedValue(() => (clock.value % 3200) / 3200);
@@ -65,6 +97,10 @@ export function CaveForeground({ width, height, clock }: Scene) {
       {[0, 1, 2, 3, 4, 5].map((i) => (
         <Mote key={i} {...{ i, width, height, clock }} />
       ))}
+      {[0, 1, 2, 3].map((i) => (
+        <Ember key={`e${i}`} {...{ i, width, height, clock }} />
+      ))}
+      <DustFall width={width} height={height} clock={clock} />
       {[-1, 1].map((side) => (
         <Group key={side} transform={[{ translateX: side === 1 ? 0 : width }, { scaleX: side }]}>
           <Path color="#16121e" path={svgPath('M-14 -12H85L57 7 47 5 38 18 34 15 26 45 18 27 9 32 -14 70Z')} />

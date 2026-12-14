@@ -6,26 +6,48 @@ import {
   DUNGEON_KEYS,
   DUNGEON_ROADMAP,
   DUNGEON_RUN,
+  buffRef,
+  buffSummary,
+  buffTemporary,
+  canUse,
+  checkChance,
+  choicePrice,
   dungeonCollection,
   dungeonEncounter,
   dungeonRoom,
   dungeonUnlockLevel,
   encounterEnemyNames,
   encounterSetup,
+  eventChoices,
+  eventFinds,
+  eventMoment,
   heroStats,
   isDungeonPlayable,
   keysNow,
   keyTimes,
   planRun,
+  rollChoice,
   roomLevel,
   roomRewards,
-  runLevel,
+  runBuffs,
   spendKey,
   tavernDay,
   type DungeonDef,
+  type DungeonRoom,
   type HeroClass,
+  type RoomPay,
+  type SceneLogEntry,
 } from '@slightly-heroic/game-data';
-import type { DungeonCardDto, DungeonFightStartDto, DungeonRoomResultDto, DungeonRunDto, DungeonsDto } from '@slightly-heroic/shared';
+import type {
+  DungeonCardDto,
+  DungeonChoiceDto,
+  DungeonEventDto,
+  DungeonFightStartDto,
+  DungeonRoomResultDto,
+  DungeonRunDto,
+  DungeonsDto,
+  SceneLogEntryDto,
+} from '@slightly-heroic/shared';
 import { toHeroDto, WORN } from '../characters/characters.service.js';
 import { cleanActions } from '../equipment/actions.js';
 import { grantRewards } from '../equipment/grant.js';
@@ -35,6 +57,8 @@ import type { Character, DungeonRun, Prisma } from '../generated/prisma/client.j
 import { PrismaService } from '../prisma/prisma.service.js';
 
 type Tx = Prisma.TransactionClient;
+/** A hero row with their worn items. */
+type HeroRow = Character & { items?: Parameters<typeof equippedOf>[0] };
 type HeroSpec = Omit<CombatantSpec, 'id' | 'team'>;
 /** Same shape as the other battles' snapshots. */
 interface Snapshot {
@@ -45,6 +69,8 @@ interface Snapshot {
 }
 
 const ENCOUNTER_PREFIX = 'dungeon:';
+/** An event room's scene once it has come to blows. */
+const FOUGHT = '!fight';
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
 /**
@@ -94,7 +120,7 @@ export class DungeonsService {
       }
       const seed = randomInt(1, 2 ** 31 - 1);
       await tx.dungeonRun.create({
-        data: { characterId: hero.id, dungeon: def.key, level: runLevel(def, char.level), intro, free: intro, rooms: planRun(def, seed, intro) },
+        data: { characterId: hero.id, dungeon: def.key, level: char.level, intro, free: intro, rooms: planRun(def, seed, intro) },
       });
       return this.dto(tx, hero.id);
     });
@@ -106,7 +132,7 @@ export class DungeonsService {
       await this.lock(tx, hero.id);
       const run = await this.mustBeActive(tx, hero.id);
       const { def, roomId } = this.current(run);
-      if (dungeonRoom(def, roomId)!.kind === 'treasure') throw new ConflictException(fail(409, 'treasure_room', 'Nothing to fight here. Open the chest.'));
+      if (dungeonRoom(def, roomId)!.event && run.scene !== FOUGHT) throw new ConflictException(fail(409, 'event_room', 'Decide what to do first.'));
 
       // An unfinished fight (left, or knocked out by another fight) is resumed as it was: same
       // seed, same hero. Only a real defeat earns a fresh fight, so leaving isn't a free reroll.
@@ -119,17 +145,17 @@ export class DungeonsService {
           await tx.battle.updateMany({ where: { characterId: hero.id, status: 'started', id: { not: open.id } }, data: { status: 'abandoned', finishedAt: new Date() } });
           await tx.battle.update({ where: { id: open.id }, data: { status: 'started', finishedAt: null } });
           const snap = open.heroSpec as unknown as Snapshot;
-          return { battleId: open.id, encounter, seed: open.seed, hero: snap.spec, run: this.toRun(run) };
+          return { battleId: open.id, encounter, seed: open.seed, hero: snap.spec, run: this.toRun(run, hero) };
         }
       }
-      // A new room, or a retry: the hero as they are now (gear may have changed).
-      const stats = heroStats({ cls: hero.heroClass as HeroClass, level: hero.level, equipped: equippedOf(hero.items), abilities: hero.abilities, passive: hero.passive });
-      const snapshot: Snapshot = { spec: stats.spec, cls: hero.heroClass as HeroClass, goldBonus: stats.combat.goldBonus, xpBonus: stats.combat.xpBonus };
+      // A new room, or a retry: the hero as they are now (gear may have changed), with the run's buffs.
+      const snapshot = this.snapshot(hero, def, run);
+      const stats = { spec: snapshot.spec };
       const seed = randomInt(1, 2 ** 31 - 1);
       await tx.battle.updateMany({ where: { characterId: hero.id, status: 'started' }, data: { status: 'abandoned', finishedAt: new Date() } });
       const battle = await tx.battle.create({ data: { characterId: hero.id, encounter, seed, heroSpec: snapshot as unknown as Prisma.InputJsonValue } });
       const updated = await tx.dungeonRun.update({ where: { id: run.id }, data: { battleId: battle.id } });
-      return { battleId: battle.id, encounter, seed, hero: stats.spec, run: this.toRun(updated) };
+      return { battleId: battle.id, encounter, seed, hero: stats.spec, run: this.toRun(updated, hero) };
     });
   }
 
@@ -151,7 +177,7 @@ export class DungeonsService {
 
     const snap = battle.heroSpec as unknown as Snapshot;
     const replay = simulateBattle(
-      encounterSetup(dungeonEncounter(def, roomId, run.level), snap.spec, battle.seed, { autoAbilities: input.autoAbilities !== false, actions }),
+      encounterSetup(dungeonEncounter(def, roomId, run.intro, run.foeLevels), snap.spec, battle.seed, { autoAbilities: input.autoAbilities !== false, actions }),
     );
     const won = replay.outcome === 'victory';
 
@@ -166,7 +192,10 @@ export class DungeonsService {
 
       let partial: Omit<DungeonRoomResultDto, 'levelBefore' | 'levelAfter' | 'dungeons'>;
       if (won) {
-        partial = { battleId: battle.id, outcome: replay.outcome, ...(await this.clearRoom(tx, run, def, roomId, seedFromString(battle.id), snap, battle.id)) };
+        // Finds from an event before it came to blows are paid too.
+        const room = dungeonRoom(def, roomId)!;
+        const extra: RoomPay = room.event ? { finds: eventFinds(room, this.logOf(run)) } : {};
+        partial = { battleId: battle.id, outcome: replay.outcome, ...(await this.clearRoom(tx, run, def, roomId, seedFromString(battle.id), snap, battle.id, extra)) };
       } else if (run.defeats + 1 <= DUNGEON_RUN.freeRetries) {
         await tx.dungeonRun.update({ where: { id: run.id }, data: { defeats: { increment: 1 } } });
         partial = { battleId: battle.id, outcome: replay.outcome, status: 'retry', rewards: null, chest: false, discovered: [] };
@@ -181,20 +210,66 @@ export class DungeonsService {
     });
   }
 
-  /** A treasure room: take what's in the chest and move on. */
-  async open(accountId: string, heroId: string): Promise<DungeonRoomResultDto> {
+  /**
+   * An event room: make a choice. Rolls its check (deterministic per run, room and choice), takes any
+   * price, and moves on: to the next moment, to a fight (`fight` then starts it), or to a peaceful
+   * ending that pays the room's rewards times the ending's share. A blessing lasts the rest of the run.
+   */
+  async choose(accountId: string, heroId: string, body: unknown): Promise<DungeonChoiceDto> {
     const hero = await this.inventory.hero(accountId, heroId);
+    const raw = (body as { choice?: unknown } | null)?.choice;
+    const choiceId = typeof raw === 'string' ? raw : '';
     return this.prisma.$transaction(async (tx) => {
       await this.lock(tx, hero.id);
       const run = await this.mustBeActive(tx, hero.id);
       const { def, roomId } = this.current(run);
-      if (dungeonRoom(def, roomId)!.kind !== 'treasure') throw new ConflictException(fail(409, 'not_treasure', 'There is a fight in the way.'));
+      const room = dungeonRoom(def, roomId)!;
+      if (!room.event) throw new ConflictException(fail(409, 'not_event', 'There is a fight in the way.'));
+      if (run.scene === FOUGHT) throw new ConflictException(fail(409, 'bad_choice', 'It has come to a fight. No more choices.'));
+      const log = this.logOf(run);
+      const moment = eventMoment(room, run.scene);
+      const choice = moment && eventChoices(room, moment, log).find((c) => c.id === choiceId);
+      if (!moment || !choice) throw new BadRequestException(fail(400, 'bad_choice', 'That is not one of the options.'));
+
       const char = await tx.character.findUniqueOrThrow({ where: { id: hero.id }, include: { items: { where: { equippedSlot: { not: null } } } } });
-      const stats = heroStats({ cls: char.heroClass as HeroClass, level: char.level, equipped: equippedOf(char.items), abilities: char.abilities, passive: char.passive });
-      const snap = { cls: char.heroClass as HeroClass, goldBonus: stats.combat.goldBonus, xpBonus: stats.combat.xpBonus };
-      const partial = await this.clearRoom(tx, run, def, roomId, seedFromString(`${run.id}:${run.room}`), snap, `dungeon:${run.id}`);
+      const price = choicePrice(choice, this.roomGold(def, run));
+      if (price > 0) {
+        const paid = await tx.character.updateMany({ where: { id: hero.id, gold: { gte: price } }, data: { gold: { decrement: price } } });
+        if (paid.count === 0) throw new ConflictException(fail(409, 'not_enough_gold', `That costs ${price} gold. You are short.`));
+      }
+      const snap = this.snapshot(char, def, run);
+      const roll = rollChoice(`${run.id}:${run.room}`, moment, choice, snap.attributes, char.level);
+      const entry: SceneLogEntryDto = { moment: moment.id, choice: choice.id, success: roll.success };
+      const nextLog = [...log, entry];
+      const sceneLog = nextLog as unknown as Prisma.InputJsonValue;
+      const buffs = roll.result.buff ? [...run.buffs, buffRef(roomId, entry)] : run.buffs;
+      const { next, end } = roll.result;
+
+      if (next) {
+        await tx.dungeonRun.update({ where: { id: run.id }, data: { scene: next, sceneLog, buffs } });
+        return { entry, end: 'next', result: null, dungeons: await this.dto(tx, hero.id) };
+      }
+      if (!end || end.kind === 'fight') {
+        await tx.dungeonRun.update({ where: { id: run.id }, data: { scene: FOUGHT, sceneLog, buffs, foeLevels: end?.foeLevels ?? 0 } });
+        return { entry, end: 'fight', result: null, dungeons: await this.dto(tx, hero.id) };
+      }
+
+      // Settled: the ending's share of the room's pay, finds on top.
+      const updated = await tx.dungeonRun.update({ where: { id: run.id }, data: { sceneLog, buffs } });
+      const extra: RoomPay = { pay: end.pay, finds: eventFinds(room, nextLog) };
+      const partial = await this.clearRoom(tx, updated, def, roomId, seedFromString(`${run.id}:${run.room}:event`), snap, `dungeon:${run.id}:${run.room}`, extra);
       const dungeons = await this.dto(tx, hero.id);
-      return { battleId: null, outcome: 'victory', ...partial, levelBefore: char.level, levelAfter: dungeons.hero.level, dungeons };
+      const result: DungeonRoomResultDto = {
+        battleId: null,
+        outcome: 'victory',
+        ...partial,
+        ending: entry,
+        buff: roll.result.buff?.label ?? null,
+        levelBefore: char.level,
+        levelAfter: dungeons.hero.level,
+        dungeons,
+      };
+      return { entry, end: 'peace', result, dungeons };
     });
   }
 
@@ -221,24 +296,75 @@ export class DungeonsService {
     seed: number,
     hero: Omit<Snapshot, 'spec'>,
     source: string,
+    extra: RoomPay = {},
   ): Promise<Pick<DungeonRoomResultDto, 'status' | 'rewards' | 'chest' | 'discovered'>> {
     const today = tavernDay(this.now());
     const isBoss = dungeonRoom(def, roomId)!.kind === 'boss';
     const chestOpened = isBoss && (await tx.dungeonRun.count({ where: { characterId: run.characterId, dungeon: def.key, chestDay: today } })) > 0;
-    const rewards = roomRewards(def, roomId, run.level, seed, hero, isBoss && !chestOpened);
+    const rewards = roomRewards(def, roomId, run.intro, seed, hero, isBoss && !chestOpened, extra);
     const items = await grantRewards(tx, run.characterId, rewards, source, this.now());
 
+    // Every find is recorded (repeats too): the collection counts how often each item turned up.
     const char = await tx.character.findUniqueOrThrow({ where: { id: run.characterId }, select: { dungeonLoot: true } });
     const discovered = [...new Set(rewards.items)].filter((id) => !char.dungeonLoot.includes(id));
-    if (discovered.length) await tx.character.update({ where: { id: run.characterId }, data: { dungeonLoot: { push: discovered } } });
+    if (rewards.items.length) await tx.character.update({ where: { id: run.characterId }, data: { dungeonLoot: { push: rewards.items } } });
 
     const next = run.room + 1;
     const cleared = next >= run.rooms.length;
     await tx.dungeonRun.update({
       where: { id: run.id },
-      data: { room: next, battleId: null, ...(cleared ? { status: 'cleared', finishedAt: new Date() } : {}), ...(rewards.chest ? { chestDay: today } : {}) },
+      data: { room: next, battleId: null, scene: null, sceneLog: [], foeLevels: 0, ...(cleared ? { status: 'cleared', finishedAt: new Date() } : {}), ...(rewards.chest ? { chestDay: today } : {}) },
     });
     return { status: cleared ? 'cleared' : 'next', rewards: { xp: rewards.xp, gold: rewards.gold, items }, chest: rewards.chest, discovered };
+  }
+
+  /** The hero as they fight now: gear, level, and the run's buffs. */
+  private snapshot(
+    hero: Pick<Character, 'heroClass' | 'level' | 'abilities' | 'passive'> & { items?: Parameters<typeof equippedOf>[0] },
+    def: DungeonDef,
+    run: DungeonRun,
+  ): Snapshot & { attributes: ReturnType<typeof heroStats>['attributes']['total'] } {
+    const cls = hero.heroClass as HeroClass;
+    const stats = heroStats({
+      cls,
+      level: hero.level,
+      equipped: equippedOf(hero.items),
+      abilities: hero.abilities,
+      passive: hero.passive,
+      temporary: buffTemporary(runBuffs(def, run.buffs)),
+    });
+    return { spec: stats.spec, cls, goldBonus: stats.combat.goldBonus, xpBonus: stats.combat.xpBonus, attributes: stats.attributes.total };
+  }
+
+  private logOf(run: DungeonRun): SceneLogEntry[] {
+    return Array.isArray(run.sceneLog) ? (run.sceneLog as unknown as SceneLogEntry[]) : [];
+  }
+
+  /** The current room's gold at full pay, before the hero's bonuses: what event prices and finds are shares of. */
+  private roomGold(def: DungeonDef, run: DungeonRun): number {
+    const roomId = run.rooms[run.room];
+    return roomId ? roomRewards(def, roomId, run.intro, seedFromString(`${run.id}:${run.room}:event`), { cls: 'warrior' }).gold : 0;
+  }
+
+  private eventOf(def: DungeonDef, room: DungeonRoom, run: DungeonRun, hero: HeroRow): DungeonEventDto {
+    const attributes = this.snapshot(hero, def, run).attributes;
+    const log = this.logOf(run);
+    const gold = this.roomGold(def, run);
+    const found = eventFinds(room, log);
+    const fought = run.scene === FOUGHT;
+    const moment = fought ? null : eventMoment(room, run.scene);
+    return {
+      moment: moment?.id ?? null,
+      choices: moment
+        ? eventChoices(room, moment, log).map((c) => {
+            const price = choicePrice(c, gold);
+            return { id: c.id, chance: c.check ? checkChance(c.check, attributes, hero.level) : null, price, affordable: hero.gold >= price };
+          })
+        : [],
+      log: log as SceneLogEntryDto[],
+      found: { gold: Math.round(found.gold * gold), gearChance: found.gear },
+      gold,
+    };
   }
 
   private async lock(tx: Tx, heroId: string): Promise<void> {
@@ -267,8 +393,9 @@ export class DungeonsService {
     return result as DungeonRoomResultDto;
   }
 
-  private toRun(run: DungeonRun): DungeonRunDto {
+  private toRun(run: DungeonRun, hero: HeroRow): DungeonRunDto {
     const def = DUNGEON_BY_KEY[run.dungeon];
+    const here = def && run.rooms[run.room] ? dungeonRoom(def, run.rooms[run.room]!) : undefined;
     return {
       id: run.id,
       dungeon: run.dungeon,
@@ -279,13 +406,16 @@ export class DungeonsService {
         ? run.rooms.flatMap((id) => {
             const room = dungeonRoom(def, id);
             if (!room) return [];
-            const enemies = room.enemies.length ? encounterEnemyNames(dungeonEncounter(def, id, run.level)) : [];
-            return [{ id, kind: room.kind, name: room.name, description: room.description, level: roomLevel(def, id, run.level), enemies }];
+            const enemies = room.enemies.length ? encounterEnemyNames(dungeonEncounter(def, id, run.intro)) : [];
+            return [{ id, kind: room.kind, name: room.name, description: room.description, level: roomLevel(def, id, run.intro), enemies }];
           })
         : [],
       room: run.room,
       defeats: run.defeats,
+      foeLevels: run.foeLevels,
       retriesLeft: Math.max(0, DUNGEON_RUN.freeRetries - run.defeats),
+      event: def && here?.event && run.status === 'active' ? this.eventOf(def, here, run, hero) : null,
+      buffs: def ? runBuffs(def, run.buffs).map((b) => ({ label: b.label, summary: buffSummary(b) })) : [],
     };
   }
 
@@ -307,7 +437,7 @@ export class DungeonsService {
       },
       introFree: runs.length === 0,
       dungeons: DUNGEON_ROADMAP.map((d) => this.card(d, hero, runs, chests)),
-      run: run ? this.toRun(run) : null,
+      run: run ? this.toRun(run, hero) : null,
       hero: toHeroDto(hero),
       serverTime: now.toISOString(),
     };
@@ -319,7 +449,8 @@ export class DungeonsService {
     runs: { dungeon: string; status: string; _count: { _all: number } }[],
     chests: { dungeon: string }[],
   ): DungeonCardDto {
-    const collection = dungeonCollection(d);
+    // Only what this hero's class can be given: drops skip the other classes' gear.
+    const collection = dungeonCollection(d).filter((id) => canUse(id, hero.heroClass as HeroClass));
     return {
       key: d.key,
       name: d.name,
@@ -333,7 +464,11 @@ export class DungeonsService {
       locked: hero.level < dungeonUnlockLevel(d),
       clears: runs.find((r) => r.dungeon === d.key && r.status === 'cleared')?._count._all ?? 0,
       chestReady: !chests.some((c) => c.dungeon === d.key),
-      loot: { found: collection.filter((id) => hero.dungeonLoot.includes(id)), total: collection.length },
+      loot: {
+        found: collection.filter((id) => hero.dungeonLoot.includes(id)),
+        total: collection.length,
+        counts: Object.fromEntries(collection.map((id) => [id, hero.dungeonLoot.filter((x) => x === id).length]).filter(([, n]) => (n as number) > 0)),
+      },
     };
   }
 }

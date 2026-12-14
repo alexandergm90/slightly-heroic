@@ -1,8 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { NineSlice } from '../../combat/NineSlice';
 import { DungeonCard, KeyBar } from '../../dungeons/ui';
-import { Page, Para, Row, Section } from '../../game/Page';
+import { Page, Para } from '../../game/Page';
 import { BREE, C } from '../../intro/palette';
 import { useDungeons } from '../../stores/dungeonStore';
 import { useHero } from '../../stores/heroStore';
@@ -25,7 +26,7 @@ export default function World() {
   );
 
   return (
-    <Page title="Dungeons">
+    <Page title="Dungeons" bare backdrop={require('../../../assets/art/dungeons/wood.webp')}>
       {d ? (
         <>
           <KeyBar keys={d.keys} introFree={d.introFree} />
@@ -40,7 +41,6 @@ export default function World() {
                 key={card.key}
                 card={card}
                 active={d.run?.dungeon === card.key}
-                keyCost={d.introFree ? '· free' : '🗝️ 1'}
                 onPress={() => router.push({ pathname: '/dungeon/[key]', params: { key: card.key } })}
               />
             ))}
@@ -51,13 +51,18 @@ export default function World() {
       ) : (
         <Para>Unrolling the map…</Para>
       )}
-      <Section>Elsewhere</Section>
-      <Row title="Practice yard" sub="Any class, any room, nothing counts" right="›" onPress={() => router.push('/combat')} />
-      <Para>The world map, with regions to gather in, opens here later.</Para>
+      <Pressable accessibilityRole="button" onPress={() => router.push('/combat')} style={({ pressed }) => [styles.yard, pressed && { opacity: 0.8 }]}>
+        <NineSlice name="cc_label" />
+        <Text style={styles.yardTitle}>Practice yard ›</Text>
+        <Text style={styles.yardSub}>Any class, any room, nothing counts</Text>
+      </Pressable>
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  note: { fontFamily: BREE, fontSize: 13.5, color: C.inkSoft, textAlign: 'center', fontStyle: 'italic' },
+  note: { fontFamily: BREE, fontSize: 13.5, color: '#f3d27a', textAlign: 'center', fontStyle: 'italic' },
+  yard: { paddingVertical: 10, paddingHorizontal: 16, alignItems: 'center', marginTop: 4 },
+  yardTitle: { fontFamily: BREE, fontSize: 16, color: C.ink },
+  yardSub: { fontFamily: BREE, fontSize: 12.5, color: C.muted },
 });

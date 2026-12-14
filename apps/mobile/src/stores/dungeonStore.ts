@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { DungeonRoomResultDto, DungeonsDto } from '@slightly-heroic/shared';
+import type { DungeonChoiceDto, DungeonRoomResultDto, DungeonsDto } from '@slightly-heroic/shared';
 import { api, ApiError, OfflineError } from '../api/client';
 import { useHero } from './heroStore';
 
@@ -15,12 +15,12 @@ interface DungeonState {
   busy: boolean;
   error: string | null;
   offset: number;
-  /** The last room result (a fight, or a treasure chest), shown until dismissed. */
+  /** The last room result (a fight, or an event settled without one), shown until dismissed. */
   result: DungeonRoomResultDto | null;
   load: (force?: boolean) => Promise<void>;
   enter: (dungeon: string) => Promise<boolean>;
-  /** Open the treasure room's chest. */
-  open: () => Promise<DungeonRoomResultDto | null>;
+  /** Make a choice in an event room. */
+  choose: (choice: string) => Promise<DungeonChoiceDto | null>;
   abandon: () => Promise<boolean>;
   /** Take an answer from elsewhere (a finished room fight). */
   apply: (d: DungeonsDto) => void;
@@ -77,13 +77,15 @@ export const useDungeons = create<DungeonState>((set, get) => {
       if (d) take(d);
       return !!d;
     },
-    async open() {
-      const r = await run((id) => api.dungeonOpen(id));
+    async choose(choice) {
+      const c = await run((id) => api.dungeonChoose(id, choice));
+      const r = c?.result;
+      if (c && !r) take(c.dungeons);
       if (r) {
         take(r.dungeons, { result: r });
         useHero.getState().applyBattleResult({
           battleId: '',
-          encounter: 'dungeon:treasure',
+          encounter: 'dungeon:event',
           outcome: 'victory',
           rewards: r.rewards,
           levelBefore: r.levelBefore,
@@ -91,7 +93,7 @@ export const useDungeons = create<DungeonState>((set, get) => {
           hero: r.dungeons.hero,
         });
       }
-      return r;
+      return c;
     },
     async abandon() {
       const d = await run((id) => api.dungeonAbandon(id));

@@ -134,8 +134,8 @@ export interface HeroErrorBody {
     | 'bad_dungeon'
     | 'run_active'
     | 'no_keys'
-    | 'treasure_room'
-    | 'not_treasure'
+    | 'event_room'
+    | 'not_event'
     | 'no_run'
     | 'stale_battle'
     | 'bad_run';
@@ -354,7 +354,7 @@ export interface TavernRetreatDto {
 // ─── Dungeons ───────────────────────────────────────────────────────────────
 
 /** Mirrors game-data RoomKind. */
-export type DungeonRoomKindDto = 'normal' | 'elite' | 'random' | 'miniboss' | 'treasure' | 'boss';
+export type DungeonRoomKindDto = 'normal' | 'elite' | 'random' | 'miniboss' | 'event' | 'boss';
 
 export interface DungeonCardDto {
   key: string;
@@ -373,8 +373,8 @@ export interface DungeonCardDto {
   clears: number;
   /** The boss's daily chest hasn't been opened today. */
   chestReady: boolean;
-  /** The loot collection: items found here at least once, of all it can drop. */
-  loot: { found: string[]; total: number };
+  /** The loot collection: items found here at least once, of all it can drop, and how often each was found. */
+  loot: { found: string[]; total: number; counts: Record<string, number> };
 }
 
 export interface DungeonRoomDto {
@@ -383,7 +383,7 @@ export interface DungeonRoomDto {
   name: string;
   description: string;
   level: number;
-  /** Enemy display names (empty for treasure rooms). */
+  /** Enemy display names (for an event: who you fight if it comes to that; may be empty). */
   enemies: string[];
 }
 
@@ -392,13 +392,41 @@ export interface DungeonRunDto {
   dungeon: string;
   /** active → cleared | failed | abandoned */
   status: 'active' | 'cleared' | 'failed' | 'abandoned';
+  /** The hero's level at entry (room levels are fixed; each room has its own). */
   level: number;
   intro: boolean;
   rooms: DungeonRoomDto[];
   /** Index of the room to play next (rooms.length once cleared). */
   room: number;
   defeats: number;
+  /** Added to the current room's level: an event that came to blows (game-data dungeonEncounter). */
+  foeLevels: number;
   retriesLeft: number;
+  /** The current room's event, when it is an event room. */
+  event: DungeonEventDto | null;
+  /** Blessings from events, for the rest of the run (already in the hero's fights). */
+  buffs: { label: string; summary: string }[];
+}
+
+/** Where an event room stands (scene ids come from game-data: the room's `event.script`). */
+export interface DungeonEventDto {
+  /** The moment the hero is at; null once it has come to a fight. */
+  moment: string | null;
+  choices: SceneChoiceDto[];
+  log: SceneLogEntryDto[];
+  /** Found so far: gold (as coins) and added gear chance, paid when the room is done. */
+  found: { gold: number; gearChance: number };
+  /** The room's gold at full pay, which finds and prices are shares of. */
+  gold: number;
+}
+
+/** POST /characters/:id/dungeons/choose */
+export interface DungeonChoiceDto {
+  entry: SceneLogEntryDto;
+  /** next: another moment. fight: it came to blows (start the fight). peace: settled, see result. */
+  end: 'next' | 'fight' | 'peace';
+  result: DungeonRoomResultDto | null;
+  dungeons: DungeonsDto;
 }
 
 /** GET /characters/:id/dungeons */
@@ -423,7 +451,7 @@ export interface DungeonFightStartDto<HeroSpec = Record<string, unknown>> extend
 
 /** POST /characters/:id/dungeons/fight/:battleId/finish and POST /characters/:id/dungeons/open */
 export interface DungeonRoomResultDto {
-  /** null for a treasure room. */
+  /** null for an event settled without a fight. */
   battleId: string | null;
   outcome: 'victory' | 'defeat' | 'timeout';
   /** next: on to the next room. cleared: that was the boss. retry: lost, may fight again. failed: the run is over. */
@@ -433,6 +461,10 @@ export interface DungeonRoomResultDto {
   chest: boolean;
   /** Items found here for the first time. */
   discovered: string[];
+  /** An event's last choice, when it ended the room. */
+  ending?: SceneLogEntryDto | null;
+  /** A blessing an event gave, by label. */
+  buff?: string | null;
   levelBefore: number;
   levelAfter: number;
   dungeons: DungeonsDto;

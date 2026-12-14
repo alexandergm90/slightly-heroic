@@ -362,6 +362,133 @@ const ITEM_LIST: Def[] = [
     description: 'One toot and every chicken in the valley takes it personally.', stats: { hp: 15 }, attributes: { dex: 2, luk: 2 },
     passive: { name: 'Chicken Lord', text: 'Fowl Play summons a chicken twice as tough.', ability: { ability: 'distracting_chicken', summonHpPct: 1 } },
   },
+  // ─── The Abandoned Mine's own (phase 6): every one tied to who drops it (dungeons.ts loot.enemies) ───
+  // Commons
+  {
+    id: 'rusty_shortsword', name: 'Rusty Shortsword', slot: 'mainHand', rarity: 'common', level: 2, classes: W,
+    description: 'Short, rusty, and technically a sword.', weapon: { min: 12, max: 17 }, attributes: { str: 1 },
+  },
+  {
+    id: 'cracked_mining_helmet', name: 'Cracked Mining Helmet', slot: 'head', rarity: 'common', level: 3,
+    description: 'The crack lets the ideas in.', stats: { armor: 4, hp: 6 },
+  },
+  {
+    id: 'dusty_work_boots', name: 'Dusty Work Boots', slot: 'feet', rarity: 'common', level: 2,
+    description: 'Previously worn by an intern. Previously worn out by an intern.', stats: { armor: 3 }, attributes: { vit: 1 },
+  },
+  {
+    id: 'lantern_of_mild_illumination', name: 'Lantern of Mild Illumination', slot: 'offHand', rarity: 'common', level: 2, classes: Z,
+    description: 'Lights up the room. Some of it.', stats: { hp: 5 }, attributes: { int: 1 },
+  },
+  // Uncommons, levels 5–7
+  {
+    id: 'rat_hide_boots', name: 'Rat-Hide Boots', slot: 'feet', rarity: 'uncommon', level: 5,
+    description: 'Still faintly squeaky.', stats: { armor: 5, dodge: 0.02 }, attributes: { dex: 2 },
+  },
+  {
+    id: 'reinforced_overalls', name: 'Reinforced Overalls', slot: 'chest', rarity: 'uncommon', level: 5,
+    description: 'The reinforcement is mostly patches of other overalls.', stats: { armor: 9, hp: 15 }, attributes: { vit: 1 },
+  },
+  {
+    id: 'ring_of_cheese_rind', name: 'Ring of Cheese Rind', slot: 'ring', rarity: 'uncommon', level: 5,
+    description: 'The rats wanted it back. You can tell.', stats: { hp: 10 }, attributes: { luk: 2 },
+  },
+  {
+    id: 'candle_hard_hat', name: 'Candle Hard Hat', slot: 'head', rarity: 'uncommon', level: 6,
+    description: 'Safety first. Fire second.', stats: { armor: 6, hp: 12 }, attributes: { int: 1 },
+  },
+  {
+    id: 'foremans_gloves', name: "Foreman's Gloves", slot: 'hands', rarity: 'uncommon', level: 6,
+    description: 'Never touched a pickaxe. Pointed at plenty.', stats: { armor: 6, hp: 10 }, attributes: { str: 1, vit: 1 },
+  },
+  {
+    id: 'union_pin', name: 'Union Pin', slot: 'amulet', rarity: 'uncommon', level: 6,
+    description: 'Local 404: Goblins Not Found.', stats: { hp: 15, armor: 2 }, attributes: { vit: 1 },
+  },
+  {
+    id: 'pickaxe_of_mild_industry', name: 'Pickaxe of Mild Industry', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: W,
+    description: 'Works hard. Hardly works.', weapon: { min: 17, max: 24 }, attributes: { str: 2 },
+  },
+  {
+    id: 'fuse_snipper', name: 'Fuse Snipper', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: R,
+    description: 'Cuts fuses. Usually in time.', weapon: { min: 11, max: 15 }, stats: { critChance: 0.02 }, attributes: { dex: 1 },
+  },
+  {
+    id: 'sling_of_questionable_aim', name: 'Sling of Questionable Aim', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: G,
+    description: 'It hits something every time. Not always the something you meant.', weapon: { min: 15, max: 21 }, attributes: { dex: 1 },
+  },
+  {
+    id: 'unlit_dynamite_wand', name: 'Unlit Dynamite (as a Wand)', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: Z,
+    description: 'Please do not light the wand.', weapon: { min: 17, max: 23 }, attributes: { int: 1 },
+  },
+  // Rares, levels 7–9
+  {
+    id: 'backup_backup_dagger', name: 'Backup Backup Dagger', slot: 'offHand', rarity: 'rare', level: 7, classes: R,
+    description: 'For when the backup dagger needs a backup.', stats: { damage: 3, critChance: 0.03 }, attributes: { dex: 2 },
+  },
+  {
+    id: 'quiver_of_mostly_dynamite', name: 'Quiver of Mostly Dynamite', slot: 'offHand', rarity: 'rare', level: 7, classes: G,
+    description: 'Some of them are arrows.', stats: { damage: 2, attackSpeed: 0.06 }, attributes: { dex: 2 },
+  },
+  {
+    id: 'foremans_clipboard', name: "Foreman's Clipboard", slot: 'offHand', rarity: 'rare', level: 7, classes: Z,
+    description: 'Every spell needs a form. This one has all the forms.', stats: { hp: 15, critChance: 0.03 }, attributes: { int: 2, vit: 1 },
+  },
+  {
+    id: 'night_shift_signet', name: 'Night Shift Signet', slot: 'ring', rarity: 'rare', level: 7,
+    description: 'Awarded for showing up. At night.', stats: { critChance: 0.03, attackSpeed: 0.03 }, attributes: { str: 1, dex: 1, int: 1 },
+  },
+  {
+    id: 'union_approved_pickaxe', name: 'Union-Approved Pickaxe', slot: 'mainHand', rarity: 'rare', level: 8, classes: W,
+    description: 'Certified for up to eight hours of swinging, with breaks.', weapon: { min: 21, max: 29 }, stats: { critChance: 0.02 }, attributes: { str: 2, vit: 1 },
+  },
+  {
+    id: 'rat_monarchs_toothpick', name: "Rat Monarch's Toothpick", slot: 'mainHand', rarity: 'rare', level: 8, classes: R,
+    description: 'Royal hygiene, sharpened.', weapon: { min: 14, max: 19 }, stats: { critDamage: 0.15 }, attributes: { dex: 2 },
+  },
+  {
+    id: 'divining_rod', name: 'Divining Rod (Points at Gold)', slot: 'mainHand', rarity: 'rare', level: 8, classes: Z,
+    description: 'Mostly points at your purse.', weapon: { min: 21, max: 28 }, stats: { critChance: 0.02 }, attributes: { int: 2, luk: 1 },
+  },
+  {
+    id: 'dynamite_tipped_longbow', name: 'Dynamite-Tipped Longbow', slot: 'mainHand', rarity: 'rare', level: 8, classes: G,
+    description: 'Ranged combat, with extra range.', weapon: { min: 19, max: 26 }, stats: { damage: 1 }, attributes: { dex: 2 },
+  },
+  {
+    id: 'mine_cart_lid', name: 'Mine Cart Lid', slot: 'offHand', rarity: 'rare', level: 8, classes: W,
+    description: 'The cart is still looking for it.', stats: { armor: 10, block: 0.16, hp: 15 },
+  },
+  {
+    id: 'hi_vis_vest', name: 'Hi-Vis Vest of Safety', slot: 'chest', rarity: 'rare', level: 8,
+    description: 'Every enemy can see you now. That was the idea?', stats: { armor: 14, hp: 30, dodge: 0.02 }, attributes: { vit: 2 },
+  },
+  {
+    id: 'lamp_helmet_of_foresight', name: 'Lamp Helmet of Foresight', slot: 'head', rarity: 'rare', level: 9,
+    description: 'Sees about four feet into the future.', stats: { armor: 9, hp: 20, dodge: 0.02 }, attributes: { dex: 2 },
+  },
+  {
+    id: 'blast_proof_mittens', name: 'Blast-Proof Mittens', slot: 'hands', rarity: 'rare', level: 9,
+    description: 'Tested extensively by an intern.', stats: { armor: 8, hp: 20 }, attributes: { vit: 2, int: 1 },
+  },
+  {
+    id: 'steel_toe_boots', name: 'Steel-Toe Boots', slot: 'feet', rarity: 'rare', level: 9,
+    description: 'Drop a rock on them. Go on.', stats: { armor: 10, hp: 20 }, attributes: { vit: 2, str: 1 },
+  },
+  // Grubbert's own
+  {
+    id: 'grubberts_lunchbox', name: "Grubbert's Lunchbox", slot: 'offHand', rarity: 'rare', level: 8, tag: 'boss',
+    description: 'Labelled "THE KING\'S. DO NOT EAT." Somebody did.', stats: { hp: 25 }, attributes: { vit: 2, luk: 1 },
+  },
+  {
+    id: 'grubberts_golden_tooth', name: "Grubbert's Golden Tooth", slot: 'amulet', rarity: 'epic', level: 8, tag: 'boss',
+    description: 'Apparently, dental insurance was part of the benefits package.', stats: { critChance: 0.03 }, attributes: { luk: 3, vit: 2 },
+    passive: { name: 'Dental Plan', text: '+6% max HP.', percents: { hpPct: 0.06 } },
+  },
+  {
+    id: 'grubberts_ermine_cloak', name: "Grubbert's Ermine Cloak", slot: 'chest', rarity: 'epic', level: 9, tag: 'boss',
+    description: 'Real ermine. Probably. Smells like rat.', stats: { armor: 14, hp: 35 }, attributes: { vit: 2, luk: 2 },
+    passive: { name: 'Royal Allowance', text: '+10% gold.', percents: { goldPct: 0.1 } },
+  },
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(

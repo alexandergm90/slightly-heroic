@@ -59,8 +59,10 @@ function Outlined({ color, outline }: { color: string; outline?: boolean }) {
 
 function ShapeView({ s }: { s: Shape }) {
   switch (s.kind) {
-    case 'image':
-      return <Sprite id={s.part} dx={s.dx} dy={s.dy} tint={s.tint} />;
+    case 'image': {
+      const sprite = <Sprite id={s.part} dx={s.dx} dy={s.dy} tint={s.tint} />;
+      return s.clip ? <Group clip={s.clip}>{sprite}</Group> : sprite;
+    }
     case 'rect':
       return (
         <RoundedRect x={s.x} y={s.y} width={s.w} height={s.h} r={s.r ?? 0}>
@@ -272,6 +274,62 @@ function StunStar({ index, clock, cx, cy }: { index: number; clock: SharedValue<
   );
 }
 
+/** Aim the rear sleeve at the fist painted on the miner's moving pickaxe. */
+function SupportingArm({ rig, arm, wrist }: {
+  rig: PuppetRig;
+  arm: SharedValue<{ rotate: number }[]>;
+  wrist: SharedValue<{ rotate: number }[]>;
+}) {
+  const grip = rig.rearGrip!;
+  const shoulder = rig.armFront.pivot;
+  const rear = rig.armBack.pivot;
+  const pose = useDerivedValue(() => {
+    const a = arm.value[0]!.rotate;
+    const b = a + wrist.value[0]!.rotate;
+    // Front shoulder to wrist (-6, -41), then wrist to rear grip.
+    const x = shoulder.x - rear.x + (-6 - shoulder.x) * Math.cos(a) + (41 + shoulder.y) * Math.sin(a)
+      + (grip.x + 6) * Math.cos(b) - (grip.y + 41) * Math.sin(b);
+    const y = shoulder.y - rear.y + (-6 - shoulder.x) * Math.sin(a) - (41 + shoulder.y) * Math.cos(a)
+      + (grip.x + 6) * Math.sin(b) + (grip.y + 41) * Math.cos(b);
+    const dx = grip.x - rear.x;
+    const dy = grip.y - rear.y;
+    return [
+      { rotate: Math.atan2(y, x) },
+      { scaleX: Math.hypot(x, y) / Math.hypot(dx, dy) },
+      { rotate: -Math.atan2(dy, dx) },
+    ];
+  });
+  return <Group origin={vec(rear.x, rear.y)} transform={pose}><BodyArt part={rig.armBack} /></Group>;
+}
+
+function RoyalCrown({ anim, rig, transform }: {
+  anim: PuppetAnim;
+  rig: PuppetRig;
+  transform: React.ComponentProps<typeof Group>['transform'];
+}) {
+  const worn = useDerivedValue(() => Number(anim.crownToss.value === 0));
+  const flying = useDerivedValue(() => Number(anim.crownToss.value > 0 && anim.crownToss.value < 1));
+  const flight = useDerivedValue(() => {
+    const t = anim.crownToss.value;
+    return [
+      { translateX: -66 * t },
+      { translateY: -110 - 46 * Math.sin(t * Math.PI) + 108 * t * t },
+      { rotate: -t * 10 },
+      { scale: 1.65 },
+    ];
+  });
+  return (
+    <>
+      <Group opacity={worn} origin={vec(0, -110)} transform={transform}>
+        <Shapes shapes={rig.headgear} />
+      </Group>
+      <Group opacity={flying} transform={flight}>
+        <Sprite id="characters/king_grubbert/crown_toss" tint={null} />
+      </Group>
+    </>
+  );
+}
+
 export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusFx }: PuppetProps) {
   const phase = rig.idlePhase;
   const place = buildPlacement(rig);
@@ -455,9 +513,13 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusF
             </Group>
             <Group origin={vec(0, hipY)} transform={upper}>
               <Group transform={place?.armBack}>
-                <PartGroup part={rig.armBack} rotation={armBack}>
-                  <Shapes shapes={rig.offHand} />
-                </PartGroup>
+                {rig.rearGrip ? (
+                  <SupportingArm rig={rig} arm={armFront} wrist={wrist} />
+                ) : (
+                  <PartGroup part={rig.armBack} rotation={armBack}>
+                    <Shapes shapes={rig.offHand} />
+                  </PartGroup>
+                )}
               </Group>
             </Group>
             <Group transform={place?.legFront}>
@@ -501,7 +563,9 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusF
                   <Shapes shapes={rig.deadEyes} />
                 </Group>
                 <HairLayer rig={rig} which="hairFront" />
-                {rig.headgear && (
+                {rig.tantrums && rig.fallback ? (
+                  <RoyalCrown anim={anim} rig={rig} transform={headgear} />
+                ) : rig.headgear && (
                   <Group origin={vec(0, -110)} transform={headgear}>
                     <Shapes shapes={rig.headgear} />
                   </Group>

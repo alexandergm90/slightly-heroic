@@ -54,6 +54,7 @@ export interface PuppetAnim {
   tantrum: SharedValue<number>;
   /** 0..1 crown slid down over the eyes (interrupted mid-tantrum). */
   crownSlip: SharedValue<number>;
+  crownToss: SharedValue<number>;
   /** 1 while below 30% HP: worried face. */
   lowHp: SharedValue<number>;
   /** Status visuals, 0..1: on fire, frosted (blue tint), blinded (dust swirl), evasive (see-through), shielded (bubble). */
@@ -82,6 +83,7 @@ const CHANNELS = [
   'cheer',
   'tantrum',
   'crownSlip',
+  'crownToss',
   'lowHp',
   'burn',
   'chill',
@@ -110,6 +112,7 @@ export function usePuppetAnim(): PuppetAnim {
   const cheer = useSharedValue(0);
   const tantrum = useSharedValue(0);
   const crownSlip = useSharedValue(0);
+  const crownToss = useSharedValue(0);
   const lowHp = useSharedValue(0);
   const burn = useSharedValue(0);
   const chill = useSharedValue(0);
@@ -139,6 +142,7 @@ export function usePuppetAnim(): PuppetAnim {
       tantrum,
       lowHp,
       crownSlip,
+      crownToss,
       burn,
       chill,
       blind,
@@ -146,7 +150,7 @@ export function usePuppetAnim(): PuppetAnim {
       barrier,
     }),
     // prettier-ignore
-    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer, tantrum, crownSlip, lowHp,
+    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer, tantrum, crownSlip, crownToss, lowHp,
       burn, chill, blind, ghost, barrier],
   );
 }
@@ -535,8 +539,8 @@ export interface ProjectileAnim {
   look: SharedValue<number>;
 }
 
-export type ProjectileLook = 'arrow' | 'bolt' | 'fireball';
-const LOOKS: Record<ProjectileLook, number> = { arrow: 0, bolt: 1, fireball: 2 };
+export type ProjectileLook = 'arrow' | 'bolt' | 'fireball' | 'dynamite';
+const LOOKS: Record<ProjectileLook, number> = { arrow: 0, bolt: 1, fireball: 2, dynamite: 3 };
 
 export function useProjectileAnim(): ProjectileAnim {
   const progress = useSharedValue(0);

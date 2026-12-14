@@ -1,6 +1,7 @@
 import { createRng, type Rng } from './rng.js';
 import type {
   AbilitySpec,
+  SpecialSpec,
   AttackKind,
   BattleOutcome,
   BattleResult,
@@ -23,6 +24,8 @@ const DEFAULT_MELEE_WINDUP_MS = 380;
 const DEFAULT_RANGED_WINDUP_MS = 650;
 /** Basic attacks resume this long after an ability or special lands. */
 const RECOVERY_MS = 250;
+/** A special whose phase hasn't started is looked at again this often. */
+const SPECIAL_RECHECK_MS = 1000;
 const DEFAULT_HIT_INTERVAL_MS = 160;
 const DEFAULT_PIERCE_MULTIPLIER = 0.7;
 const BLIND_MISS_CHANCE = 0.7;
@@ -90,6 +93,14 @@ interface Fighter {
   /** No ability starts before this (the shared ability cooldown). */
   abilityFreeAt: number;
   specialNextAt: number;
+  /** Its specials, used in turn (see CombatantSpec.specials). */
+  specials: SpecialSpec[];
+  /** Where the rotation stands. */
+  specialTurn: number;
+  /** `once` specials already used. */
+  specialsUsed: Set<string>;
+  /** A summon's summoner: it leaves when they die. */
+  ownerId?: string;
   statuses: Map<StatusId, Status>;
   /** Summons leave at this time. */
   expiresAt: number;
@@ -141,7 +152,9 @@ export class Battle {
     this.queue = [...(setup.actions ?? [])].sort((a, b) => a.at - b.at);
     const opening = setup.openingDelayMs ?? DEFAULT_OPENING_DELAY_MS;
 
-    this.fighters = setup.combatants.map((spec, index) => ({
+    this.fighters = setup.combatants.map((spec, index) => {
+      const specials = specialsOf(spec);
+      return {
       spec: { ...spec },
       index,
       hp: spec.hp ?? spec.maxHp,
@@ -153,14 +166,18 @@ export class Battle {
       abilityReadyAt: new Map((spec.abilities ?? []).map((a) => [a.id, a.initialCooldownMs ?? 0])),
       queuedAbility: null,
       abilityFreeAt: 0,
-      specialNextAt: spec.special ? opening + spec.special.firstAtMs : Infinity,
+      specialNextAt: specials.length ? opening + specials[0]!.firstAtMs : Infinity,
+      specials,
+      specialTurn: 0,
+      specialsUsed: new Set<string>(),
       statuses: new Map(),
       expiresAt: Infinity,
       taunt: false,
       basics: 0,
       openerUsed: false,
       lowHpDone: false,
-    }));
+    };
+    });
 
     this.heroTargetId = this.firstAlive('enemy')?.spec.id ?? null;
 
@@ -299,7 +316,7 @@ export class Battle {
           candidates.push({ at: auto.at, prio: 3, index: f.index, run: () => this.startAbility(f, auto.id, true) });
         }
       }
-      if (f.spec.special && f.specialNextAt <= f.nextAttackAt) {
+      if (f.specials.length && f.specialNextAt <= f.nextAttackAt) {
         candidates.push({ at: f.specialNextAt, prio: 4, index: f.index, run: () => this.startCharge(f) });
       } else {
         candidates.push({ at: f.nextAttackAt, prio: 5, index: f.index, run: () => this.startBasic(f) });
@@ -320,18 +337,27 @@ export class Battle {
   }
 
   /**
-   * Auto-cast policy: deliberately simple, so paying attention pays off.
-   * Damage and stun abilities fire on cooldown (auto never saves a stun for a
-   * telegraphed special); heals fire below half health. When several are ready at
-   * the same moment, the loadout order is the priority: the first one wins.
+   * Auto-cast policy: deliberately simple, so paying attention still pays off.
+   * Damage abilities fire on cooldown; heals fire below half health. While any living
+   * enemy has a telegraphed special, the answers to one are kept for it: stuns fire as
+   * a charge starts, and dodges as a charge aimed at the hero does. Otherwise they fire
+   * as usual. When several are ready at the same
+   * moment, the loadout order is the priority: the first one wins.
    */
   private autoChoice(hero: Fighter): { id: string; at: number } | null {
     let best: { id: string; at: number } | null = null;
+    const specialists = this.fighters.some((e) => e.alive && e.spec.team !== hero.spec.team && e.specials.length > 0);
+    const foes = this.fighters.filter((e) => e.alive && e.spec.team !== hero.spec.team && e.pending?.kind === 'special');
+    const charging = foes.length > 0;
+    const incoming = foes.some((e) => e.pending!.targetId === hero.spec.id);
     for (const a of hero.spec.abilities ?? []) {
       if (a.trigger) continue;
+      if (a.stunMs && specialists && !charging) continue;
+      const dodge = statusList(a.selfStatus).some((x) => x.id === 'evasive');
+      if (dodge && specialists && !incoming) continue;
       if (a.autoForBonus && a.bonusVs && !this.bonusTarget(hero, a.bonusVs)) continue;
       const below = a.autoBelowHp ?? (a.healPercent ? 0.5 : undefined);
-      if (below !== undefined && hero.hp > hero.spec.maxHp * below) continue;
+      if (below !== undefined && hero.hp > hero.spec.maxHp * below && !(dodge && incoming)) continue;
       const at = Math.max(this.now, hero.abilityFreeAt, hero.abilityReadyAt.get(a.id) ?? 0);
       // Strictly earlier only: on a tie the ability listed first keeps it.
       if (!best || at < best.at) best = { id: a.id, at };
@@ -450,13 +476,32 @@ export class Battle {
     });
   }
 
+  /** The special to use next: a ready `once` special first, then the rotation (skipping phases not reached). */
+  private nextSpecial(f: Fighter): SpecialSpec | undefined {
+    const ready = (s: SpecialSpec) => (s.belowHp === undefined || f.hp <= f.spec.maxHp * s.belowHp) && !f.specialsUsed.has(s.id);
+    const once = f.specials.find((s) => s.once && ready(s));
+    if (once) return once;
+    for (let i = 0; i < f.specials.length; i++) {
+      const s = f.specials[(f.specialTurn + i) % f.specials.length]!;
+      if (!s.once && ready(s)) return s;
+    }
+    return undefined;
+  }
+
   private startCharge(f: Fighter): void {
-    const special = f.spec.special!;
-    const target = this.pickTarget(f);
+    const special = this.nextSpecial(f);
+    if (!special) {
+      // Nothing usable yet (its phase hasn't started): look again in a moment.
+      f.specialNextAt = this.now + SPECIAL_RECHECK_MS;
+      return;
+    }
+    const target = special.targetSelf ? f : this.pickTarget(f);
     if (!target) {
       f.specialNextAt = this.now + special.cooldownMs;
       return;
     }
+    if (special.once) f.specialsUsed.add(special.id);
+    else f.specialTurn = (f.specials.indexOf(special) + 1) % f.specials.length;
     f.pending = {
       kind: 'special',
       actionId: special.id,
@@ -598,6 +643,9 @@ export class Battle {
       this.kill(target, f);
       return;
     }
+    // Thorns: a share of a direct hit comes straight back (no roll; counters and ticks don't bounce).
+    const reflect = this.passives(target).reduce((sum, ps) => sum + (ps.reflect ?? 0), 0);
+    if (reflect > 0 && damage > 0 && f.alive && p.kind !== 'counter') this.reflectBack(target, f, Math.max(1, Math.round(damage * reflect)));
     this.checkLowHp(target);
     if (dodged) {
       for (const ps of this.passives(target)) for (const st of ps.onDodge ?? []) this.applyStatus(target, target, st);
@@ -616,6 +664,38 @@ export class Battle {
         if (back > 0) this.counter(target, f, back);
       }
     }
+  }
+
+  private reflectBack(from: Fighter, at: Fighter, amount: number): void {
+    let damage = amount;
+    let absorbed = 0;
+    const barrier = at.statuses.get('barrier');
+    if (barrier) {
+      absorbed = Math.min(barrier.absorb ?? 0, damage);
+      damage -= absorbed;
+      barrier.absorb = (barrier.absorb ?? 0) - absorbed;
+    }
+    const saved = damage > 0 && damage >= at.hp ? this.fatalSave(at) : undefined;
+    if (saved) damage = at.hp - 1;
+    at.hp = Math.max(0, at.hp - damage);
+    this.emit({
+      type: 'ATTACK',
+      timestamp: this.now,
+      sourceId: from.spec.id,
+      targetId: at.spec.id,
+      kind: 'counter',
+      actionId: 'reflect',
+      damage,
+      critical: false,
+      dodged: false,
+      blocked: false,
+      targetHp: at.hp,
+      ...(absorbed > 0 ? { absorbed } : {}),
+    });
+    if (saved) this.spendFatal(at, saved);
+    if (at.statuses.has('barrier') && (at.statuses.get('barrier')!.absorb ?? 0) <= 0) this.endStatus(at, 'barrier', 'broken');
+    if (at.hp === 0) this.kill(at, from);
+    else this.checkLowHp(at);
   }
 
   private counter(by: Fighter, at: Fighter, share: number): void {
@@ -682,6 +762,7 @@ export class Battle {
     for (const ps of this.passives(f)) {
       if (!ps.onLowHp || f.hp > f.spec.maxHp * ps.onLowHp.belowHp) continue;
       f.lowHpDone = true;
+      if (ps.onLowHp.name) this.emit({ type: 'PHASE', timestamp: this.now, sourceId: f.spec.id, name: ps.onLowHp.name });
       for (const st of ps.onLowHp.statuses) this.applyStatus(f, f, st);
     }
   }
@@ -802,8 +883,12 @@ export class Battle {
   }
 
   private spawn(owner: Fighter, summon: SummonSpec): void {
-    // One of each summon at a time: a fresh cast replaces the old one.
+    // One batch of each summon at a time: a fresh cast replaces the old one.
     for (const o of this.fighters) if (o.alive && o.spec.summon && o.spec.id.startsWith(summon.id + '_')) this.despawn(o);
+    for (let i = 0; i < (summon.count ?? 1); i++) this.spawnOne(owner, summon);
+  }
+
+  private spawnOne(owner: Fighter, summon: SummonSpec): void {
     const n = this.fighters.filter((o) => o.spec.summon).length + 1;
     const spec: CombatantSpec = {
       id: `${summon.id}_${n}`,
@@ -828,6 +913,10 @@ export class Battle {
       queuedAbility: null,
       abilityFreeAt: 0,
       specialNextAt: Infinity,
+      specials: [],
+      specialTurn: 0,
+      specialsUsed: new Set<string>(),
+      ownerId: owner.spec.id,
       statuses: new Map(),
       expiresAt: this.now + summon.durationMs,
       taunt: !!summon.taunt,
@@ -840,7 +929,7 @@ export class Battle {
       type: 'SUMMONED',
       timestamp: this.now,
       sourceId: owner.spec.id,
-      summon: { id: spec.id, name: spec.name, hp: f.hp, maxHp: spec.maxHp, team: spec.team, style: 'melee' },
+      summon: { id: spec.id, name: spec.name, hp: f.hp, maxHp: spec.maxHp, team: spec.team, style: 'melee', ...(summon.rig ? { rig: summon.rig } : {}) },
       until: f.expiresAt,
       taunt: f.taunt,
     });
@@ -868,8 +957,12 @@ export class Battle {
       target.pending = null;
       this.emit({ type: 'INTERRUPTED', timestamp: this.now, sourceId: target.spec.id, kind: p.kind, actionId: p.actionId });
       // An interrupted special comes back, but not right away.
-      if (p.kind === 'special' && target.spec.special) {
-        target.specialNextAt = until + target.spec.special.cooldownMs * 0.6;
+      if (p.kind === 'special' && p.ability) {
+        const sp = p.ability as SpecialSpec;
+        target.specialNextAt = until + sp.cooldownMs * 0.6;
+        // A cancelled once-only special (a summon) is tried again; a rotating one keeps its place.
+        if (sp.once) target.specialsUsed.delete(sp.id);
+        else target.specialTurn = Math.max(0, target.specials.indexOf(sp));
       }
     }
     target.stunnedUntil = Math.max(target.stunnedUntil, until);
@@ -889,6 +982,8 @@ export class Battle {
     target.statuses.clear();
     target.expiresAt = Infinity;
     this.emit({ type: 'DEATH', timestamp: this.now, targetId: target.spec.id, killerId: killer.spec.id });
+    // Its summons leave with it (the guards don't stay once the king is down).
+    for (const o of this.fighters) if (o.alive && o.ownerId === target.spec.id) this.despawn(o);
     if (killer.alive) for (const ps of this.passives(killer)) if (ps.onKillCooldownCutMs) this.cutCooldowns(killer, ps.onKillCooldownCutMs);
     if (target.spec.id === this.heroTargetId) {
       const next = this.firstAlive('enemy');
@@ -951,6 +1046,11 @@ export class Battle {
   private emit(event: EventInput): void {
     this.log.push({ ...event, seq: this.seq++ } as CombatEvent);
   }
+}
+
+/** A combatant's specials: `specials`, or the one `special`. */
+export function specialsOf(spec: Pick<CombatantSpec, 'special' | 'specials'>): SpecialSpec[] {
+  return spec.specials ?? (spec.special ? [spec.special] : []);
 }
 
 export function windupOf(spec: Pick<CombatantSpec, 'windupMs' | 'style'>): number {

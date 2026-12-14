@@ -19,12 +19,14 @@ import {
   scenarioSetup,
   type AdventureTier,
   type Encounter,
+  type EnemyRank,
   type HeroClass,
   type HeroStats,
   type Scenario,
   type Specialization,
 } from '@slightly-heroic/game-data';
 import type { ActiveAdventureDto, DungeonRoomResultDto, DungeonRunDto, TavernFightResultDto } from '@slightly-heroic/shared';
+import { encounterRig } from '../combat/rigs';
 import { api, ApiError } from '../api/client';
 import { useDungeons } from './dungeonStore';
 import { useHero } from './heroStore';
@@ -50,7 +52,9 @@ export interface FighterState {
   style: AttackStyle;
   rig: string;
   size: number;
-  /** Summoned ally (the chicken). */
+  /** Elite or mini-boss: framed health bars. */
+  rank?: EnemyRank;
+  /** Summoned: the hero's chicken, or an enemy's add (Royal Guards). */
   summon?: boolean;
   /** Gone: a summon whose time ran out. */
   gone?: boolean;
@@ -66,6 +70,8 @@ export interface AbilityState {
 }
 
 export interface Cast {
+  /** The special's id (its icon). */
+  id: string;
   name: string;
   start: number;
   impactAt: number;
@@ -115,6 +121,8 @@ interface CombatState {
   scenario: Scenario;
   seed: number;
   speed: Speed;
+  /** The player picked a speed themselves: leave it alone from then on. */
+  speedChosen: boolean;
   auto: boolean;
   fighters: Record<string, FighterState>;
   enemyIds: string[];
@@ -124,8 +132,12 @@ interface CombatState {
   stunned: Record<string, boolean>;
   /** Active statuses per fighter, with their end time (and barrier strength). */
   statuses: Record<string, Partial<Record<StatusId, { until: number; amount?: number }>>>;
-  /** Summons that have appeared this fight, in order. */
+  /** The hero's summons that have appeared this fight, in order. */
   summonIds: string[];
+  /** Enemies' summons (adds) that have appeared this fight, in order. */
+  addIds: string[];
+  /** A fight changing gear ("King Grubbert throws his crown!"): shown as a banner. */
+  phase: { id: number; text: string } | null;
   heroClass: HeroClass;
   floaters: Floater[];
   outcome: BattleOutcome | null;
@@ -215,11 +227,11 @@ function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroC
   );
   const start = battle.events[0];
   if (start?.type !== 'BATTLE_START') throw new Error('Battle log must open with BATTLE_START');
-  const visual: Record<string, { rig: string; size: number }> = { hero: { rig: HERO_CLASSES[heroClass].rig, size: 1 } };
+  const visual: Record<string, { rig: string; size: number; rank?: EnemyRank }> = { hero: { rig: HERO_CLASSES[heroClass].rig, size: 1 } };
   for (const e of scenario.enemies as Encounter['enemies']) {
     // Elites and mini-bosses stand a little taller than the enemy they're built on.
     const grow = e.rank === 'miniboss' ? 1.3 : e.rank === 'elite' ? 1.12 : 1;
-    visual[e.id] = { rig: ENEMIES[e.key].rig, size: ((ENEMIES[e.key] as { size?: number }).size ?? 1) * grow };
+    visual[e.id] = { rig: encounterRig(ENEMIES[e.key].rig, e.name), size: ((ENEMIES[e.key] as { size?: number }).size ?? 1) * grow, ...(e.rank ? { rank: e.rank } : {}) };
   }
 
   const fighters: Record<string, FighterState> = {};
@@ -243,6 +255,8 @@ function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroC
     stunned: {},
     statuses: {},
     summonIds: [] as string[],
+    addIds: [] as string[],
+    phase: null,
     heroClass,
     floaters: [],
     outcome: null,
@@ -255,6 +269,8 @@ function fresh(scenario: Scenario, seed: number, auto: boolean, heroClass: HeroC
 let logId = 0;
 const fmt = (t: number) => `${Math.floor(t / 60000)}:${String(Math.floor((t % 60000) / 1000)).padStart(2, '0')}`;
 export const formatBattleTime = fmt;
+
+const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 
 /** One readable line per event worth reading. */
 function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | null {
@@ -277,9 +293,12 @@ function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | 
       };
     }
     case 'SUMMONED':
-      return { text: `${name(e.sourceId)} summons an ${e.summon.name}!${e.taunt ? ' Every enemy is furious with it.' : ''}`, tone: 'good' };
+      if (e.summon.team === 'enemy') return { text: `${name(e.sourceId)} calls ${article(e.summon.name)} ${e.summon.name}!`, tone: 'bad' };
+      return { text: `${name(e.sourceId)} summons ${article(e.summon.name)} ${e.summon.name}!${e.taunt ? ' Every enemy is furious with it.' : ''}`, tone: 'good' };
     case 'DESPAWNED':
-      return { text: `${name(e.targetId)} wanders off.`, tone: 'normal' };
+      return { text: `${name(e.targetId)} ${s.fighters[e.targetId]?.team === 'enemy' ? 'clocks off.' : 'wanders off.'}`, tone: 'normal' };
+    case 'PHASE':
+      return { text: e.name, tone: 'warn' };
     case 'STATUS_APPLIED': {
       const what: Record<string, string> = {
         burn: 'is on fire',
@@ -324,6 +343,7 @@ function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | 
 export const useCombatStore = create<CombatState>((set, get) => ({
   runId: 0,
   speed: 1,
+  speedChosen: false,
   auto: true,
   cleared: [],
   starting: false,
@@ -375,10 +395,12 @@ export const useCombatStore = create<CombatState>((set, get) => ({
       const def = DUNGEON_BY_KEY[res.run.dungeon];
       const room = res.run.rooms[res.run.room];
       if (!def || !room) throw new Error('Unknown dungeon room');
-      const encounter = dungeonEncounter(def, room.id, res.run.level);
+      const encounter = dungeonEncounter(def, room.id, res.run.intro, res.run.foeLevels);
       const s = get();
       const run: EncounterRun = { encounter, battleId: res.battleId, heroSpec: res.hero as HeroStats['spec'], startAuto: s.auto, dungeon: res.run };
-      set({ ...fresh(encounterScenario(encounter), res.seed, s.auto, hero.look.cls as HeroClass, run), runId: s.runId + 1, starting: false });
+      // The intro run plays at normal speed so it can be followed; after that, 2× unless the player chose.
+      const speed: Speed = s.speedChosen ? s.speed : res.run.intro ? 1 : 2;
+      set({ ...fresh(encounterScenario(encounter), res.seed, s.auto, hero.look.cls as HeroClass, run), runId: s.runId + 1, starting: false, speed });
     } catch (err) {
       set({ starting: false, startError: err instanceof ApiError ? err.message : "Can't reach the Guild. Check your connection." });
     }
@@ -435,7 +457,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
     }
   },
 
-  setSpeed: (speed) => set({ speed }),
+  setSpeed: (speed) => set({ speed, speedChosen: true }),
 
   setAuto: (enabled) => {
     // Applied by the engine (so replays see it); the store follows the AUTO_CHANGED event.
@@ -493,7 +515,7 @@ function applyState(e: CombatEvent) {
           return { abilities: s.abilities.map((a) => (e.readyAt[a.id] !== undefined ? { ...a, readyAt: e.readyAt[a.id]! } : a)) };
         case 'CHARGE':
           return {
-            casts: { ...s.casts, [e.sourceId]: { name: e.name, start: e.timestamp, impactAt: e.impactAt } },
+            casts: { ...s.casts, [e.sourceId]: { id: e.specialId, name: e.name, start: e.timestamp, impactAt: e.impactAt } },
             floaters: addFloaters(s.floaters, [floater(e.sourceId, '!', 'warn')]),
           };
         case 'INTERRUPTED': {
@@ -529,14 +551,21 @@ function applyState(e: CombatEvent) {
         }
         case 'SUMMONED': {
           const c = e.summon;
-          return {
-            fighters: {
-              ...s.fighters,
-              [c.id]: { id: c.id, name: c.name, team: c.team, hp: c.hp, maxHp: c.maxHp, style: c.style, rig: 'chicken', size: 1, summon: true },
-            },
-            summonIds: [...s.summonIds, c.id],
+          const add = c.team === 'enemy';
+          const fighters = {
+            ...s.fighters,
+            [c.id]: { id: c.id, name: c.name, team: c.team, hp: c.hp, maxHp: c.maxHp, style: c.style, rig: c.rig ?? (add ? 'goblin' : 'chicken'), size: 1, summon: true },
           };
+          // A summoning special is done once its summons arrive (no hit lands to clear the cast).
+          const casts = { ...s.casts };
+          delete casts[e.sourceId];
+          return add ? { fighters, casts, addIds: [...s.addIds, c.id] } : { fighters, casts, summonIds: [...s.summonIds, c.id] };
         }
+        case 'PHASE':
+          return {
+            phase: { id: (s.phase?.id ?? 0) + 1, text: e.name },
+            floaters: addFloaters(s.floaters, [floater(e.sourceId, 'ENRAGED', 'warn')]),
+          };
         case 'DESPAWNED':
           return { fighters: { ...s.fighters, [e.targetId]: { ...s.fighters[e.targetId]!, gone: true } } };
         default:

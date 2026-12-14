@@ -53,7 +53,8 @@ export const ItemIcon = memo(function ItemIcon({ item, slot, size, equipped, isN
           }}
         />
       ) : item ? (
-        <Text style={[styles.fallback, { fontSize: size * 0.32, lineHeight: size }]}>{item.name[0]}</Text>
+        // No art yet: the slot's outline, so a new item still reads as a helmet or a ring.
+        <Image source={SLOT_GLYPH[item.slot]} resizeMode="contain" style={{ position: 'absolute', left: size * 0.2, top: size * 0.2, width: size * 0.6, height: size * 0.6, opacity: lock ? 0.45 : 0.95 }} />
       ) : slot ? (
         <Image source={SLOT_GLYPH[slot]} resizeMode="contain" style={{ position: 'absolute', left: size * 0.22, top: size * 0.22, width: size * 0.56, height: size * 0.56, opacity: 0.85 }} />
       ) : null}

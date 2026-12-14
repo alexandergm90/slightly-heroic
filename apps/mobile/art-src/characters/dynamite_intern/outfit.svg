@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-23 -74 48 42" stroke="#211619" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#dcc397" d="M-17 -64L-9 -72L10 -71Q22 -58 22 -40Q6 -34 -19 -39Z"/>
+  <path fill="#7e4326" d="M-21 -60L-13 -72L23 -46L18 -34Z"/>
+  <defs><g id="stick" stroke-width="1.1">
+  <rect x="-3.3" y="-10" width="6.6" height="20" rx="1.8" fill="#d23e21"/>
+  <path stroke="#ff9764" d="M-1 -8V-4M-1 6V8"/>
+  <path fill="#804029" d="M-3.5 -3H3.5V4H-3.5Z"/>
+  <circle cy=".5" r="1.1" fill="#ffbf3b" stroke="none"/></g></defs>
+  <g transform="translate(2 -52) rotate(34)"><use href="#stick" x="-14"/><use href="#stick" x="-7"/><use href="#stick"/><use href="#stick" x="7"/><use href="#stick" x="14"/></g>
+</svg>

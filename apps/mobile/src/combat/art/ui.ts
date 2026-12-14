@@ -42,6 +42,12 @@ export const ui = {
   portrait_ring: require('../../../assets/ui/portrait_ring.png'),
   portrait_ring_small: require('../../../assets/ui/portrait_ring_small.png'),
   medallion_cast: require('../../../assets/ui/medallion_cast.png'),
+  goblin_miner: require('../../../assets/ui/goblin_miner.png'),
+  dynamite_intern: require('../../../assets/ui/dynamite_intern.png'),
+  royal_guard: require('../../../assets/ui/royal_guard.png'),
+  special_royal_decree: require('../../../assets/ui/special_royal_decree.png'),
+  special_call_the_guards: require('../../../assets/ui/special_call_the_guards.png'),
+  banner_phase: require('../../../assets/ui/banner_phase.png'),
   special_royal_tantrum: require('../../../assets/ui/special_royal_tantrum.png'),
   special_overconfident_wallop: require('../../../assets/ui/special_overconfident_wallop.png'),
   bar_frame: require('../../../assets/ui/bar_frame.png'),
@@ -126,6 +132,7 @@ export const ui = {
 } as const;
 
 export const frames = {
+  banner_phase: { width: 180, height: 40, left: 32, top: 9, right: 32, bottom: 9 },
   header_bar: { width: 390, height: 72, left: 20, top: 20, right: 20, bottom: 20 },
   panel_player: { width: 390, height: 64, left: 18, top: 18, right: 18, bottom: 18 },
   panel_boss: { width: 340, height: 74, left: 18, top: 18, right: 18, bottom: 18 },

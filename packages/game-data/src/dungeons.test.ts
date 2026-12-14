@@ -4,7 +4,16 @@ import {
   DUNGEON_BY_KEY,
   DUNGEON_KEYS,
   DUNGEON_ROADMAP,
+  buffRef,
+  buffSummary,
+  buffTemporary,
   dungeonCollection,
+  dungeonRoom,
+  lootSources,
+  eventChoices,
+  eventFinds,
+  eventMoment,
+  eventResult,
   dungeonEncounter,
   dungeonUnlockLevel,
   encounterSetup,
@@ -14,14 +23,16 @@ import {
   INTRO_ROOMS,
   isDungeonPlayable,
   ITEMS,
+  MINE_POOLS,
   keysNow,
   keyTimes,
   planRun,
   ROOM_LAYOUT,
   ROOM_WEIGHT,
   roomLevel,
+  recommendedLevel,
   roomRewards,
-  runLevel,
+  runBuffs,
   spendKey,
   STARTER_KITS,
   type HeroClass,
@@ -71,7 +82,7 @@ describe('the roadmap', () => {
       d.rooms!.forEach((slot, i) => {
         for (const room of [slot].flat()) {
           expect(room.kind).toBe(ROOM_LAYOUT[i]);
-          if (room.kind === 'treasure') expect(room.enemies).toEqual([]);
+          if (room.kind === 'event') expect(room.event).toBeDefined();
           else expect(room.enemies.length).toBeGreaterThan(0);
           for (const e of room.enemies) expect(ENEMIES[e.key]).toBeDefined();
         }
@@ -95,28 +106,31 @@ describe('runs', () => {
     const intro = planRun(mine, 42, true);
     expect(intro).toHaveLength(INTRO_ROOMS.length);
     expect(intro).toEqual(['orientation', 'rat_problem', 'security_desk', 'foreman', 'bodyguard']);
-    expect(dungeonEncounter(mine, 'bodyguard', 1)).toMatchObject({ boss: true, room: 10 });
+    expect(dungeonEncounter(mine, 'bodyguard', true)).toMatchObject({ boss: true, room: 10, level: 1 });
   });
 
   it('pick the random room by seed, and use every variant', () => {
-    const picks = new Set(Array.from({ length: 60 }, (_, s) => planRun(mine, s + 1, false)[3]));
-    expect(picks).toEqual(new Set(['break_room', 'union_meeting', 'lost_archers']));
+    const runs = Array.from({ length: 120 }, (_, s) => planRun(mine, s + 1, false));
+    expect(new Set(runs.map((r) => r[3]))).toEqual(new Set(['break_room', 'union_meeting', 'lost_archers', 'blasting_practice', 'cave_in']));
+    expect(new Set(runs.map((r) => r[7]))).toEqual(new Set(mine.rooms![7]!.flat().map((r) => r.id)));
+    expect(new Set(runs.map((r) => r[1]))).toEqual(new Set(['rat_problem', 'tunnel_crew']));
     expect(planRun(mine, 7, false)).toEqual(planRun(mine, 7, false));
   });
 
-  it('clamp the run level to the bracket and offset room levels', () => {
-    expect(runLevel(mine, 1)).toBe(1);
-    expect(runLevel(mine, 7)).toBe(7);
-    expect(runLevel(mine, 25)).toBe(10);
-    expect(roomLevel(mine, 'orientation', 1)).toBe(1);
-    expect(roomLevel(mine, 'orientation', 7)).toBe(6);
-    expect(roomLevel(mine, 'grubbert', 7)).toBe(7);
-    expect(dungeonEncounter(mine, 'grubbert', 7)).toMatchObject({ key: 'dungeon:abandoned_mine:grubbert', level: 7, boss: true, room: 10 });
+  it('fix room levels by slot, whatever the hero; the intro keeps them all at the start', () => {
+    const levels = planRun(mine, 3, false).map((id) => roomLevel(mine, id));
+    expect(levels).toEqual([1, 2, 3, 3, 4, 5, 6, 6, 7, 8]);
+    expect(recommendedLevel(mine)).toBe(8);
+    expect(planRun(mine, 3, true).map((id) => roomLevel(mine, id, true))).toEqual([1, 1, 1, 1, 1]);
+    expect(dungeonEncounter(mine, 'grubbert')).toMatchObject({ key: 'dungeon:abandoned_mine:grubbert', level: 8, boss: true, room: 10 });
+    // The next bracket starts where its levels say.
+    const forest = DUNGEON_ROADMAP[1]!;
+    expect(roomLevel({ ...forest, rooms: mine.rooms }, 'grubbert')).toBe(18);
   });
 
   it('give elites and mini-bosses their own name and more health', () => {
-    const enc = dungeonEncounter(mine, 'foreman', 5);
-    const plain = dungeonEncounter(mine, 'union_meeting', 5);
+    const enc = dungeonEncounter(mine, 'foreman', true);
+    const plain = dungeonEncounter(mine, 'union_meeting', true);
     const hero = heroStats({ cls: 'warrior', level: 5, equipped: STARTER_KITS.warrior }).spec;
     const boss = encounterSetup(enc, hero, 1).combatants.find((c) => c.team === 'enemy')!;
     const goblin = encounterSetup(plain, hero, 1).combatants.find((c) => c.id === 'goblin_1')!;
@@ -129,33 +143,111 @@ describe('room rewards', () => {
   const hero = { cls: 'warrior' as HeroClass };
 
   it('are the same for the same seed and grow with the room', () => {
-    expect(roomRewards(mine, 'orientation', 5, 9, hero)).toEqual(roomRewards(mine, 'orientation', 5, 9, hero));
-    expect(roomRewards(mine, 'grubbert', 5, 9, hero).xp).toBeGreaterThan(roomRewards(mine, 'orientation', 5, 9, hero).xp * 3);
+    expect(roomRewards(mine, 'orientation', false, 9, hero)).toEqual(roomRewards(mine, 'orientation', false, 9, hero));
+    expect(roomRewards(mine, 'grubbert', true, 9, hero).xp).toBeGreaterThan(roomRewards(mine, 'orientation', true, 9, hero).xp * 3);
+    // Deeper rooms are higher level, so they pay more on top of their weight.
+    expect(roomRewards(mine, 'grubbert', false, 9, hero).xp).toBeGreaterThan(roomRewards(mine, 'grubbert', true, 9, hero).xp);
   });
 
   it('pay below the Tavern per point in gold', () => {
-    for (const lv of [1, 5, 10]) {
+    for (const room of ['orientation', 'shift_change']) {
       let gold = 0;
-      for (let s = 1; s <= 200; s++) gold += roomRewards(mine, 'orientation', lv, s, hero).gold;
+      for (let s = 1; s <= 200; s++) gold += roomRewards(mine, room, false, s, hero).gold;
       const perPoint = gold / 200 / ROOM_WEIGHT.normal;
-      const tavern = goldPerFatigue(roomLevel(mine, 'orientation', lv));
+      const tavern = goldPerFatigue(roomLevel(mine, room));
       expect(perPoint / tavern).toBeGreaterThan(0.7);
       expect(perPoint / tavern).toBeLessThan(0.9);
     }
   });
 
   it('open the daily chest only on the boss, with a guaranteed Grubbert item', () => {
-    const grubbert = new Set(['management_stick', 'royal_letter_opener', 'sceptre_of_delegation', 'grubberts_poultry_whistle', 'signet_of_middle_management']);
+    const grubbert = new Set(MINE_POOLS.grubbert.map((x) => x.item));
     for (let s = 1; s <= 50; s++) {
-      const r = roomRewards(mine, 'grubbert', 10, s, hero, true);
+      const r = roomRewards(mine, 'grubbert', false, s, hero, true);
       expect(r.chest).toBe(true);
       expect(r.items.some((i) => grubbert.has(i))).toBe(true);
     }
-    expect(roomRewards(mine, 'foreman', 10, 1, hero, true).chest).toBe(false);
+    expect(roomRewards(mine, 'foreman', false, 1, hero, true).chest).toBe(false);
   });
 
-  it('a treasure room always gives an item', () => {
-    for (let s = 1; s <= 50; s++) expect(roomRewards(mine, 'payroll', 3, s, hero).items.length).toBeGreaterThan(0);
+  it('an event pays its share, and finds come on top', () => {
+    const base = roomRewards(mine, 'payroll', false, 3, hero);
+    const half = roomRewards(mine, 'payroll', false, 3, hero, false, { pay: 0.5 });
+    const found = roomRewards(mine, 'payroll', false, 3, hero, false, { pay: 1, finds: { gold: 0.6, gear: 0 } });
+    expect(half.xp).toBeLessThan(base.xp);
+    expect(half.gold).toBeLessThan(base.gold);
+    expect(found.gold).toBeGreaterThan(base.gold);
+    // A sure find of gear always gives an item.
+    for (let s = 1; s <= 30; s++) expect(roomRewards(mine, 'merchant', false, s, hero, false, { finds: { gold: 0, gear: 1 } }).items.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the loot collection', () => {
+  it('knows where each item drops, best chance first', () => {
+    for (const id of dungeonCollection(mine)) expect(lootSources(mine, id).length).toBeGreaterThan(0);
+    const crown = lootSources(mine, 'grubbert_crown');
+    expect(crown.map((s) => s.label)).toEqual(['King Grubbert']);
+    const stick = lootSources(mine, 'management_stick');
+    expect(stick[0]).toMatchObject({ label: 'Daily boss chest', chest: true });
+    expect(stick[0]!.chance).toBeGreaterThan(stick[1]!.chance);
+  });
+});
+
+describe('dungeon events', () => {
+  const events = mine.rooms!.flat().filter((r) => r.kind === 'event');
+
+  it('the Mine has several, and every moment leads somewhere real', () => {
+    expect(events.length).toBeGreaterThanOrEqual(5);
+    for (const room of events) {
+      const script = room.event!.script;
+      expect(script.moments[script.start]).toBeDefined();
+      for (const m of Object.values(script.moments)) {
+        expect(m.choices.length).toBeGreaterThanOrEqual(2);
+        for (const c of m.choices) {
+          for (const r of [c.success, c.failure].filter((x) => !!x)) {
+            expect(!!r!.next !== !!r!.end).toBe(true);
+            if (r!.next) expect(script.moments[r!.next]).toBeDefined();
+            // A fight needs someone to fight.
+            if (r!.end?.kind === 'fight') expect(room.enemies.length).toBeGreaterThan(0);
+          }
+        }
+        // Always a way on without a check or gold: a plain choice, or the weapon.
+        const open = eventChoices(room, m, []);
+        expect(open.some((c) => !c.check && !c.price)).toBe(true);
+      }
+    }
+  });
+
+  it('a failed choice that leads back is gone; the weapon is only there with someone to fight', () => {
+    const merchant = dungeonRoom(mine, 'merchant')!;
+    const pitch = eventMoment(merchant, null)!;
+    expect(eventChoices(merchant, pitch, []).map((c) => c.id)).toContain('fight');
+    expect(eventChoices(merchant, pitch, [{ moment: 'pitch', choice: 'inspect', success: false }]).map((c) => c.id)).not.toContain('inspect');
+    const fountain = dungeonRoom(mine, 'fountain')!;
+    expect(eventChoices(fountain, eventMoment(fountain, null)!, []).map((c) => c.id)).not.toContain('fight');
+  });
+
+  it('finds and buffs come from the log', () => {
+    const payroll = dungeonRoom(mine, 'payroll')!;
+    expect(eventFinds(payroll, [{ moment: 'safe', choice: 'crack', success: true }])).toEqual({ gold: 0.6, gear: 0 });
+    expect(eventFinds(payroll, [{ moment: 'safe', choice: 'crack', success: false }])).toEqual({ gold: 0, gear: 0 });
+    const fountain = dungeonRoom(mine, 'fountain')!;
+    const drank = { moment: 'fountain', choice: 'drink', success: true };
+    expect(eventResult(fountain, drank)!.buff!.label).toBe('Mildly Refreshed');
+    const refs = [buffRef('fountain', drank), buffRef('fountain', { moment: 'fountain', choice: 'wish', success: null }), buffRef('fountain', { moment: 'fountain', choice: 'drink', success: false })];
+    const buffs = runBuffs(mine, refs);
+    expect(buffs.map((b) => b.label)).toEqual(['Mildly Refreshed', 'Feeling Lucky']);
+    expect(buffTemporary(buffs)).toEqual({ attributes: { vit: 2, luk: 4 }, stats: { hp: 30, critChance: 0.05 } });
+    expect(buffSummary(buffs[0]!)).toBe('+2 VIT, +30 HP');
+    // A buff makes the hero stronger in the next fight.
+    const plain = heroStats({ cls: 'warrior', level: 5, equipped: STARTER_KITS.warrior }).spec;
+    const buffed = heroStats({ cls: 'warrior', level: 5, equipped: STARTER_KITS.warrior, temporary: buffTemporary(buffs) }).spec;
+    expect(buffed.maxHp).toBeGreaterThan(plain.maxHp);
+  });
+
+  it('an event that comes to blows can shift the foe level', () => {
+    expect(dungeonEncounter(mine, 'merchant', false, 1).level).toBe(dungeonEncounter(mine, 'merchant').level + 1);
+    expect(dungeonEncounter(mine, 'mimic', true, -3).level).toBe(1);
   });
 });
 
@@ -164,15 +256,15 @@ describe('room rewards', () => {
  * auto, fighting each room fresh. Printed so the numbers can be compared as content changes.
  */
 describe('Abandoned Mine difficulty (starter gear, auto)', () => {
-  it('normal rooms are winnable for every class at the bracket start', () => {
+  it('starter gear clears the first room at level 1 (the rest is printed)', () => {
     const rows: string[] = [];
     for (const cls of ['warrior', 'rogue', 'wizard', 'ranger'] as HeroClass[]) {
       for (const lv of [1, 5, 10]) {
         const hero = heroStats({ cls, level: lv, equipped: STARTER_KITS[cls] }).spec;
         const wins: Record<string, number> = {};
         for (const room of mine.rooms!.flat()) {
-          if (room.kind === 'treasure') continue;
-          const enc = dungeonEncounter(mine, room.id, lv);
+          if (room.kind === 'event') continue;
+          const enc = dungeonEncounter(mine, room.id);
           let won = 0;
           for (let s = 1; s <= 20; s++) if (simulateBattle(encounterSetup(enc, hero, s * 7919, { autoAbilities: true })).outcome === 'victory') won++;
           wins[room.id] = won / 20;
@@ -182,5 +274,15 @@ describe('Abandoned Mine difficulty (starter gear, auto)', () => {
       }
     }
     console.log(rows.join('\n'));
+  });
+});
+
+describe('level verdicts', () => {
+  it("the Mine's lines follow the hero's level against Grubbert's 8", async () => {
+    const { levelVerdict, DUNGEON_BY_KEY: D } = await import('./index');
+    const mine = D.abandoned_mine!;
+    const tones = [1, 3, 4, 6, 7, 8, 9, 12, 13, 40].map((l) => levelVerdict(mine, l).tone);
+    expect(tones).toEqual(['deadly', 'deadly', 'hard', 'hard', 'fair', 'fair', 'easy', 'easy', 'trivial', 'trivial']);
+    expect(levelVerdict(mine, 13).text).toMatch(/harassment/);
   });
 });

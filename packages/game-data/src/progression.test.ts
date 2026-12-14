@@ -4,9 +4,13 @@ import {
   addXp,
   compareEquip,
   DUNGEON_BY_KEY,
+  DUNGEON_RUN,
   DUNGEON_ROADMAP,
   dungeonCollection,
   dungeonEncounter,
+  dungeonRoom,
+  planRun,
+  roomLevel,
   encounterSetup,
   equipProblem,
   heroStats,
@@ -41,7 +45,7 @@ describe('item catalog', () => {
   it('stat values stay modest', () => {
     for (const item of Object.values(ITEMS)) {
       for (const v of Object.values(item.attributes ?? {})) expect(Math.abs(v)).toBeLessThanOrEqual(5);
-      expect(item.stats?.hp ?? 0).toBeLessThanOrEqual(30);
+      expect(item.stats?.hp ?? 0).toBeLessThanOrEqual(35);
       expect(item.stats?.critChance ?? 0).toBeLessThanOrEqual(0.1);
       expect(item.weapon?.max ?? 0).toBeLessThanOrEqual(40);
     }
@@ -141,7 +145,8 @@ describe('hero stats', () => {
     expect(bash(stick).stunMs).toBe(bash(base).stunMs! + 1000);
     const ranger = heroStats({ cls: 'ranger', level: 5, equipped: { amulet: 'grubberts_poultry_whistle' } });
     const chicken = ranger.spec.abilities!.find((a) => a.id === 'distracting_chicken')!;
-    expect(chicken.summon!.maxHp).toBe(120);
+    // 60 base, grown to level 5 (×2), doubled by the whistle.
+    expect(chicken.summon!.maxHp).toBe(240);
     const signet = heroStats({ cls: 'wizard', level: 5, equipped: { ring: 'signet_of_middle_management' } });
     const plain = heroStats({ cls: 'wizard', level: 5, equipped: {} });
     expect(signet.spec.abilities![0]!.cooldownMs).toBeLessThan(plain.spec.abilities![0]!.cooldownMs);
@@ -158,7 +163,7 @@ describe('hero stats', () => {
       expect(s.combat.critChance).toBeLessThanOrEqual(CAPS.crit);
       expect(s.combat.dodgeChance).toBeLessThanOrEqual(CAPS.dodge);
       expect(s.combat.damageReduction).toBeLessThanOrEqual(CAPS.damageReduction);
-      expect(() => simulateBattle(encounterSetup(dungeonEncounter(MINE, 'orientation', 1), s.spec, 1))).not.toThrow();
+      expect(() => simulateBattle(encounterSetup(dungeonEncounter(MINE, 'orientation'), s.spec, 1))).not.toThrow();
     }
   });
 
@@ -195,7 +200,7 @@ describe('rewards', () => {
   it("the boss chest always gives one of the boss's own items, usable by the class", () => {
     for (const cls of classes) {
       for (let seed = 1; seed < 40; seed++) {
-        const r = roomRewards(MINE, 'grubbert', 10, seed, { cls }, true);
+        const r = roomRewards(MINE, 'grubbert', false, seed, { cls }, true);
         expect(r.items.filter((id) => ITEMS[id]!.tag === 'boss').length).toBeGreaterThanOrEqual(1);
         for (const id of r.items) expect(!ITEMS[id]!.classes || ITEMS[id]!.classes!.includes(cls)).toBe(true);
       }
@@ -203,8 +208,8 @@ describe('rewards', () => {
   });
 
   it('gold and XP bonuses apply', () => {
-    const plain = roomRewards(MINE, 'orientation', 5, 9, { cls: 'warrior' });
-    const lucky = roomRewards(MINE, 'orientation', 5, 9, { cls: 'warrior', goldBonus: 1, xpBonus: 0.5 });
+    const plain = roomRewards(MINE, 'orientation', false, 9, { cls: 'warrior' });
+    const lucky = roomRewards(MINE, 'orientation', false, 9, { cls: 'warrior', goldBonus: 1, xpBonus: 0.5 });
     expect(lucky.gold).toBeGreaterThanOrEqual(plain.gold * 2 - 1);
     expect(lucky.gold).toBeLessThanOrEqual(plain.gold * 2 + 1);
     expect(lucky.xp).toBeGreaterThan(plain.xp);
@@ -212,11 +217,11 @@ describe('rewards', () => {
 });
 
 /** A hero of `level` wearing the best non-boss gear up to their level (common/uncommon early, rares from 5). */
-function sensibleGear(cls: HeroClass, level: number): Record<string, string> {
+function sensibleGear(cls: HeroClass, level: number, maxRank = level < 5 ? 1 : 2): Record<string, string> {
   const rank = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
   const eq: Record<string, string> = { ...STARTER_KITS[cls] };
   for (const it of Object.values(ITEMS)) {
-    if (it.tag === 'boss' || it.level > level || rank[it.rarity] > (level < 5 ? 1 : 2)) continue;
+    if (it.tag === 'boss' || it.level > level || rank[it.rarity] > maxRank) continue;
     if (it.classes && !it.classes.includes(cls)) continue;
     const cur = eq[it.slot] ? ITEMS[eq[it.slot]!]! : null;
     if (!cur || it.level * 10 + rank[it.rarity] > cur.level * 10 + rank[cur.rarity]) eq[it.slot] = it.id;
@@ -225,23 +230,82 @@ function sensibleGear(cls: HeroClass, level: number): Record<string, string> {
 }
 
 describe('the Abandoned Mine', () => {
-  /** Win rate a fresh, at-level hero in sensible gear must reach in each kind of room. */
-  const NEEDED: Record<string, number> = { normal: 0.7, random: 0.7, elite: 0.6, miniboss: 0.5, boss: 0.5 };
-  // Grubbert wants a level 3 hero; a level 1 hero meets his bodyguard in the intro run instead.
-  it('every room is beatable at every run level by a hero in sensible gear', () => {
+  /** Win rate a fresh hero of the room's level, in sensible gear, must reach in each kind of room. */
+  const NEEDED: Record<string, number> = { normal: 0.7, random: 0.7, elite: 0.6, event: 0.6, miniboss: 0.5, boss: 0.5 };
+  const rate = (enc: ReturnType<typeof dungeonEncounter>, spec: ReturnType<typeof heroStats>['spec'], n = 10) => {
+    let wins = 0;
+    for (let seed = 1; seed <= n; seed++) if (simulateBattle(encounterSetup(enc, spec, seed * 7919, { autoAbilities: true })).outcome === 'victory') wins++;
+    return wins / n;
+  };
+  /** An event's fight at its angriest (the worst ending it can come to). */
+  const angriest = (room: NonNullable<typeof MINE.rooms>[number]) =>
+    [room].flat().map((r) => Math.max(0, ...Object.values(r.event?.script.moments ?? {}).flatMap((m) => m.choices.flatMap((c) => [c.success, c.failure]).map((x) => (x?.end?.kind === 'fight' ? x.end.foeLevels : 0)))))[0]!;
+
+  it('every room is beatable by a hero of its level in sensible gear', () => {
     const misses: string[] = [];
     for (const cls of classes) {
-      for (const level of [1, 3, 5, 7, 10]) {
+      for (const room of MINE.rooms!.flat()) {
+        if (!room.enemies.length) continue;
+        const level = roomLevel(MINE, room.id);
         const spec = heroStats({ cls, level, equipped: sensibleGear(cls, level) }).spec;
-        for (const room of [...MINE.rooms!.flat(), MINE.introBoss!]) {
-          if (room.kind === 'treasure' || (room.id === 'grubbert' && level < 3) || (room.id === 'bodyguard' && level > 1)) continue;
-          const enc = dungeonEncounter(MINE, room.id, level);
-          let wins = 0;
-          for (let seed = 1; seed <= 10; seed++) if (simulateBattle(encounterSetup(enc, spec, seed * 7919, { autoAbilities: true })).outcome === 'victory') wins++;
-          if (wins / 10 < NEEDED[room.kind]!) misses.push(`${cls} Lv${level} ${room.id}: ${wins}/10`);
-        }
+        const won = rate(dungeonEncounter(MINE, room.id, false, angriest(room)), spec);
+        if (won < NEEDED[room.kind]!) misses.push(`${cls} Lv${level} ${room.id}: ${won * 10}/10`);
       }
     }
     expect(misses).toEqual([]);
+  });
+
+  it('the intro run is beatable by a level 1 hero', () => {
+    const misses: string[] = [];
+    for (const cls of classes) {
+      const spec = heroStats({ cls, level: 1, equipped: sensibleGear(cls, 1) }).spec;
+      for (const id of planRun(MINE, 1, true)) {
+        const room = dungeonRoom(MINE, id)!;
+        const won = rate(dungeonEncounter(MINE, id, true), spec);
+        if (won < NEEDED[room.kind]!) misses.push(`${cls} ${id}: ${won * 10}/10`);
+      }
+    }
+    expect(misses).toEqual([]);
+  });
+
+  it('a level 20 hero walks through', () => {
+    for (const cls of classes) {
+      const high = heroStats({ cls, level: 20, equipped: sensibleGear(cls, 20) }).spec;
+      for (const room of MINE.rooms!.flat()) if (room.enemies.length) expect(rate(dungeonEncounter(MINE, room.id, false, angriest(room)), high, 5)).toBe(1);
+    }
+  });
+
+  /**
+   * Whole runs (random rooms, the free retry, events skipped) by an ordinarily equipped hero (best
+   * common/uncommon gear for their level), averaged over the four classes. Targets (spec §3): about 10%
+   * at level 4, half at 6, 90% at 8.
+   */
+  it('full-run clear chance climbs with level along the target curve', () => {
+    const clearRate = (level: number, runs: number) => {
+      let clears = 0;
+      let seed = 1;
+      for (const cls of classes) {
+        const spec = heroStats({ cls, level, equipped: sensibleGear(cls, level, 1) }).spec;
+        for (let r = 0; r < runs; r++) {
+          let retries = DUNGEON_RUN.freeRetries;
+          const cleared = planRun(MINE, r * 104729 + 17, false).every((id) => {
+            const room = dungeonRoom(MINE, id)!;
+            if (room.kind === 'event' || !room.enemies.length) return true;
+            for (;;) {
+              const won = simulateBattle(encounterSetup(dungeonEncounter(MINE, id), spec, (seed++ * 7919) % 2147483647, { autoAbilities: true })).outcome === 'victory';
+              if (won) return true;
+              if (retries-- <= 0) return false;
+            }
+          });
+          if (cleared) clears++;
+        }
+      }
+      return clears / (runs * classes.length);
+    };
+    expect(clearRate(4, 15)).toBeLessThanOrEqual(0.1);
+    const l6 = clearRate(6, 15);
+    expect(l6).toBeGreaterThan(0.3);
+    expect(l6).toBeLessThan(0.7);
+    expect(clearRate(8, 15)).toBeGreaterThanOrEqual(0.8);
   });
 });

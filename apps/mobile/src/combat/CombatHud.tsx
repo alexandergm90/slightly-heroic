@@ -48,28 +48,50 @@ export interface Room {
   boss: boolean;
 }
 
+/** The Boss tag's width beside the crown, margin included. */
+const BOSS_TAG_W = 48;
+
 /** Room progression: ✓ for cleared rooms, a crown for the boss, the current room glows. */
-export function RoomTrack({ rooms, onPick, compact }: { rooms: Room[]; onPick: (key: string) => void; compact?: boolean }) {
+export function RoomTrack({ rooms, onPick, compact, large, width }: {
+  rooms: Room[];
+  onPick: (key: string) => void;
+  compact?: boolean;
+  large?: boolean;
+  /** The room the strip has. The nodes shrink to fit it, and the Boss tag goes when it would crowd them. */
+  width?: number;
+}) {
+  const link = compact ? 8 : 22;
+  const units = rooms.length * 26 + (rooms.length - 1) * link;
+  const hasBoss = rooms.some((r) => r.boss);
+  const fit = (room: number) => (width ? room / units : Infinity);
+  // Room to spare on both sides for the current node's glow.
+  const spare = (width ?? 0) - 16;
+  let tag = hasBoss;
+  let k = Math.min(large ? 1.3 : 1, fit(spare - (tag ? BOSS_TAG_W : 0)));
+  if (tag && k < 0.85) {
+    tag = false;
+    k = Math.min(large ? 1.3 : 1, fit(spare));
+  }
   return (
     <View style={styles.track}>
       {rooms.map((r, i) => (
         <View key={r.key} style={styles.trackItem}>
-          {i > 0 && <Image source={ui.track_link} style={{ width: compact ? 6 : 22, height: 6, opacity: rooms[i - 1]!.done ? 1 : 0.6 }} />}
+          {i > 0 && <Image source={ui.track_link} style={{ width: link * k, height: 6, opacity: rooms[i - 1]!.done ? 1 : 0.6 }} />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={r.boss ? 'Boss' : r.label}
             accessibilityState={{ selected: r.current }}
             onPress={() => onPick(r.key)}
             hitSlop={6}
-            style={[styles.node, r.current && styles.nodeCurrent]}
+            style={[styles.node, { width: 26 * k, height: 26 * k }, r.current && styles.nodeCurrent]}
           >
             <Image
               source={r.boss ? ui.node_boss : r.current ? ui.node_current : r.done ? ui.node_cleared : ui.node_locked}
-              style={{ position: 'absolute', width: r.boss || r.current ? 30 : 26, height: r.boss || r.current ? 30 : 26 }}
+              style={{ position: 'absolute', width: (r.boss || r.current ? 30 : 26) * k, height: (r.boss || r.current ? 30 : 26) * k }}
             />
-            {!r.boss && (!r.done || r.current) && <Text style={[styles.nodeText, r.current && styles.nodeTextDone]}>{i + 1}</Text>}
+            {!r.boss && (!r.done || r.current) && <Text style={[styles.nodeText, { fontSize: 12.5 * k, lineHeight: 15 * k }, r.current && styles.nodeTextDone]}>{i + 1}</Text>}
           </Pressable>
-          {r.boss && (
+          {r.boss && tag && (
             <View style={styles.bossTag}>
               <NineSlice name="tag_boss" />
               <Text style={styles.bossTagText}>Boss</Text>
@@ -78,6 +100,79 @@ export function RoomTrack({ rooms, onPick, compact }: { rooms: Room[]; onPick: (
         </View>
       ))}
     </View>
+  );
+}
+
+// ─── Enemy overheads ───────────────────────────────────────────────────────
+
+const RANK_LOOK = {
+  elite: { color: '#e04a35', label: 'ELITE', bg: '#3a0d0acc' },
+  miniboss: { color: '#c48cff', label: 'MINI-BOSS', bg: '#22103acc' },
+} as const;
+
+/** An enemy's health over its head: thicker than before, framed in red for elites, violet for mini-bosses. */
+export function EnemyBar({ hp, maxHp, rank, badge }: { hp: number; maxHp: number; rank?: 'elite' | 'miniboss'; badge?: ImageSourcePropType }) {
+  if (!rank) return <HealthBar hp={hp} maxHp={maxHp} width={64} height={8} />;
+  const look = RANK_LOOK[rank];
+  return (
+    <View style={styles.enemyBar}>
+      <Text style={[styles.rankLabel, { color: look.color }]}>{look.label}</Text>
+      <View style={[styles.rankFrame, { borderColor: look.color, backgroundColor: look.bg }]}>
+        <HealthBar hp={hp} maxHp={maxHp} width={rank === 'miniboss' ? 86 : 74} height={9} />
+      </View>
+      {badge && <Image source={badge} style={styles.rankBadge} />}
+    </View>
+  );
+}
+
+/** The focused enemy: a bouncing gold arrow over its head. */
+export function TargetArrow({ top }: { top: number }) {
+  const bob = useSharedValue(0);
+  useEffect(() => {
+    bob.value = withRepeat(withSequence(withTiming(-5, { duration: 380 }), withTiming(0, { duration: 380 })), -1);
+  }, [bob]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: bob.value }] }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.targetWrap, { top }, style]}>
+      <Text style={styles.targetArrow}>▼</Text>
+    </Animated.View>
+  );
+}
+
+/** "Room 3 of 10 · Security Desk": a plate that drops in as the fight starts, then gets out of the way. */
+export function RoomIntro({ of, name, kind }: { of: string; name: string; kind?: { label: string; color: string } }) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.value = withSequence(withTiming(1, { duration: 260 }), withTiming(1, { duration: 1500 }), withTiming(0, { duration: 380 }));
+  }, [t]);
+  const style = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ scale: 0.86 + 0.14 * t.value }] }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.roomIntro, style]}>
+      <View style={styles.roomIntroPlate}>
+        <NineSlice name="panel_boss" />
+        <Text style={styles.roomIntroOf}>{of}</Text>
+        <Text style={styles.roomIntroName}>{name}</Text>
+        {kind && <Text style={[styles.roomIntroKind, { color: kind.color }]}>{kind.label}</Text>}
+      </View>
+    </Animated.View>
+  );
+}
+
+/** A fight changing gear ("King Grubbert throws his crown!"): a red plate that shakes in and fades. */
+export function PhaseBanner({ text }: { text: string }) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.value = withSequence(withTiming(1, { duration: 220 }), withTiming(1, { duration: 1700 }), withTiming(0, { duration: 420 }));
+  }, [t]);
+  const style = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ scale: 1.25 - 0.25 * t.value }, { rotate: `${(1 - t.value) * -4}deg` }] }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.roomIntro, { top: '22%' }, style]}>
+      <View style={styles.roomIntroPlate}>
+        <NineSlice name="banner_phase" />
+        <Text style={[styles.roomIntroOf, { color: '#ffd45c' }]}>Enraged</Text>
+        <Text style={[styles.roomIntroName, { fontSize: 22, textAlign: 'center' }]}>{text}</Text>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -120,18 +215,27 @@ export function BossPanel({
   maxHp,
   portrait,
   width,
+  title,
 }: {
   name: string;
   hp: number;
   maxHp: number;
   portrait: ImageSourcePropType;
   width: number;
+  /** A ribbon over the plate, e.g. "Dungeon boss". */
+  title?: string;
 }) {
   const barW = width - 96;
   return (
     <View pointerEvents="none" style={[styles.bossPanel, { width }]}>
       <View style={styles.bossPlate}>
         <NineSlice name="panel_boss" />
+        {title && (
+          <View style={styles.bossRibbon}>
+            <NineSlice name="tag_boss" />
+            <Text style={styles.bossTagText}>👑 {title}</Text>
+          </View>
+        )}
         <Text style={styles.bossName} numberOfLines={1}>
           {name}
         </Text>
@@ -275,6 +379,31 @@ export function MenuButton({ label, onPress, primary }: { label: string; onPress
   );
 }
 
+/** First meeting: who these enemies are and the one thing worth knowing. The fight waits. */
+export function EnemyIntroSheet({
+  enemies,
+  onDone,
+}: {
+  enemies: { key: string; name: string; portrait?: ImageSourcePropType; line: string; tip: string }[];
+  onDone: () => void;
+}) {
+  return (
+    <Sheet title={enemies.length > 1 ? 'New enemies' : 'New enemy'} onClose={onDone}>
+      {enemies.map((e) => (
+        <View key={e.key} style={styles.meetRow}>
+          {e.portrait ? <Portrait source={e.portrait} size={58} /> : null}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.meetName}>{e.name}</Text>
+            <Text style={styles.meetLine}>{e.line}</Text>
+            <Text style={styles.meetTip}>{e.tip}</Text>
+          </View>
+        </View>
+      ))}
+      <MenuButton label="Got it" onPress={onDone} primary />
+    </Sheet>
+  );
+}
+
 export function PauseMenu({
   onResume,
   onRestart,
@@ -356,7 +485,23 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 3,
   },
-  bossName: { color: colors.text, fontFamily: 'Bree', fontSize: 15, ...shadowText },
+  bossName: { color: colors.text, fontFamily: 'Bree', fontSize: 17, ...shadowText },
+  bossRibbon: { position: 'absolute', top: -13, left: 14, paddingHorizontal: 10, paddingVertical: 2, transform: [{ rotate: '-2deg' }] },
+  enemyBar: { alignItems: 'center' },
+  rankFrame: { padding: 2, borderRadius: 5, borderWidth: 2 },
+  rankBadge: { position: 'absolute', left: -12, top: -5, width: 18, height: 18 },
+  rankLabel: { position: 'absolute', top: -13, fontFamily: 'Bree', fontSize: 10, ...shadowText },
+  targetWrap: { position: 'absolute', left: -12, width: 24, alignItems: 'center' },
+  targetArrow: { color: '#ffd84a', fontSize: 22, fontWeight: '900', lineHeight: 24, textShadowColor: '#5a2b00', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
+  meetRow: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', marginBottom: 8 },
+  meetName: { fontFamily: 'Bree', fontSize: 18, color: '#3b2412' },
+  meetLine: { fontSize: 13.5, fontStyle: 'italic', color: '#5a3a22' },
+  meetTip: { fontSize: 13.5, color: '#3b2412' },
+  roomIntro: { position: 'absolute', left: 0, right: 0, top: '30%', alignItems: 'center' },
+  roomIntroPlate: { paddingHorizontal: 30, paddingVertical: 10, alignItems: 'center', minWidth: 240 },
+  roomIntroOf: { color: '#f3d27a', fontFamily: 'Bree', fontSize: 14, letterSpacing: 1, textTransform: 'uppercase', ...shadowText },
+  roomIntroName: { color: colors.text, fontFamily: 'Bree', fontSize: 28, ...shadowText },
+  roomIntroKind: { fontFamily: 'Bree', fontSize: 14, ...shadowText },
   bossPortrait: { zIndex: 1 },
   castWrap: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 },
   castIcon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', zIndex: 1 },

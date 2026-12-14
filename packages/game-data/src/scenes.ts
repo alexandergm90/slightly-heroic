@@ -1,5 +1,5 @@
 import { createRng, seedFromString } from '@slightly-heroic/combat';
-import type { Attribute, Attributes } from './items.js';
+import type { Attribute, Attributes, StatBonuses } from './items.js';
 
 /**
  * Scenes: what happens on arrival when an adventure isn't (only) a fight. A scene is a short chain
@@ -55,9 +55,19 @@ export interface SceneFind {
   gear?: number;
 }
 
+/** A blessing (or curse) that lasts for the rest of a dungeon run (dungeon events only). */
+export interface SceneBuff {
+  /** Shown on the run: "Mildly Refreshed". */
+  label: string;
+  attributes?: Partial<Attributes>;
+  stats?: StatBonuses;
+}
+
 export interface SceneResult {
   text: string;
   find?: SceneFind;
+  /** Dungeon events: lasts the rest of the run. */
+  buff?: SceneBuff;
   /** The next moment, or… */
   next?: string;
   /** …how it ends. */

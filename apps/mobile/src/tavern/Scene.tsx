@@ -99,7 +99,7 @@ export function ScenePanel({
   );
 }
 
-function ChoiceButton({ choice, offer, busy, index, onPress }: { choice: SceneChoice; offer?: SceneChoiceDto; busy: boolean; index: number; onPress: () => void }) {
+export function ChoiceButton({ choice, offer, busy, index, onPress }: { choice: SceneChoice; offer?: SceneChoiceDto; busy: boolean; index: number; onPress: () => void }) {
   const price = offer?.price ?? 0;
   const short = !!offer && !offer.affordable;
   const chance = offer?.chance ?? null;

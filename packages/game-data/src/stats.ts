@@ -11,6 +11,7 @@ import {
   type StatBonuses,
 } from './items.js';
 import { activePassive, PASSIVES, type PassiveDef } from './passives.js';
+import { ENEMY_SCALING } from './rewards.js';
 
 /**
  * The one place hero stats are calculated. The Hero screen, the client's live battle and the
@@ -242,7 +243,7 @@ export function passiveOf(build: HeroBuild): PassiveDef | undefined {
 
 /** The hero's active abilities with cooldown scaling and any gear tweaks applied. */
 function abilitiesFor(build: HeroBuild, combat: CombatStats, items: ItemDef[]): AbilitySpec[] {
-  return activeLoadout(build.cls, build.level, build.abilities).map((id) => tuned(ABILITIES[id], combat, items, passiveOf(build)));
+  return activeLoadout(build.cls, build.level, build.abilities).map((id) => tuned(ABILITIES[id], combat, items, passiveOf(build), build.level));
 }
 
 /**
@@ -253,11 +254,21 @@ export function classAbilities(build: HeroBuild): { spec: AbilitySpec; level: nu
   const items = equippedItems(build.equipped);
   const combat = combatFrom(build, attributesFor(build).total, items);
   const passive = passiveOf(build);
-  return (ABILITY_UNLOCKS[build.cls] ?? []).map((u) => ({ spec: tuned(ABILITIES[u.id], combat, items, passive), level: u.level }));
+  return (ABILITY_UNLOCKS[build.cls] ?? []).map((u) => ({ spec: tuned(ABILITIES[u.id], combat, items, passive, build.level), level: u.level }));
 }
 
-function tuned(a: AbilitySpec, combat: CombatStats, items: ItemDef[], passive?: PassiveDef): AbilitySpec {
+function tuned(a: AbilitySpec, combat: CombatStats, items: ItemDef[], passive: PassiveDef | undefined, level: number): AbilitySpec {
   const out: AbilitySpec = { ...a, cooldownMs: Math.round(a.cooldownMs * combat.cooldownScale) };
+  // Summons grow with the hero, as enemies' adds grow with theirs (a level 1 chicken can't hold off a level 8 king).
+  if (out.summon) {
+    const grow = { hp: 1 + ENEMY_SCALING.hp * (level - 1), dmg: 1 + ENEMY_SCALING.damage * (level - 1) };
+    out.summon = {
+      ...out.summon,
+      maxHp: Math.round(out.summon.maxHp * grow.hp),
+      damageMin: Math.round(out.summon.damageMin * grow.dmg),
+      damageMax: Math.round(out.summon.damageMax * grow.dmg),
+    };
+  }
   for (const item of items) {
     const t = item.passive?.ability;
     if (!t || t.ability !== a.id) continue;

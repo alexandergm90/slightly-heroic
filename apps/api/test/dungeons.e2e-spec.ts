@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { ConfigService } from '@nestjs/config';
-import { DUNGEON_BY_KEY, DUNGEON_KEYS } from '@slightly-heroic/game-data';
+import { canUse, DUNGEON_BY_KEY, DUNGEON_KEYS, dungeonCollection } from '@slightly-heroic/game-data';
 import type { DungeonsDto } from '@slightly-heroic/shared';
 import { DungeonsService } from '../src/dungeons/dungeons.service.js';
 import { InventoryService } from '../src/equipment/inventory.service.js';
@@ -8,7 +8,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 
 /**
  * Dungeon runs against the local database (npm run db:up): keys, the free intro run, rooms in
- * order, retries, treasure, abandoning, the daily chest and the loot collection.
+ * order, retries, events, buffs, abandoning, the daily chest and the loot collection.
  */
 describe('Dungeons (e2e)', () => {
   const prisma = new PrismaService(new ConfigService(process.env));
@@ -47,11 +47,24 @@ describe('Dungeons (e2e)', () => {
     return { start, result: await dungeons.finish(accountId, heroId, start.battleId, { actions: [], autoAbilities: true }) };
   }
 
-  /** Play the current room, whatever it is. */
+  /** Play the current room, whatever it is (an event: draw your weapon where you can, else the first safe choice). */
   async function play() {
     const d = await dungeons.view(accountId, heroId);
-    const room = d.run!.rooms[d.run!.room]!;
-    return room.kind === 'treasure' ? dungeons.open(accountId, heroId) : (await fight()).result;
+    const event = d.run!.event;
+    if (event?.moment) {
+      const safe = event.choices.find((c) => c.id === 'fight') ?? event.choices.find((c) => c.chance === null && c.price === 0)!;
+      const chose = await dungeons.choose(accountId, heroId, { choice: safe.id });
+      if (chose.result) return chose.result;
+    }
+    return (await fight()).result;
+  }
+
+  /** Swap a room of the active run (to test a particular event). */
+  async function setRoom(index: number, roomId: string) {
+    const run = await prisma.dungeonRun.findFirstOrThrow({ where: { characterId: heroId, status: 'active' } });
+    const rooms = [...run.rooms];
+    rooms[index] = roomId;
+    await prisma.dungeonRun.update({ where: { id: run.id }, data: { rooms } });
   }
 
   let d: DungeonsDto;
@@ -63,6 +76,10 @@ describe('Dungeons (e2e)', () => {
     expect(d.dungeons).toHaveLength(10);
     expect(d.dungeons[0]).toMatchObject({ key: MINE, playable: true, locked: false, clears: 0, chestReady: true });
     expect(d.dungeons[0]!.loot.found).toEqual([]);
+    // The collection counts only the warrior's items: drops skip other classes' gear.
+    const mine = dungeonCollection(DUNGEON_BY_KEY[MINE]!);
+    expect(d.dungeons[0]!.loot.total).toBe(mine.filter((id) => canUse(id, 'warrior')).length);
+    expect(d.dungeons[0]!.loot.total).toBeLessThan(mine.length);
     expect(d.dungeons[1]).toMatchObject({ playable: false, locked: true });
     expect(d.run).toBeNull();
   });
@@ -78,7 +95,8 @@ describe('Dungeons (e2e)', () => {
     expect(d.keys.value).toBe(3);
     expect(d.run).toMatchObject({ dungeon: MINE, intro: true, level: 4, room: 0, retriesLeft: 1 });
     expect(d.run!.rooms.map((r) => r.id)).toEqual(['orientation', 'rat_problem', 'security_desk', 'foreman', 'bodyguard']);
-    expect(d.run!.rooms[0]!.level).toBe(3);
+    // The intro keeps every room at the bracket's first level.
+    expect(d.run!.rooms.map((r) => r.level)).toEqual([1, 1, 1, 1, 1]);
     await expect(dungeons.enter(accountId, heroId, { dungeon: MINE })).rejects.toMatchObject({ response: { code: 'run_active' } });
   });
 
@@ -111,31 +129,56 @@ describe('Dungeons (e2e)', () => {
     expect(last!.status).toBe('cleared');
     expect(last!.chest).toBe(true);
     const grubbert = new Set(DUNGEON_BY_KEY[MINE]!.loot!.chest[0]!.pool.map((x) => x.item));
-    expect(last!.rewards!.items.some((i) => grubbert.has(i.itemId))).toBe(true);
+    expect(last!.rewards!.items.some((i: { itemId: string }) => grubbert.has(i.itemId))).toBe(true);
     d = last!.dungeons;
     expect(d.run).toBeNull();
     expect(d.introFree).toBe(false);
     expect(d.dungeons[0]).toMatchObject({ clears: 1, chestReady: false });
     expect(d.dungeons[0]!.loot.found.length).toBeGreaterThan(0);
     const hero = await prisma.character.findUniqueOrThrow({ where: { id: heroId } });
-    expect(new Set(hero.dungeonLoot).size).toBe(hero.dungeonLoot.length);
+    // Every find is on record, repeats included, and the card counts them.
+    expect(hero.dungeonLoot.length).toBeGreaterThanOrEqual(d.dungeons[0]!.loot.found.length);
+    for (const id of d.dungeons[0]!.loot.found) expect(d.dungeons[0]!.loot.counts[id]).toBe(hero.dungeonLoot.filter((x) => x === id).length);
   });
 
-  it('later runs cost a key; ten rooms with a treasure room; a second defeat ends the run', async () => {
+  it('later runs cost a key; ten rooms with an event; a blessing lasts the run; a second defeat ends the run', async () => {
     d = await dungeons.enter(accountId, heroId, { dungeon: MINE });
     expect(d.keys.value).toBe(2);
     expect(d.keys.nextAt).toBe(new Date(clock.getTime() + DUNGEON_KEYS.regenMinutes * 60_000).toISOString());
     expect(d.run!.rooms).toHaveLength(10);
+    // Fixed levels: the hero is level 4, the rooms are what they are.
+    expect(d.run!.rooms.map((r) => r.level)).toEqual([1, 2, 3, 3, 4, 5, 6, 6, 7, 8]);
     expect(d.run!.intro).toBe(false);
-    await expect(dungeons.open(accountId, heroId)).rejects.toMatchObject({ response: { code: 'not_treasure' } });
+    expect(d.run!.event).toBeNull();
+    await expect(dungeons.choose(accountId, heroId, { choice: 'drink' })).rejects.toMatchObject({ response: { code: 'not_event' } });
+    await setRoom(7, 'fountain');
 
     for (let i = 0; i < 7; i++) await play();
     d = await dungeons.view(accountId, heroId);
-    expect(d.run!.rooms[d.run!.room]!.kind).toBe('treasure');
-    await expect(dungeons.fight(accountId, heroId)).rejects.toMatchObject({ response: { code: 'treasure_room' } });
-    const chest = await dungeons.open(accountId, heroId);
-    expect(chest).toMatchObject({ battleId: null, status: 'next' });
-    expect(chest.rewards!.items.length).toBeGreaterThan(0);
+    expect(d.run!.rooms[d.run!.room]).toMatchObject({ id: 'fountain', kind: 'event' });
+    const event = d.run!.event!;
+    expect(event.moment).toBe('fountain');
+    // No one to fight at a fountain: no weapon on offer, and no fight to start.
+    expect(event.choices.map((c) => c.id)).toEqual(['drink', 'wish', 'bottle', 'walk_on']);
+    expect(event.choices.find((c) => c.id === 'drink')!.chance).toBeGreaterThan(0);
+    const wish = event.choices.find((c) => c.id === 'wish')!;
+    expect(wish.price).toBeGreaterThan(0);
+    await expect(dungeons.fight(accountId, heroId)).rejects.toMatchObject({ response: { code: 'event_room' } });
+    await expect(dungeons.choose(accountId, heroId, { choice: 'fight' })).rejects.toMatchObject({ response: { code: 'bad_choice' } });
+
+    const goldBefore = (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).gold;
+    const chose = await dungeons.choose(accountId, heroId, { choice: 'wish' });
+    expect(chose.end).toBe('peace');
+    expect(chose.result).toMatchObject({ battleId: null, status: 'next', buff: 'Feeling Lucky', ending: { moment: 'fountain', choice: 'wish', success: null } });
+    expect(chose.result!.rewards!.gold).toBeGreaterThan(0);
+    const goldAfter = (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).gold;
+    expect(goldAfter).toBe(goldBefore - wish.price + chose.result!.rewards!.gold);
+    expect(chose.dungeons.run).toMatchObject({ room: 8, event: null, buffs: [{ label: 'Feeling Lucky', summary: '+4 LUK, +5% crit' }] });
+
+    // The blessing is in the next fight's hero.
+    const start = await dungeons.fight(accountId, heroId);
+    const plain = await prisma.battle.findFirstOrThrow({ where: { characterId: heroId, status: 'won' }, orderBy: { createdAt: 'desc' } });
+    expect(start.hero.critChance!).toBeGreaterThan((plain.heroSpec as { spec: { critChance: number } }).spec.critChance);
 
     expect((await fight('lose')).result.status).toBe('retry');
     const end = await fight('lose');
@@ -146,7 +189,17 @@ describe('Dungeons (e2e)', () => {
   it("abandoning ends the run and doesn't refund the key; keys come back over time", async () => {
     d = await dungeons.enter(accountId, heroId, { dungeon: MINE });
     expect(d.keys.value).toBe(1);
-    await dungeons.fight(accountId, heroId);
+    // An event that comes to blows: the weapon, then a normal fight with the event's foes.
+    await setRoom(0, 'merchant');
+    d = await dungeons.view(accountId, heroId);
+    expect(d.run!.event!.choices.map((c) => c.id)).toContain('fight');
+    const blows = await dungeons.choose(accountId, heroId, { choice: 'fight' });
+    expect(blows).toMatchObject({ end: 'fight', result: null });
+    expect(blows.dungeons.run!.event).toMatchObject({ moment: null, choices: [] });
+    await expect(dungeons.choose(accountId, heroId, { choice: 'walk' })).rejects.toMatchObject({ response: { code: 'bad_choice' } });
+    expect(blows.dungeons.run!.foeLevels).toBe(0);
+    const brawl = await dungeons.fight(accountId, heroId);
+    expect(brawl.encounter).toBe(`dungeon:${MINE}:merchant`);
     d = await dungeons.abandon(accountId, heroId);
     expect(d.run).toBeNull();
     expect(d.keys.value).toBe(1);

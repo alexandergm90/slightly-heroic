@@ -1,3 +1,7 @@
+# Pinned: the container and its data volume were created under this project name (when the API
+# was its own repo). Without it, compose here would name the project "api" and clash with them.
+name: slightly-heroic-api
+
 services:
   postgres:
     image: postgres:17-alpine

@@ -100,7 +100,7 @@ async function save(name, image, w, h, insets) {
     frames.push(`  ${name}: { width: ${w}, height: ${h}, left: ${left}, top: ${top}, right: ${right}, bottom: ${bottom} },`);
   }
 }
-async function paint(name, w, h, body, insets) {
+async function paint(name, w, h, body, insets, scale = 3) {
   const paints = Object.entries(textures)
     .filter(([id]) => body.includes('url(#' + id + ')'))
     .map(
@@ -108,7 +108,7 @@ async function paint(name, w, h, body, insets) {
         `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${w}" height="${h}"><image width="${w}" height="${h}" preserveAspectRatio="none" xlink:href="data:image/png;base64,${data}"/></pattern>`,
     )
     .join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w * 3}" height="${h * 3}" viewBox="0 0 ${w} ${h}" stroke-linejoin="round" stroke-linecap="round"><defs>${defs + paints}</defs>${body}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}" stroke-linejoin="round" stroke-linecap="round"><defs>${defs + paints}</defs>${body}</svg>`;
   await save(name, sharp(new Resvg(svg).render().asPng()), w, h, insets);
 }
 const portraits = [
@@ -300,6 +300,48 @@ function rays(x, y, r, n, c) {
 }
 await paint('medallion_cast', 48, 48, disc(48, 'url(#purple)') + rays(24, 24, 19, 17, '#e263b566'));
 await paint('special_royal_tantrum', 34, 34, rays(17, 17, 17, 13, '#fff380') + group('translate(5 6) rotate(-17 12 12)', crown));
+// Hand-painted dungeon portraits are shipped directly as PNGs.
+for (const name of ['goblin_miner', 'dynamite_intern', 'royal_guard']) {
+  assets.push(`  ${name}: require('../../../assets/ui/${name}.png'),`);
+}
+
+const burst = rays(17, 17, 17, 13, '#fff380');
+const decree =
+  path('M7 6H24Q27 7 26 11H24L23 24Q22 28 19 28H5Q2 28 4 22H6L7 9Z', ivory, ink, 1.5) +
+  path('M6 22H19Q17 28 21 28H6Q2 28 4 22Z M22 11Q21 5 24 6Q28 6 26 11Z', '#d99942', ink, 1) +
+  line('M9 10H18M9 12H15', '#97612d', 1) +
+  // OBEY in the royal stamp
+  line('M9 15H11V19H9ZM13 15V19H15V17H13H15V15ZM19 15H17V19H19M17 17H18M20 15L21 17L22 15M21 17V19', '#aa2417', .85) +
+  path('M21 25L21 31L24 29L27 31L26 24Z', '#bc291e', ink) +
+  circle(24, 23, 4, '#fa4b28', ink, 1.3) + circle(23, 22, 1.5, '#ffb352') +
+  path('M32 9L29 8Q27 5 24 5H15Q12 6 15 8H21Q18 10 21 12Q20 15 27 15L32 14Z', '#c3d949', ink, 1.2) +
+  line('M21 9H24M21 12H24', '#6a7324', .85);
+await paint('special_royal_decree', 34, 34, burst + group('rotate(-8 17 17)', decree));
+const helm =
+  path('M1 10Q-1 1 5 1Q11 2 10 10Z', '#9c9bb2', ink, 1.4) +
+  path('M0 6H11V8H0Z', gold, ink) +
+  path('M4 1Q0 -4 -1 1Q0 -6 6 -2L6 1Z', '#ba3790', ink) +
+  line('M3 9H7', ink, 1.4);
+const bell =
+  path('M15 16L14 7Q17 3 20 7L19 16Z', '#994124', ink, 1.6) +
+  circle(17, 27, 3.2, gold, ink, 1.6) +
+  path('M6 26Q10 22 10 18Q10 12 17 12Q24 12 24 18Q24 23 28 26Z', 'url(#metal)', ink, 1.8) +
+  line('M7 24H26', '#99511a', 1) + line('M13 21Q13 16 16 15', ivory, 1.6);
+await paint('special_call_the_guards', 34, 34, burst + at(3, 7, helm) + at(21, 6, helm) +
+  group('rotate(16 17 17)', bell) + line('M3 19Q2 23 5 26M30 17Q32 21 31 24', ivory, 1.5));
+
+// Torn ends and cracks stay inside the fixed caps.
+const tornEnd =
+  path('M36 5L3 1L11 12L2 17L14 21L3 35L35 32Z', '#9b2019', ink, 1.4) +
+  line('M33 7L8 4L15 13L7 17L18 21L9 32L32 30', gold, 1.2);
+const crack = path('M24 2L22 10L27 9L21 26L23 14L18 15Z', '#370f12');
+await paint('banner_phase', 180, 40,
+  at(0, 2, tornEnd) + mirror(180, at(0, 2, tornEnd)) +
+  path('M16 3H164L169 20L164 37H16L11 20Z', 'url(#metal)', ink, 1.6) +
+  path('M18 6H162L166 20L162 34H18L14 20Z', '#70151f', ink, 1) +
+  path('M19 7H161L164 18H16Z', '#9d2027') + crack +
+  circle(158, 20, 2.8, gold, ink) + circle(157, 19, .9, ivory), [32, 9, 32, 9], 4);
+
 await paint(
   'special_overconfident_wallop',
   34,

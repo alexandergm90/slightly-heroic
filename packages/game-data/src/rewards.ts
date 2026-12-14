@@ -1,4 +1,4 @@
-import { createRng, type BattleSetup, type CombatantSpec, type Rng } from '@slightly-heroic/combat';
+import { createRng, type BattleSetup, type CombatantSpec, type Rng, type SpecialSpec } from '@slightly-heroic/combat';
 import { ENEMIES, enemySpec, type EnemyKey, type HeroClass } from './combatants.js';
 import { ITEMS } from './items.js';
 
@@ -28,6 +28,10 @@ const MINE_COMMON = pool(
   ['copper_ring_probably', 8],
   ['lucky_rat_tooth', 8],
   ['a_plank', 6],
+  ['rusty_shortsword', 8],
+  ['cracked_mining_helmet', 8],
+  ['dusty_work_boots', 8],
+  ['lantern_of_mild_illumination', 6],
 );
 const MINE_UNCOMMON = pool(
   ['bucket_of_courage', 6],
@@ -46,6 +50,16 @@ const SHIFT_UNCOMMON = pool(
   ['spare_rusty_dagger', 5],
   ['quiver_of_mostly_arrows', 5],
   ['pot_lid_shield', 5],
+  ['rat_hide_boots', 6],
+  ['reinforced_overalls', 6],
+  ['ring_of_cheese_rind', 5],
+  ['candle_hard_hat', 5],
+  ['foremans_gloves', 5],
+  ['union_pin', 5],
+  ['pickaxe_of_mild_industry', 4],
+  ['fuse_snipper', 4],
+  ['sling_of_questionable_aim', 4],
+  ['unlit_dynamite_wand', 4],
 );
 const RARES = pool(
   ['goblin_supervisor_helmet', 5],
@@ -56,6 +70,19 @@ const RARES = pool(
   ['staff_of_occasional_sparks', 4],
   ['hunters_bow', 4],
   ['pendant_of_unearned_confidence', 1],
+  ['backup_backup_dagger', 4],
+  ['quiver_of_mostly_dynamite', 4],
+  ['foremans_clipboard', 4],
+  ['night_shift_signet', 4],
+  ['union_approved_pickaxe', 3],
+  ['rat_monarchs_toothpick', 3],
+  ['divining_rod', 3],
+  ['dynamite_tipped_longbow', 3],
+  ['mine_cart_lid', 3],
+  ['hi_vis_vest', 3],
+  ['lamp_helmet_of_foresight', 2],
+  ['blast_proof_mittens', 2],
+  ['steel_toe_boots', 2],
 );
 /** King Grubbert's own things: only he drops these. */
 const GRUBBERT = pool(
@@ -64,9 +91,12 @@ const GRUBBERT = pool(
   ['sceptre_of_delegation', 10],
   ['grubberts_poultry_whistle', 10],
   ['signet_of_middle_management', 8],
+  ['grubberts_lunchbox', 8],
+  ['grubberts_golden_tooth', 4],
+  ['grubberts_ermine_cloak', 3],
 );
 
-/** The Abandoned Mine's pools (dungeons.ts), until its own catalog lands (docs/dungeon-spec.md §6). */
+/** The Abandoned Mine's pools (dungeons.ts): its own collection, levels 1–9 (docs/dungeon-spec.md §6). */
 export const MINE_POOLS = { common: MINE_COMMON, uncommon: MINE_UNCOMMON, shiftUncommon: SHIFT_UNCOMMON, rares: RARES, grubbert: GRUBBERT, crown: pool(['grubbert_crown', 1]) };
 
 // ─── Encounters ─────────────────────────────────────────────────────────────
@@ -109,12 +139,28 @@ export function enemySpecAt(key: EnemyKey, id: string, level: number, rank?: Ene
   const r = rank ? RANK_SCALING[rank] : { hp: 1, damage: 1 };
   const hp = (1 + ENEMY_SCALING.hp * (level - 1)) * r.hp;
   const dmg = (1 + ENEMY_SCALING.damage * (level - 1)) * r.damage;
+  // Summoned adds grow with their summoner's level (not its rank).
+  const lv = { hp: 1 + ENEMY_SCALING.hp * (level - 1), dmg: 1 + ENEMY_SCALING.damage * (level - 1) };
+  const scaleSummons = (x: SpecialSpec): SpecialSpec =>
+    x.summon
+      ? {
+          ...x,
+          summon: {
+            ...x.summon,
+            maxHp: Math.round(x.summon.maxHp * lv.hp),
+            damageMin: Math.round(x.summon.damageMin * lv.dmg),
+            damageMax: Math.round(x.summon.damageMax * lv.dmg),
+          },
+        }
+      : x;
   return {
     ...s,
     ...(name ? { name } : {}),
     maxHp: Math.round(s.maxHp * hp),
     damageMin: Math.round(s.damageMin * dmg),
     damageMax: Math.round(s.damageMax * dmg),
+    ...(s.special ? { special: scaleSummons(s.special) } : {}),
+    ...(s.specials ? { specials: s.specials.map(scaleSummons) } : {}),
   };
 }
 

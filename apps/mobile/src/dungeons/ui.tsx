@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia';
 import { DUNGEON_BY_KEY, ENEMIES, ITEMS, RARITY_INFO, type EnemyKey } from '@slightly-heroic/game-data';
 import type { DungeonCardDto, DungeonRoomDto, DungeonsDto } from '@slightly-heroic/shared';
 import { NineSlice } from '../combat/NineSlice';
@@ -8,6 +9,8 @@ import { Portrait } from '../combat/CombatHud';
 import { ItemIcon } from '../gear/ItemIcon';
 import { BREE, C, onGoldShadow } from '../intro/palette';
 import { dungeonNow } from '../stores/dungeonStore';
+import { EnemyFigure } from './Figure';
+import { dungeonIcons } from './icons';
 
 /**
  * Pieces shared by the dungeon screens (docs/dungeon-spec.md §7): the key bar, the selection
@@ -16,8 +19,20 @@ import { dungeonNow } from '../stores/dungeonStore';
 
 const MINE_ART = require('../../assets/art/mine.webp');
 
-/** Card and overview art. Only the Mine has its own picture so far (see docs/dungeon-art-prompt.md). */
+/** Empty scenery for encounters, where enemies are drawn separately. */
 export const DUNGEON_ART: Record<string, ImageSourcePropType> = { abandoned_mine: MINE_ART };
+export const DUNGEON_BANNERS: Record<string, { card: ImageSourcePropType; header: ImageSourcePropType }> = {
+  abandoned_mine: {
+    card: require('../../assets/art/dungeons/abandoned_mine_card.webp'),
+    header: require('../../assets/art/dungeons/abandoned_mine_header.webp'),
+  },
+  darkwood_forest: {
+    card: require('../../assets/art/dungeons/darkwood_forest_card.webp'),
+    header: require('../../assets/art/dungeons/darkwood_forest_header.webp'),
+  },
+};
+const LOCK = require('../../assets/ui/dungeon/locked_overlay.png');
+
 /** A tint per dungeon for the placeholder cards. */
 const PLACEHOLDER: Record<string, string> = {
   darkwood_forest: '#1f3a24',
@@ -33,7 +48,8 @@ const PLACEHOLDER: Record<string, string> = {
 
 /** An enemy's round portrait, if it has one. */
 export function enemyPortrait(key: string): ImageSourcePropType | undefined {
-  return (ui as Record<string, ImageSourcePropType>)[key];
+  const all = ui as Record<string, ImageSourcePropType>;
+  return all[key] ?? all[(ENEMIES as Record<string, { rig: string }>)[key]?.rig ?? ''];
 }
 
 /** The boss of a dungeon: its enemy key (for the portrait). */
@@ -79,8 +95,9 @@ export function KeyBar({ keys, introFree }: { keys: DungeonsDto['keys']; introFr
   return (
     <View style={styles.keyBar} accessibilityLabel={`${k.value} of ${keys.max} keys`}>
       <NineSlice name="cc_label" />
+      <Image source={dungeonIcons.icon_key} style={{ width: 24, height: 24 }} />
       <Text style={styles.keyText}>
-        🗝️ {k.value}/{keys.max}
+        {k.value}/{keys.max}
       </Text>
       <View style={styles.keyDivider} />
       <Text style={styles.keyText}>{introFree ? 'First run is free' : k.nextIn === null ? 'All keys ready' : `⏱ Next in ${untilText(k.nextIn)}`}</Text>
@@ -88,52 +105,109 @@ export function KeyBar({ keys, introFree }: { keys: DungeonsDto['keys']; introFr
   );
 }
 
-/** A dungeon on the selection screen: art, name, bracket, collection, and a way in. */
-export function DungeonCard({ card, active, keyCost, onPress }: { card: DungeonCardDto; active: boolean; keyCost: string; onPress: () => void }) {
-  const art = DUNGEON_ART[card.key];
+/** A soft dark fade over art: from `from` (opaque side) across to transparent. */
+export function Fade({ width, height, horizontal = true, stops = [0, 0.72], colors = ['#120b08f0', '#120b0800'] }: {
+  width: number;
+  height: number;
+  horizontal?: boolean;
+  stops?: number[];
+  colors?: string[];
+}) {
+  if (!width || !height) return null;
+  return (
+    <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Rect x={0} y={0} width={width} height={height}>
+        <LinearGradient start={vec(0, 0)} end={horizontal ? vec(width, 0) : vec(0, height)} positions={stops} colors={colors} />
+      </Rect>
+    </Canvas>
+  );
+}
+
+// Cover a box with a painting, keeping its shape. Narrow boxes crop its sides and keep the subject
+// 76% across. Wide boxes crop mostly from the bottom.
+export function panorama(width: number, height: number, aspect: number) {
+  const full = Math.max(width, height * aspect);
+  const tall = full / aspect;
+  return { width: full, height: tall, left: (width - full) * 0.76, top: (height - tall) * 0.25 };
+}
+
+const CARD_H = 196;
+const CARD_ASPECT = 1500 / 600;
+
+/**
+ * A dungeon on the selection screen: its art with the boss stepping into frame on the right, name,
+ * levels, collection and chest on the left, and a way in. Opening it costs nothing: the key is
+ * spent on the dungeon's own screen.
+ */
+export function DungeonCard({ card, active, onPress }: { card: DungeonCardDto; active: boolean; onPress: () => void }) {
+  const [w, setW] = useState(0);
+  const painting = DUNGEON_BANNERS[card.key]?.card;
+  const art = painting ?? DUNGEON_ART[card.key];
+  const compact = w > 0 && w < 374;
   const closed = card.locked || !card.playable;
+  const open = !closed;
   const boss = bossKey(card.key);
-  const portrait = boss ? enemyPortrait(boss) : undefined;
+  // The painting is shown at full width, pinned to the top (inside the 2px border). Where the card
+  // needs more height for its text than the painting gives, the painting fades into the card.
+  const artW = Math.max(0, w - 4);
+  const artH = artW / CARD_ASPECT;
+  const h = painting && w > 0 ? Math.max(CARD_H, Math.round(artH + 4)) : CARD_H;
+  const spare = h - 4 - artH;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${card.name}, levels ${card.levels[0]} to ${card.levels[1]}${closed ? ', locked' : ''}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, active && styles.cardActive, pressed && { transform: [{ scale: 0.985 }] }]}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      style={({ pressed }) => [styles.card, { height: h }, open && styles.cardOpen, active && styles.cardActive, pressed && { transform: [{ scale: 0.985 }] }]}
     >
       {art ? (
-        <Image source={art} style={[StyleSheet.absoluteFill, styles.cardArt, closed && { opacity: 0.45 }]} resizeMode="cover" />
+        <>
+          <Image source={art} style={[StyleSheet.absoluteFill, styles.cardArt, !!painting && { width: artW, height: artH }, closed && { opacity: 0.4 }]} resizeMode="cover" />
+          {painting && spare > 1 && (
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: artH - 48, width: artW, height: 49 }}>
+              <Fade width={artW} height={49} horizontal={false} stops={[0, 1]} colors={['#1d141000', '#1d1410']} />
+            </View>
+          )}
+        </>
       ) : (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: PLACEHOLDER[card.key] ?? '#2c1f17' }]}>
           <Text style={styles.cardEmoji}>{card.emoji}</Text>
         </View>
       )}
-      <View style={styles.cardShade} />
-      <View style={styles.cardShadeLeft} />
-      {portrait && !closed && (
-        <View style={styles.cardBoss}>
-          <Portrait source={portrait} size={96} />
-        </View>
+      {!painting && boss && open && w > 0 && (
+        <EnemyFigure enemy={boss} width={w * 0.56} height={h} figure={h * 1.35} feet={h * 1.22} x={w * 0.3} style={styles.cardBoss} />
       )}
-      <View style={styles.cardBody}>
-        <Text style={styles.cardTitle} numberOfLines={3}>
+      <Fade width={w} height={h} stops={[0, 0.46, 0.78]} colors={['#120b08f2', '#120b08b0', '#120b0800']} />
+      {closed && <Image source={LOCK} style={[StyleSheet.absoluteFill, panorama(w, h, CARD_ASPECT)]} resizeMode="cover" />}
+      <View style={[styles.cardBody, compact && styles.compactBody]}>
+        <Text style={[styles.cardTitle, compact && styles.compactTitle]} numberOfLines={2}>
           {card.name}
         </Text>
         <View style={styles.cardRule} />
         <Text style={styles.cardLine}>
-          {closed ? '🔒 ' : '⚒ '}Lv {card.levels[0]}–{card.levels[1]}
+          Lv {card.levels[0]}–{card.levels[1]}
+          {open ? <Text style={styles.cardSoft}>{`  ·  boss ${card.bossName}`}</Text> : null}
         </Text>
-        {card.playable && !card.locked ? (
+        {open ? (
           <>
-            <Text style={styles.cardLine}>🧰 Loot {card.loot.found.length}/{card.loot.total}</Text>
-            {card.chestReady && <Text style={styles.cardLine}>🎁 Boss chest ready</Text>}
+            <View style={styles.cardRow}>
+              <Image source={ui.icon_book} style={styles.cardIcon} />
+              <Text style={styles.cardLine}>
+                Collection {card.loot.found.length}/{card.loot.total}
+              </Text>
+            </View>
+            <View style={styles.cardRow}>
+              <Image source={card.chestReady ? dungeonIcons.icon_chest_glow : dungeonIcons.icon_chest} style={[styles.cardIcon, !card.chestReady && { opacity: 0.45 }]} />
+              <Text style={[styles.cardLine, !card.chestReady && styles.cardSoft]}>{card.chestReady ? 'Boss chest ready' : 'Boss chest: tomorrow'}</Text>
+            </View>
             <View style={styles.enterBtn}>
               <NineSlice name="cc_begin" />
-              <Text style={styles.enterText}>{active ? 'Continue' : `Enter ${keyCost}`}</Text>
+              <Text style={styles.enterText}>{active ? 'Continue run' : 'View dungeon'}</Text>
             </View>
           </>
         ) : (
-          <Text style={styles.cardLine}>{card.playable ? `Opens at level ${card.unlockLevel}` : 'Still being dug out'}</Text>
+          <Text style={styles.cardSoft}>{card.playable ? `Opens at level ${card.unlockLevel}` : 'Still being dug out'}</Text>
         )}
       </View>
     </Pressable>
@@ -156,16 +230,16 @@ export function RoomList({ rooms, current }: { rooms: DungeonRoomDto[]; current:
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.roomName}>
-                {r.kind === 'treasure' ? '🎁 ' : ''}
+                {r.kind === 'event' ? '❔ ' : ''}
                 {r.name}
                 {r.kind === 'miniboss' ? <Text style={styles.roomTag}>  Checkpoint</Text> : null}
                 {r.kind === 'elite' ? <Text style={styles.roomTag}>  Elite</Text> : null}
               </Text>
               <Text style={styles.roomDesc} numberOfLines={now ? 3 : 1}>
-                {now || done ? r.description : r.kind === 'treasure' ? 'Something shiny, probably.' : r.enemies.join(', ')}
+                {now || done ? r.description : r.kind === 'event' ? 'Something is going on in there.' : r.enemies.join(', ')}
               </Text>
             </View>
-            {r.kind !== 'treasure' && <Text style={styles.roomLevel}>Lv {r.level}</Text>}
+            <Text style={styles.roomLevel}>Lv {r.level}</Text>
           </View>
         );
       })}
@@ -232,19 +306,23 @@ const styles = StyleSheet.create({
   keyBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, height: 40, paddingHorizontal: 18, alignSelf: 'center' },
   keyText: { fontFamily: BREE, fontSize: 15, color: C.ink },
   keyDivider: { width: 1.5, height: 20, backgroundColor: C.muted },
-  card: { minHeight: 200, borderRadius: 14, overflow: 'hidden', borderWidth: 3, borderColor: '#6b4527', backgroundColor: '#1d1410' },
-  cardActive: { borderColor: C.gold, shadowColor: C.gold, shadowOpacity: 0.7, shadowRadius: 10 },
+  card: { height: CARD_H, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: '#5a3e2a', backgroundColor: '#1d1410' },
+  cardOpen: { borderWidth: 3, borderColor: '#e9b949', shadowColor: '#ffcf5c', shadowOpacity: 0.45, shadowRadius: 8 },
+  cardActive: { borderColor: '#ffe08a', shadowOpacity: 0.85, shadowRadius: 14 },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cardIcon: { width: 20, height: 20 },
+  cardSoft: { fontFamily: BREE, fontSize: 13, color: '#d9c7a3', ...shadow },
   cardArt: { width: '100%', height: '100%' },
   cardEmoji: { position: 'absolute', right: 26, top: 30, fontSize: 84, opacity: 0.55 },
   // Text sits on the left: darken the whole card a little, the left part more.
-  cardShade: { ...StyleSheet.absoluteFill, backgroundColor: '#120b0855' },
-  cardShadeLeft: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '66%', backgroundColor: '#120b0888' },
-  cardBoss: { position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' },
-  cardBody: { flex: 1, padding: 14, gap: 3, maxWidth: '66%' },
-  cardTitle: { fontFamily: BREE, fontSize: 20, lineHeight: 23, color: C.cream, ...shadow },
+  cardBoss: { position: 'absolute', right: 0, top: 0 },
+  cardBody: { flex: 1, padding: 14, gap: 4, maxWidth: '64%' },
+  compactBody: { padding: 9, gap: 2 },
+  compactTitle: { fontSize: 18, lineHeight: 20 },
+  cardTitle: { fontFamily: BREE, fontSize: 21, lineHeight: 24, color: C.cream, ...shadow },
   cardRule: { height: 1.5, backgroundColor: '#f3e4c255', marginVertical: 3 },
   cardLine: { fontFamily: BREE, fontSize: 13.5, color: '#f3e4c2', ...shadow },
-  enterBtn: { marginTop: 8, height: 42, width: 150, alignItems: 'center', justifyContent: 'center' },
+  enterBtn: { marginTop: 'auto', height: 42, width: 160, maxWidth: '100%', alignItems: 'center', justifyContent: 'center' },
   enterText: { fontFamily: BREE, fontSize: 17, color: C.onGold, ...onGoldShadow },
   room: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 10, backgroundColor: '#e9d6ad', borderWidth: 1.5, borderColor: '#c9ab78' },
   roomNow: { backgroundColor: '#fff1c9', borderColor: '#d49a2a', borderWidth: 2.5 },

@@ -70,6 +70,10 @@ export interface SummonSpec {
   windupMs?: number;
   durationMs: number;
   taunt?: boolean;
+  /** How many arrive at once (defaults to 1). */
+  count?: number;
+  /** Which puppet renders it (the engine only passes it on). */
+  rig?: string;
 }
 
 /** What an ability (or an enemy special) does when it lands. */
@@ -116,8 +120,10 @@ export interface PassiveSpec {
   name: string;
   /** Applied to yourself when the fight starts. */
   onStart?: StatusSpec[];
-  /** Once per fight, the first time HP drops below `belowHp` (0..1). */
-  onLowHp?: { belowHp: number; statuses: StatusSpec[] };
+  /** Once per fight, the first time HP drops below `belowHp` (0..1). `name` announces it ("Enraged!"). */
+  onLowHp?: { belowHp: number; statuses: StatusSpec[]; name?: string };
+  /** Sends this share (0..1) of every direct hit taken back to the attacker. */
+  reflect?: number;
   /** Every Nth basic attack deals `multiplier` damage. */
   everyNthBasic?: { n: number; multiplier: number };
   /** Your critical hits apply this to the target. */
@@ -177,6 +183,12 @@ export interface SpecialSpec extends AbilityEffect {
   cooldownMs: number;
   /** First charge starts this long into the fight. */
   firstAtMs: number;
+  /** On itself instead of the target: a summon, a heal, a buff. */
+  targetSelf?: boolean;
+  /** Only once its user is at or below this share of max HP (a later phase of the fight). */
+  belowHp?: number;
+  /** At most once per fight (an interrupted cast comes back). */
+  once?: boolean;
 }
 
 /** Static stats for one combatant entering a battle. */
@@ -207,6 +219,11 @@ export interface CombatantSpec {
   passives?: PassiveSpec[];
   abilities?: AbilitySpec[];
   special?: SpecialSpec;
+  /**
+   * Several specials, used in turn (`special` is the one-special shorthand). Phase specials
+   * (`belowHp`) join the rotation when their phase starts; a `once` special goes first when ready.
+   */
+  specials?: SpecialSpec[];
   /** Optional HP to start at (defaults to maxHp). */
   hp?: number;
   /** Set by the engine for summoned allies. */
@@ -381,9 +398,16 @@ export interface StatusEndedEvent extends BaseEvent {
 export interface SummonedEvent extends BaseEvent {
   type: 'SUMMONED';
   sourceId: string;
-  summon: { id: string; name: string; hp: number; maxHp: number; team: Team; style: AttackStyle };
+  summon: { id: string; name: string; hp: number; maxHp: number; team: Team; style: AttackStyle; rig?: string };
   until: number;
   taunt: boolean;
+}
+
+/** A fight changes gear: a named low-health passive fired ("King Grubbert loses his temper!"). */
+export interface PhaseEvent extends BaseEvent {
+  type: 'PHASE';
+  sourceId: string;
+  name: string;
 }
 
 /** A summon's time ran out (it leaves; it didn't die). */
@@ -419,6 +443,7 @@ export type CombatEvent =
   | StatusAppliedEvent
   | StatusEndedEvent
   | SummonedEvent
+  | PhaseEvent
   | DespawnedEvent
   | DeathEvent
   | BattleEndEvent;

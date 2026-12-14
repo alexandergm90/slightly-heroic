@@ -12,11 +12,12 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { BUFF_STATUSES, type CombatEvent, type StatusId } from '@slightly-heroic/combat';
-import { ABILITY_RARITY, DUNGEON_BY_KEY, HERO_CLASSES, SCENARIOS, TEMPLATE_BY_ID, type AbilityRarity, type HeroClass } from '@slightly-heroic/game-data';
+import { BUFF_STATUSES, specialsOf, type CombatantSpec, type CombatEvent, type StatusId } from '@slightly-heroic/combat';
+import { ABILITY_RARITY, DUNGEON_BY_KEY, ENEMIES, ENEMY_INTROS, HERO_CLASSES, SCENARIOS, TEMPLATE_BY_ID, type AbilityRarity, type EnemyKey, type HeroClass } from '@slightly-heroic/game-data';
 import { heroRig as savedHeroRig } from '../character/heroRig';
 import { getBattle, useCombatStore, type Speed } from '../stores/combatStore';
 import { useHero } from '../stores/heroStore';
+import { secret } from '../api/storage';
 import { ROAD_ART } from '../tavern/art';
 import { AdventureEnd } from './AdventureEnd';
 import { RoomResult } from '../dungeons/RoomResult';
@@ -61,10 +62,11 @@ import {
 import { Chicken } from './Chicken';
 import { CaveBackground, CaveForeground } from './CaveBackground';
 import { AbilityButton, FloatingText, HealthBar, OutcomeBanner, SpeechBubble } from './CombatOverlay';
-import { BattleLog, BossPanel, CastPanel, FramedButton, PauseMenu, PlayerPanel, RoomTrack, STATUS_ICONS } from './CombatHud';
+import { dungeonIcons } from '../dungeons/icons';
+import { BattleLog, BossPanel, CastPanel, EnemyBar, EnemyIntroSheet, FramedButton, PauseMenu, PhaseBanner, PlayerPanel, RoomIntro, RoomTrack, STATUS_ICONS, TargetArrow } from './CombatHud';
 import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
 import { CLASS_KITS, classLoadout, dress, HERO_LOADOUTS } from './equipment';
-import { HERO_RIG, type PuppetRig } from './rigs';
+import { HERO_RIG, RIGS, type PuppetRig } from './rigs';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
 import { Arrow } from './Projectile';
 import { ArtContext, HeroPortrait, Puppet } from './Puppet';
@@ -104,7 +106,18 @@ const STATUS_FX: Partial<Record<StatusId, 'burn' | 'chill' | 'blind' | 'ghost' |
   barrier: 'barrier',
 };
 const SPEEDS: Speed[] = [1, 2, 3];
+/** Enemies this device has met in a real fight (the first-meeting card shows once each). */
+const MET_KEY = 'sh.metEnemies';
+/** Places for an enemy's adds on the field. */
+const ADD_PLACES = 2;
+/** The cast panel's icon per special (a boss's own first, then its kind). */
+const SPECIAL_ICONS: Record<string, number> = {
+  royal_tantrum: ui.special_royal_tantrum,
+  royal_decree: ui.special_royal_decree,
+  call_the_guards: ui.special_call_the_guards,
+};
 const ENEMY_PORTRAITS: Record<string, number> = {
+  goblin_miner: ui.goblin_miner, dynamite_intern: ui.dynamite_intern, royal_guard: ui.royal_guard,
   king_grubbert: ui.king_grubbert, goblin: ui.goblin, goblin_archer: ui.goblin_archer,
   goblin_brute: ui.goblin_brute, goblin_guard: ui.goblin_guard, goblin_intern: ui.goblin_intern,
   giant_rat: ui.giant_rat, sewer_rat: ui.sewer_rat,
@@ -115,6 +128,22 @@ const HERO_PORTRAITS: Record<string, number> = {
 };
 /** Scene-space y below which overhead UI must stay (the boss bar lives above it). */
 const BOSS_BAR_CLEARANCE = 96;
+
+/**
+ * Back to where the fight was started from. With no history (the page was reloaded, or opened
+ * straight on /combat) there is nothing to go back to, so go to the dungeon or the tavern instead.
+ */
+function leaveCombat() {
+  if (router.canGoBack()) return router.back();
+  const s = useCombatStore.getState();
+  const key = s.run?.dungeon?.dungeon ?? useDungeons.getState().dungeons?.run?.dungeon;
+  router.replace(key ? `/dungeon/${key}` : s.run?.adventure ? '/building/tavern' : '/world');
+}
+const ROOM_KIND_TAG: Record<string, { label: string; color: string } | undefined> = {
+  elite: { label: 'Elite', color: '#ff7a6a' },
+  miniboss: { label: 'Checkpoint', color: '#d9a8ff' },
+  boss: { label: 'Boss', color: '#ffd45c' },
+};
 /** One-liners, keyed by event. Enemy lines can be overridden per rig. */
 const LINES = {
   heroCrit: ['Ha! Textbook.', 'Did you see that?!', 'I meant to do that.', 'Nailed it!'],
@@ -189,7 +218,7 @@ export function CombatPlayground() {
     return (
       <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 }]}>
         <Text style={[styles.dim, { textAlign: 'center' }]}>{startError}</Text>
-        <FramedButton label="‹" onPress={() => router.back()} size={46} />
+        <FramedButton label="‹" onPress={() => leaveCombat()} size={46} />
       </View>
     );
   }
@@ -226,6 +255,8 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
       statuses: s.statuses,
       heroClass: s.heroClass,
       summonIds: s.summonIds,
+      addIds: s.addIds,
+      phase: s.phase,
       mode: s.mode,
       run: s.run,
       startDungeon: s.startDungeon,
@@ -259,11 +290,37 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
     cleared,
     heroClass,
     summonIds,
+    addIds,
+    phase,
     statuses,
     mode,
     run,
   } = store;
   const real = mode === 'encounter';
+  /** First meeting: the enemies this fight introduces (shown before it gets going, paused). */
+  const [meet, setMeet] = useState<EnemyKey[]>([]);
+  useEffect(() => {
+    if (!real) return;
+    const keys = [...new Set((scenario.enemies as { key: EnemyKey }[]).map((e) => e.key))].filter((k) => ENEMY_INTROS[k]);
+    let live = true;
+    void secret.get(MET_KEY).then((raw) => {
+      const met = new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+      const fresh = keys.filter((k) => !met.has(k));
+      if (!live || fresh.length === 0) return;
+      useCombatStore.getState().setPaused(true);
+      setMeet(fresh);
+      void secret.set(MET_KEY, JSON.stringify([...met, ...fresh]));
+    });
+    return () => {
+      live = false;
+    };
+    // A new fight (runId) brings new enemies.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId, real]);
+  const doneMeeting = () => {
+    setMeet([]);
+    useCombatStore.getState().setPaused(false);
+  };
   const savedHero = useHero((s) => s.hero);
   /** Encounter mode: the next fight from the server (a retry, or a dungeon's next room). */
   const again = () => {
@@ -324,6 +381,10 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
   const p2 = useProjectileAnim();
   // The summoned chicken (one at a time) and the hero's own arrows and spells.
   const chickenAnim = usePuppetAnim();
+  // An enemy's adds (King Grubbert's Royal Guards): two places, filled as they're called.
+  const g0 = usePuppetAnim();
+  const g1 = usePuppetAnim();
+  const addAnims = useMemo(() => [g0, g1], [g0, g1]);
   const h0 = useProjectileAnim();
   const h1 = useProjectileAnim();
   const h2 = useProjectileAnim();
@@ -409,6 +470,38 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
       reach: 30 * sc,
     };
   }, [layout]);
+  /** The rigs of the adds this fight's enemies can call (from their specials), one per place. */
+  const addRigs = useMemo(() => {
+    const out: string[] = [];
+    for (const e of scenario.enemies as { key: EnemyKey }[]) {
+      for (const sp of specialsOf(ENEMIES[e.key] as unknown as CombatantSpec)) {
+        if (sp.summon) for (let i = 0; i < (sp.summon.count ?? 1); i++) out.push(sp.summon.rig ?? 'goblin');
+      }
+    }
+    return out.slice(0, ADD_PLACES);
+  }, [scenario]);
+  /** Where adds stand: in front of the enemy line, staggered in depth. */
+  const addSlots: Slot[] = useMemo(() => {
+    if (!layout) return [];
+    const first = layout.enemies[0];
+    if (!first) return [];
+    const sc = layout.sceneScale;
+    const front = first.x - first.reach;
+    return addRigs.map((rig, i) => {
+      const r = RIGS[rig] ?? RIGS.goblin!;
+      // Same height as a hero would see them in an ordinary fight, whatever the boss framing did to the scale.
+      const size = layout.framing === 'boss' ? 1.25 : 1;
+      return {
+        id: `add-${i}`,
+        rig: r,
+        size,
+        x: layout.hero.x + (front - layout.hero.x) * (i === 0 ? 0.5 : 0.82),
+        y: layout.groundY + (i === 0 ? 12 : -8) * sc,
+        reach: (50 + 28 * size) * sc,
+      };
+    });
+  }, [layout, addRigs]);
+
 
   const speedRef = useRef(speed);
   useEffect(() => {
@@ -426,12 +519,15 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
       if (s) resetPuppet(a, s.x, s.y);
     }
     resetPuppet(chickenAnim, 0, 0);
+    addAnims.forEach((a) => resetPuppet(a, 0, 0));
     heroShots.forEach(resetProjectile);
+    /** Adds on the field, by fighter id: their place (anim and slot). */
+    const adds = new Map<string, number>();
     const cls = useCombatStore.getState().heroClass;
     let summonId: string | null = null;
     /** Anim and slot for anyone, the chicken included. */
-    const A = (id: string) => anims[id] ?? (id === summonId ? chickenAnim : undefined);
-    const S = (id: string) => slots[id] ?? (id === summonId && chickenSlot ? chickenSlot : undefined);
+    const A = (id: string) => anims[id] ?? (id === summonId ? chickenAnim : adds.has(id) ? addAnims[adds.get(id)!] : undefined);
+    const S = (id: string) => slots[id] ?? (id === summonId && chickenSlot ? chickenSlot : adds.has(id) ? addSlots[adds.get(id)!] : undefined);
     const faces = (id: string) => (id === 'hero' || id === summonId ? 1 : -1);
     const aliveEnemies = () => enemyIds.filter((id) => (useCombatStore.getState().fighters[id]?.hp ?? 0) > 0);
     let offhandNext = false; // the Rogue alternates daggers on basic attacks
@@ -464,8 +560,8 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
       return a ? { x: a.posX.value, y: a.posY.value } : heroPos();
     };
     const frontOf = (id: string) => ({
-      x: slots[id]!.x - slots[id]!.reach,
-      y: slots[id]!.y,
+      x: S(id)!.x - S(id)!.reach,
+      y: S(id)!.y,
     });
 
     /**
@@ -473,7 +569,9 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
      * its own floor depth and queues up a little further back, so a group never piles into one spot.
      */
     const approachSpot = (id: string, hp: { x: number; y: number }) => {
-      const s = slots[id]!;
+      const s = S(id)!;
+      // Adds queue behind the enemy line's own places, a body-width apart.
+      if (adds.has(id)) return { x: hp.x + s.reach + adds.get(id)! * 85 * layout.sceneScale * s.size, y: s.y };
       const rank = Math.max(0, layout.enemies.findIndex((en) => en.id === id));
       return { x: hp.x + s.reach + rank * 24 * layout.sceneScale, y: s.y };
     };
@@ -518,6 +616,13 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
 
     const handle = (e: CombatEvent) => {
       switch (e.type) {
+        case 'PHASE': {
+          const a = A(e.sourceId);
+          if (a && rigOf(e.sourceId) === 'king_grubbert') {
+            a.crownToss.value = withTiming(1, { duration: 920 / sp() });
+          }
+          break;
+        }
         case 'WINDUP': {
           const a = A(e.sourceId);
           if (!a) break;
@@ -604,16 +709,18 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           }
           if (e.critical) playEyesWiden(a, dur, sp());
           if (useCombatStore.getState().fighters[e.sourceId]?.style === 'ranged') {
-            playBowDraw(a, dur, ARROW_FLIGHT_MS, sp());
             const s = slots[e.sourceId]!;
             const scale = layout.sceneScale * s.size;
-            fireArrow(arrows[e.sourceId]!, { x: s.x - 22 * scale, y: s.y - 58 * scale }, impactPoint(e.targetId), dur - ARROW_FLIGHT_MS, sp());
+            const release = dur - ARROW_FLIGHT_MS;
+            if (s.rig.throwsDynamite) playThrow(a, release, sp());
+            else playBowDraw(a, dur, ARROW_FLIGHT_MS, sp());
+            fireArrow(arrows[e.sourceId]!, { x: s.x - 22 * scale, y: s.y - 58 * scale }, impactPoint(e.targetId), release, sp(), s.rig.throwsDynamite ? 'dynamite' : 'arrow');
             break;
           }
           // Melee enemy: swing in place if the hero is toe-to-toe, otherwise run over and back.
           if (engagedWith !== e.sourceId || e.targetId !== 'hero') {
             away.add(e.sourceId);
-            lungeAndReturn(a, approachSpot(e.sourceId, posOf(e.targetId)), slots[e.sourceId]!, dur, 260, sp());
+            lungeAndReturn(a, approachSpot(e.sourceId, posOf(e.targetId)), S(e.sourceId)!, dur, 260, sp());
           }
           playMeleeSwing(a, dur, sp(), (slots[e.sourceId]?.size ?? 1) > 1.3 ? 1.3 : 1);
           break;
@@ -645,7 +752,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           }
           if (e.kind === 'special' && src) {
             if ((engagedWith !== e.sourceId || e.targetId !== 'hero') && e.sourceId !== 'hero') {
-              lungeAndReturn(src, approachSpot(e.sourceId, posOf(e.targetId)), slots[e.sourceId]!, 160, 300, sp());
+              lungeAndReturn(src, approachSpot(e.sourceId, posOf(e.targetId)), S(e.sourceId)!, 160, 300, sp());
             }
             releaseCharge(src, sp());
           }
@@ -764,6 +871,18 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           break;
         }
         case 'SUMMONED': {
+          if (e.summon.team === 'enemy') {
+            // Adds take the places in the order they arrive (the HUD counts the same way).
+            const i = adds.size;
+            if (i >= addSlots.length) break;
+            adds.set(e.summon.id, i);
+            const slot = addSlots[i]!;
+            const a = addAnims[i]!;
+            resetPuppet(a, slot.x + 40 * layout.sceneScale, slot.y);
+            walkTo(a, slot.x, slot.y, 260, sp());
+            fx.element(fxPool, slot.x, slot.y - 22 * layout.sceneScale, layout.sceneScale * 1.6, 'poof', sp());
+            break;
+          }
           if (!chickenSlot) break;
           summonId = e.summon.id;
           resetPuppet(chickenAnim, chickenSlot.x, chickenSlot.y);
@@ -778,6 +897,14 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           break;
         }
         case 'DESPAWNED': {
+          if (adds.has(e.targetId)) {
+            const a = addAnims[adds.get(e.targetId)!]!;
+            fx.element(fxPool, a.posX.value, a.posY.value - 22 * layout.sceneScale, layout.sceneScale * 1.3, 'poof', sp());
+            // Off the field: the place hides its puppet at x = 0.
+            resetPuppet(a, 0, 0);
+            if (engagedWith === e.targetId) engagedWith = null;
+            break;
+          }
           if (e.targetId !== summonId) break;
           const sc = layout.sceneScale;
           fx.element(fxPool, chickenAnim.posX.value, chickenAnim.posY.value - 22 * sc, sc * 1.1, 'poof', sp());
@@ -850,7 +977,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
     // Restart on a new battle or when the scene is laid out again.
     // enemyIds only changes together with runId.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, layout, slots, anims, arrows, heroAnim, chickenAnim, chickenSlot, heroShots, battleTime, shake, fxPool, cam, applyEvent, setNow, finish, say]);
+  }, [runId, layout, slots, anims, arrows, heroAnim, chickenAnim, chickenSlot, addAnims, addSlots, heroShots, battleTime, shake, fxPool, cam, applyEvent, setNow, finish, say]);
 
   // HUD overlays follow the same camera zoom as the Skia scene.
   const camStyle = useAnimatedStyle(() => {
@@ -867,7 +994,9 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
   // ── Derived UI state ─────────────────────────────────────────────────────
   const heroState = fighters.hero!;
   const aliveEnemies = enemyIds.filter((id) => (fighters[id]?.hp ?? 0) > 0);
-  const boss = enemyIds.length === 1 && (fighters[enemyIds[0]!]?.size ?? 1) > 1.3 ? fighters[enemyIds[0]!] : undefined;
+  // A lone big enemy, or whoever holds a dungeon's boss room, gets the named bar at the top.
+  const bossRoom = rooms?.[run?.dungeon?.room ?? -1]?.kind === 'boss';
+  const boss = enemyIds.length === 1 && (bossRoom || (fighters[enemyIds[0]!]?.size ?? 1) > 1.3) ? fighters[enemyIds[0]!] : undefined;
   const chargingId = Object.keys(casts)[0];
   const anyCharging = !!chargingId;
   const fighting = !outcome;
@@ -887,18 +1016,12 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
       {/* Header: back · title + room track · pause */}
       <View style={[styles.header, { flex: 12 }]}>
         <NineSlice name="header_bar" />
-        <FramedButton label="‹" onPress={() => router.back()} size={compact ? 40 : 46} />
+        <FramedButton label="‹" onPress={() => leaveCombat()} size={compact ? 40 : 46} />
         <View style={styles.headerMid}>
           <Text style={[styles.dungeon, compact && { fontSize: 18 }]} numberOfLines={1}>
             {adventureTitle ?? dungeon?.name ?? 'The Questionable Caverns'}
           </Text>
-          {adventureTitle ? null : rooms ? (
-            <RoomTrack
-              compact={rooms.length > 6}
-              rooms={rooms.map((r, i) => ({ key: r.id, label: r.name, done: i < run!.dungeon!.room, current: i === run!.dungeon!.room, boss: r.kind === 'boss' }))}
-              onPick={() => undefined}
-            />
-          ) : (
+          {adventureTitle || rooms ? null : (
             <RoomTrack
               rooms={SCENARIOS.map((r, i) => ({
                 key: r.key,
@@ -913,6 +1036,18 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
         </View>
         <FramedButton label="Ⅱ" onPress={() => store.setPaused(true)} size={compact ? 40 : 46} />
       </View>
+      {/* A dungeon's rooms get their own strip, clear of the back button. */}
+      {rooms && !adventureTitle && (
+        <View style={styles.trackStrip}>
+          <RoomTrack
+            large={!compact}
+            compact={rooms.length > 6}
+            width={scene.w}
+            rooms={rooms.map((r, i) => ({ key: r.id, label: r.name, done: i < run!.dungeon!.room, current: i === run!.dungeon!.room, boss: r.kind === 'boss' }))}
+            onPick={() => undefined}
+          />
+        </View>
+      )}
 
       {/* Combat scene */}
       <View style={{ flex: 52 }} onLayout={onSceneLayout}>
@@ -928,6 +1063,8 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
               anims={anims}
               arrows={arrows}
               heroShots={heroShots}
+              addSlots={addSlots}
+              addAnims={addAnims}
               chickenAnim={chickenAnim}
               heroClass={heroClass}
               fancyFx={tierPreview > 0 || abilities.some((a) => (ABILITY_RARITY[a.id] ?? 'common') !== 'common')}
@@ -1002,8 +1139,8 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
                       </View>
                     )}
                     {!boss && f.hp > 0 && (
-                      <View style={{ position: 'absolute', left: -26 }}>
-                        <HealthBar hp={f.hp} maxHp={f.maxHp} width={52} height={5} />
+                      <View style={{ position: 'absolute', left: f.rank === 'miniboss' ? -45 : f.rank ? -40 : -32 }}>
+                        <EnemyBar hp={f.hp} maxHp={f.maxHp} rank={f.rank} badge={f.rank === 'elite' ? dungeonIcons.badge_elite : undefined} />
                       </View>
                     )}
                     {f.hp > 0 && Object.keys(statuses[s.id] ?? {}).length > 0 && (
@@ -1013,7 +1150,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
                         ))}
                       </View>
                     )}
-                    {isTarget && <Text style={[styles.targetMarker, { top: -18 }]}>▼</Text>}
+                    {isTarget && <TargetArrow top={f.rank ? -40 : -28} />}
                     {stunned[s.id] && f.hp > 0 && <Text style={[styles.stunTag, !!boss && { top: 0 }]}>STUNNED</Text>}
                   </Follow>
                 );
@@ -1040,10 +1177,33 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
                 );
               })}
 
+              {/* Adds: tap to focus, health bars, target marker. */}
+              {addIds.slice(0, addSlots.length).map((id, i) => {
+                const f = fighters[id];
+                const s = addSlots[i]!;
+                if (!f || f.gone || f.hp <= 0) return null;
+                const isTarget = targetId === id && aliveEnemies.length + addIds.filter((a) => (fighters[a]?.hp ?? 0) > 0 && !fighters[a]?.gone).length > 1;
+                return (
+                  <Follow key={`add-${id}`} anim={addAnims[i]!} dy={headTop(s, layout.sceneScale, 0) - 14} passThrough>
+                    <Pressable
+                      onPress={() => store.setTarget(id)}
+                      disabled={!fighting}
+                      style={{ position: 'absolute', left: -34 * layout.sceneScale * s.size, top: 14, width: 68 * layout.sceneScale * s.size, height: -headTop(s, layout.sceneScale, 0) }}
+                    />
+                    <View style={{ position: 'absolute', left: -32 }} pointerEvents="none">
+                      <EnemyBar hp={f.hp} maxHp={f.maxHp} />
+                    </View>
+                    {isTarget && <TargetArrow top={-28} />}
+                  </Follow>
+                );
+              })}
+
               <FloaterLayer
                 layout={layout}
                 slots={slots}
                 chickenSlot={chickenSlot}
+                addSlots={addSlots}
+                addAnims={addAnims}
                 anims={anims}
                 chickenAnim={chickenAnim}
                 bossFight={!!boss}
@@ -1051,14 +1211,27 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
               />
             </Animated.View>
 
+            {/* "Room 3 of 10 · Security Desk" as the fight opens. */}
+            {run?.dungeon && rooms && (
+              <RoomIntro
+                key={`intro-${runId}`}
+                of={`Room ${run.dungeon.room + 1} of ${rooms.length}`}
+                name={rooms[run.dungeon.room]?.name ?? ''}
+                kind={ROOM_KIND_TAG[rooms[run.dungeon.room]?.kind ?? 'fight']}
+              />
+            )}
+
+            {phase && !outcome && <PhaseBanner key={`phase-${runId}-${phase.id}`} text={phase.text} />}
+
             {boss && !outcome && (
-              <View style={styles.bossBar} pointerEvents="none">
+              <View style={[styles.bossBar, !!dungeon && { top: 20 }]} pointerEvents="none">
                 <BossPanel
                   name={boss.name}
                   hp={boss.hp}
                   maxHp={boss.maxHp}
                   portrait={ENEMY_PORTRAITS[boss.rig] ?? ui.king_grubbert}
                   width={Math.min(scene.w - 20, 480)}
+                  title={dungeon ? 'Dungeon boss' : undefined}
                 />
               </View>
             )}
@@ -1074,7 +1247,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
               <View style={styles.castDock} pointerEvents="none">
                 <CastPanel
                   cast={casts[chargingId]!}
-                  icon={slots[chargingId]?.rig.tantrums ? ui.special_royal_tantrum : ui.special_overconfident_wallop}
+                  icon={SPECIAL_ICONS[casts[chargingId]!.id] ?? (slots[chargingId]?.rig.tantrums ? ui.special_royal_tantrum : ui.special_overconfident_wallop)}
                   battleTime={battleTime}
                 />
               </View>
@@ -1139,7 +1312,18 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
         </Pressable>
       </View>
 
-      {paused && !logOpen && (
+      {meet.length > 0 && !outcome && (
+        <EnemyIntroSheet
+          enemies={meet.map((k) => ({
+            key: k,
+            name: ENEMIES[k].name.split(' the ')[0]!,
+            portrait: ENEMY_PORTRAITS[ENEMIES[k].rig],
+            ...ENEMY_INTROS[k],
+          }))}
+          onDone={doneMeeting}
+        />
+      )}
+      {paused && !logOpen && meet.length === 0 && (
         <PauseMenu
           onResume={() => store.setPaused(false)}
           onRestart={real ? () => again() : () => store.start({ seed })}
@@ -1158,7 +1342,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           }
           onLeave={() => {
             store.setPaused(false);
-            router.back();
+            leaveCombat();
           }}
         />
       )}
@@ -1171,11 +1355,13 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           failed={resultStatus === 'error'}
           onRetrySend={() => void useCombatStore.getState().submitResult()}
           title={scenario.label}
-          nextIsTreasure={dungeonResult?.dungeons.run?.rooms[dungeonResult.dungeons.run.room]?.kind === 'treasure'}
+          dungeon={dungeon?.key}
+          boss={boss ? { key: (scenario.enemies[0] as { key: string }).key, name: boss.name } : undefined}
+          nextIsEvent={dungeonResult?.dungeons.run?.rooms[dungeonResult.dungeons.run.room]?.kind === 'event'}
           onFight={again}
           onDungeon={() => {
             useDungeons.getState().dismissResult();
-            router.back();
+            leaveCombat();
           }}
           onGear={() => router.replace('/hero')}
         />
@@ -1208,6 +1394,8 @@ const SceneCanvas = memo(function SceneCanvas({
   anims,
   arrows,
   heroShots,
+  addSlots,
+  addAnims,
   chickenAnim,
   heroClass,
   fancyFx,
@@ -1229,6 +1417,9 @@ const SceneCanvas = memo(function SceneCanvas({
   anims: Record<string, PuppetAnim>;
   arrows: Record<string, ProjectileAnim>;
   heroShots: ProjectileAnim[];
+  /** An enemy's adds: their places, hidden until called. */
+  addSlots: Slot[];
+  addAnims: PuppetAnim[];
   chickenAnim: PuppetAnim;
   heroClass: HeroClass;
   /** Dev rare/epic preview on: mount those effects. */
@@ -1271,9 +1462,12 @@ const SceneCanvas = memo(function SceneCanvas({
                   }
                 />
               ))}
+            {addSlots.map((s, i) => (
+              <AddPuppet key={`${runId}-${s.id}`} slot={s} anim={addAnims[i]!} clock={clock} sceneScale={layout.sceneScale} images={!!images} />
+            ))}
             {heroClass === 'ranger' && <Chicken anim={chickenAnim} clock={clock} sceneScale={layout.sceneScale} />}
             {layout.enemies.map((s) =>
-              arrows[s.id] && s.rig.ranged ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} /> : null,
+              arrows[s.id] && s.rig.ranged ? <Arrow key={`ar-${s.id}`} p={arrows[s.id]!} scale={layout.sceneScale} looks={s.rig.throwsDynamite ? ['dynamite'] : ['arrow']} /> : null,
             )}
             {heroClass === 'ranger' && heroShots.map((p, i) => <Arrow key={`hs-${i}`} p={p} scale={layout.sceneScale} />)}
             {heroClass === 'wizard' &&
@@ -1290,6 +1484,17 @@ const SceneCanvas = memo(function SceneCanvas({
   );
 });
 
+/** An enemy's add in its place: hidden while the place is empty (x = 0), like the chicken. */
+function AddPuppet({ slot, anim, clock, sceneScale, images }: { slot: Slot; anim: PuppetAnim; clock: SharedValue<number>; sceneScale: number; images: boolean }) {
+  const opacity = useDerivedValue(() => (anim.posX.value === 0 ? 0 : 1));
+  return (
+    <Group opacity={opacity}>
+      <Shadow anim={anim} scale={sceneScale * slot.size} facing={-1} />
+      <Puppet rig={images ? slot.rig : (slot.rig.fallback ?? slot.rig)} anim={anim} clock={clock} facing={-1} sceneScale={sceneScale} size={slot.size} />
+    </Group>
+  );
+}
+
 /**
  * Damage numbers. Subscribes to the floaters itself, so a number appearing or fading out
  * re-renders only this layer, not the whole battle screen.
@@ -1298,6 +1503,8 @@ const FloaterLayer = memo(function FloaterLayer({
   layout,
   slots,
   chickenSlot,
+  addSlots,
+  addAnims,
   anims,
   chickenAnim,
   bossFight,
@@ -1306,6 +1513,8 @@ const FloaterLayer = memo(function FloaterLayer({
   layout: SceneLayout;
   slots: Record<string, Slot>;
   chickenSlot: Slot | null;
+  addSlots: Slot[];
+  addAnims: PuppetAnim[];
   anims: Record<string, PuppetAnim>;
   chickenAnim: PuppetAnim;
   bossFight: boolean;
@@ -1314,6 +1523,7 @@ const FloaterLayer = memo(function FloaterLayer({
 }) {
   const floaters = useCombatStore((s) => s.floaters);
   const summonIds = useCombatStore((s) => s.summonIds);
+  const addIds = useCombatStore((s) => s.addIds);
   const removeFloater = useCombatStore((s) => s.removeFloater);
   const talking = talkers.split(',');
   /** While someone talks, their numbers rise beside the bubble instead of through it. */
@@ -1326,8 +1536,9 @@ const FloaterLayer = memo(function FloaterLayer({
     <>
       {floaters.map((fl) => {
         const summon = summonIds.includes(fl.targetId);
-        const s = slots[fl.targetId] ?? (summon ? chickenSlot : null);
-        const a = anims[fl.targetId] ?? (summon ? chickenAnim : null);
+        const add = addIds.indexOf(fl.targetId);
+        const s = slots[fl.targetId] ?? (summon ? chickenSlot : add >= 0 ? addSlots[add] : null);
+        const a = anims[fl.targetId] ?? (summon ? chickenAnim : add >= 0 ? addAnims[add] : null);
         if (!s || !a) return null;
         return (
           <Follow
@@ -1460,6 +1671,7 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '900',
   },
+  trackStrip: { alignItems: 'center', justifyContent: 'center', paddingVertical: 5, backgroundColor: '#0b2a2d', borderBottomWidth: 2, borderBottomColor: '#06181a' },
   bossBar: {
     position: 'absolute',
     top: 10,

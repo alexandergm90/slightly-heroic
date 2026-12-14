@@ -252,8 +252,12 @@ describe('Tavern (e2e)', () => {
         expect(row.scene).toBe('stare');
         await tavern.scene(accountId, heroId, { choice: 'fight' });
       } else {
-        expect(r.end).toBe('fight');
-        expect(row.foeLevels).toBe(1);
+        // A failed stare leads back to the demands (softer failures), without the stare on offer again.
+        expect(r.end).toBe('next');
+        expect(r.tavern.active!.scene!.moment).toBe('demands');
+        expect(r.tavern.active!.scene!.choices.map((c) => c.id)).not.toContain('stare');
+        expect(row.scene).toBe('demands');
+        await tavern.scene(accountId, heroId, { choice: 'fight' });
       }
       // Once it has come to blows the talking is over and the fight is on.
       await expect(tavern.scene(accountId, heroId, { choice: 'stare' })).rejects.toMatchObject({ response: { code: 'bad_choice' } });

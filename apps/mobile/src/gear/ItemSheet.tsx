@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated';
 import { equipProblem, ITEMS, RARITY_INFO, SLOT_LABEL, type HeroClass } from '@slightly-heroic/game-data';
@@ -23,8 +23,14 @@ export function ItemSheet({
   hero,
   onClose,
   insets,
+  readOnly,
+  extra,
 }: {
   owned: OwnedItemDto;
+  /** A look at an item, not one in the bag (the dungeon collection): no Equip or Sell. */
+  readOnly?: boolean;
+  /** Shown under the item's details (where it drops, how often you've found it). */
+  extra?: ReactNode;
   hero: HeroDto;
   onClose: () => void;
   /** Space to keep clear at the top and bottom (the town HUD and tab bar). */
@@ -132,10 +138,11 @@ export function ItemSheet({
               ))
             )}
           </View>
+          {extra}
           {error && <Text style={styles.error}>{error}</Text>}
         </ScrollView>
 
-        <View style={styles.actions}>
+        {!readOnly && <View style={styles.actions}>
           {!worn && (
             <Pressable
               accessibilityRole="button"
@@ -165,7 +172,7 @@ export function ItemSheet({
               {worn ? 'Unequip' : problem === 'level' ? `Needs Lv ${item.level}` : problem === 'class' ? 'Wrong class' : 'Equip'}
             </Text>
           </Pressable>
-        </View>
+        </View>}
 
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={styles.close}>
           <Image source={CLOSE_BUTTON} style={{ width: 36, height: 36 }} />

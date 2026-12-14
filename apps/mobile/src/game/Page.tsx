@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { fillImage, NineSlice } from '../combat/NineSlice';
 import { ui } from '../combat/art/ui';
 import { BREE, C, onGoldShadow } from '../intro/palette';
@@ -11,12 +11,35 @@ const BG = require('../../assets/art/town/town_backdrop.jpg');
  * An in-game page between the HUD and the tab bar: the town softly blurred behind a parchment
  * sheet, with a wooden title plate. `header` sits above the sheet (art, a stage…).
  */
-export function Page({ title, onBack, header, children }: { title: string; onBack?: () => void; header?: ReactNode; children: ReactNode }) {
+/**
+ * A full-screen page: title plate, an optional fixed header, the content on a parchment sheet (or,
+ * `bare`, straight on the dark backdrop) and an optional `footer` that stays put under it. `sticky`
+ * (bare only): indexes of children that stick to the top once scrolled to, e.g. a tab bar.
+ */
+export function Page({
+  title,
+  onBack,
+  header,
+  footer,
+  bare,
+  backdrop,
+  sticky,
+  children,
+}: {
+  title: string;
+  onBack?: () => void;
+  header?: ReactNode;
+  footer?: ReactNode;
+  bare?: boolean;
+  backdrop?: ImageSourcePropType;
+  sticky?: number[];
+  children: ReactNode;
+}) {
   const { top, bottom } = useGameInsets();
   return (
     <View style={styles.root}>
-      <Image source={BG} style={fillImage} resizeMode="cover" blurRadius={14} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#1a0f0acc' }]} />
+      <Image source={backdrop ?? BG} style={fillImage} resizeMode="cover" blurRadius={backdrop ? 0 : 14} />
+      {!backdrop && <View style={[StyleSheet.absoluteFill, { backgroundColor: '#1a0f0acc' }]} />}
       <View style={[styles.body, { paddingTop: top + 8, paddingBottom: bottom + 8 }]}>
         <View style={styles.titleRow}>
           {onBack && (
@@ -34,10 +57,17 @@ export function Page({ title, onBack, header, children }: { title: string; onBac
           {onBack && <View style={{ width: 44 }} />}
         </View>
         {header}
-        <View style={styles.sheet}>
-          <NineSlice name="sheet_parchment" />
-          <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>
-        </View>
+        {bare ? (
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.bareContent} showsVerticalScrollIndicator={false} stickyHeaderIndices={sticky}>
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={styles.sheet}>
+            <NineSlice name="sheet_parchment" />
+            <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>
+          </View>
+        )}
+        {footer}
       </View>
     </View>
   );
@@ -90,6 +120,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: BREE, fontSize: 21, color: C.cream, ...shadow },
   sheet: { flex: 1, paddingHorizontal: 16, paddingVertical: 14 },
   content: { gap: 8, paddingBottom: 8 },
+  bareContent: { gap: 12, paddingBottom: 12 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, minHeight: 54, gap: 10 },
   rowTitle: { fontFamily: BREE, fontSize: 16, color: C.ink },
   rowSub: { fontFamily: BREE, fontSize: 12.5, color: C.inkSoft, marginTop: 1 },

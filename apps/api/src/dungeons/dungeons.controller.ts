@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { DungeonRoomResultDto, DungeonsDto } from '@slightly-heroic/shared';
+import type { DungeonChoiceDto, DungeonRoomResultDto, DungeonsDto } from '@slightly-heroic/shared';
 import { AccountGuard, AccountId } from '../auth/account.guard.js';
 import { RATE_LIMITS } from '../rate-limits.js';
 import { DungeonsService } from './dungeons.service.js';
@@ -39,11 +39,11 @@ export class DungeonsController {
     return this.dungeons.finish(accountId, id, battleId, body);
   }
 
-  /** POST /characters/:id/dungeons/open → a treasure room's loot, then the next room. */
-  @Post('open')
+  /** POST /characters/:id/dungeons/choose { choice } → an event room's next moment, a fight, or its ending. */
+  @Post('choose')
   @HttpCode(200)
-  open(@AccountId() accountId: string, @Param('id') id: string): Promise<DungeonRoomResultDto> {
-    return this.dungeons.open(accountId, id);
+  choose(@AccountId() accountId: string, @Param('id') id: string, @Body() body: unknown): Promise<DungeonChoiceDto> {
+    return this.dungeons.choose(accountId, id, body);
   }
 
   /** POST /characters/:id/dungeons/abandon → ends the run (the key is gone). */

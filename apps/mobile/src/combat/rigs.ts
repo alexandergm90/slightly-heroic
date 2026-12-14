@@ -14,7 +14,7 @@ import type { PartId } from './art/manifest';
 
 export type Shape =
   /** An illustrated part. `dx`/`dy` shift art drawn for another body onto this one (see equipment.ts). */
-  | { kind: 'image'; part: PartId; dx?: number; dy?: number; tint?: Tint | null }
+  | { kind: 'image'; part: PartId; dx?: number; dy?: number; tint?: Tint | null; clip?: { x: number; y: number; width: number; height: number } }
   | { kind: 'rect'; x: number; y: number; w: number; h: number; r?: number; color: string; outline?: boolean }
   | { kind: 'circle'; cx: number; cy: number; r: number; color: string; outline?: boolean }
   | { kind: 'oval'; x: number; y: number; w: number; h: number; color: string; outline?: boolean }
@@ -111,6 +111,9 @@ export interface PuppetRig {
   eyeCenter: { x: number; y: number };
   /** Draw-the-bow pose for ranged attackers instead of a melee swing. */
   ranged?: boolean;
+  throwsDynamite?: boolean;
+  /** Position of the second grip on a two-handed prop, in wrist space. */
+  rearGrip?: { x: number; y: number };
   /** Charges specials as a stomping royal tantrum; the crown slips over the eyes when stunned. */
   tantrums?: boolean;
 }
@@ -469,13 +472,46 @@ export const GOBLIN_INTERN_RIG = illustrated(INTERN_BASE, 'goblin', {
   outfit: 'characters/goblin_intern/outfit',
   skin: [1, 1.09, 1.2],
 });
-export const KING_GRUBBERT_RIG = illustrated(KING_BASE, 'goblin', {
+// The rear fist is centred on (32, -48), the front grip on (-6, -41).
+function carried(part: PartId): Shape[] {
+  return [
+    { kind: 'image', part, dx: 38, dy: -7, tint: null },
+    { kind: 'image', part: 'characters/goblin/grip', dx: 38, dy: -7 },
+  ];
+}
+export const MINER_RIG = illustrated({ ...GOBLIN_BASE, height: 126, scale: 0.96, rearGrip: { x: 32, y: -48 } }, 'goblin', {
+  gear: 'characters/goblin_miner/helmet',
+  outfit: 'characters/goblin_miner/outfit',
+  weapon: 'characters/goblin_miner/pickaxe',
+});
+export const DYNAMITE_RIG: PuppetRig = {
+  ...illustrated(INTERN_BASE, 'goblin', {
+    gear: 'characters/dynamite_intern/goggles',
+    outfit: 'characters/dynamite_intern/outfit',
+  }),
+  offHand: carried('characters/dynamite_intern/stick'),
+  ranged: true,
+  throwsDynamite: true,
+};
+export const ROYAL_GUARD_RIG: PuppetRig = {
+  ...illustrated({ ...GUARD_BASE, height: 135 }, 'goblin', {
+    gear: 'characters/royal_guard/helmet',
+    outfit: 'characters/royal_guard/outfit',
+  }),
+  offHand: carried('characters/royal_guard/halberd'),
+};
+const crownedKing = illustrated(KING_BASE, 'goblin', {
   weapon: 'items/management_stick',
   gear: 'items/grubbert_crown',
   outfit: 'characters/king_grubbert/outfit',
   cape: 'items/grubbert_cape',
   skin: [0.75, 0.92, 0.95],
 });
+
+export const KING_GRUBBERT_RIG: PuppetRig = {
+  ...crownedKing,
+  head: { ...crownedKing.head, shapes: [{ kind: 'image', part: 'characters/king_grubbert/head_bald' }] },
+};
 
 /** Rats: goblin joints, their own art, a tail behind (as the cape layer). The prop is painted into armBack. */
 const ratBase = (skin: string, dark: string, idlePhase: number, tail: PartId): PuppetRig => ({
@@ -485,7 +521,43 @@ const ratBase = (skin: string, dark: string, idlePhase: number, tail: PartId): P
 export const GIANT_RAT_RIG = illustrated(ratBase('#8a7f78', '#6b625c', 0.9, 'characters/giant_rat/tail'), 'giant_rat', {});
 export const SEWER_RAT_RIG = illustrated(ratBase('#6f6a5a', '#54503f', 3.4, 'characters/sewer_rat/tail'), 'sewer_rat', {});
 
+// Named encounters keep their base skeleton and layer one accessory over it.
+// The accessory is one registered sprite. Split its two regions at an empty
+// row so the prop follows the correct joint instead of moving with the hat.
+// When no row is empty, `side` cuts the band from `side.top` to `y` at x =
+// `side.x` instead. The hat keeps what is left of that line, the prop what is right.
+function accessory(part: PartId, y: number, side?: { x: number; top: number }) {
+  const clip = (x: number, top: number, right: number, bottom: number): Shape => ({
+    kind: 'image', part, tint: null, clip: { x, y: top, width: right - x, height: bottom - top },
+  });
+  if (!side) return { hat: [clip(-80, -150, 80, y)], prop: [clip(-80, y, 80, 0)] };
+  return {
+    hat: [clip(-80, -150, 80, side.top), clip(-80, side.top, side.x, y)],
+    prop: [clip(side.x, side.top, 80, y), clip(-80, y, 80, 0)],
+  };
+}
+const security = accessory('characters/accessories/head_of_security', -80);
+const monarch = accessory('characters/accessories/rat_monarch', -85);
+const supervisor = accessory('characters/accessories/night_supervisor', -80);
+// The moustache ends at y -74.1 and the hammer's top corner starts at -74.5, right of x 31.
+const foreman = accessory('characters/accessories/foreman_grit', -74, { x: 31, top: -90 });
+const variants: Record<string, PuppetRig> = {
+  'Head of Security': { ...GOBLIN_GUARD_RIG, mainHand: [], headgear: security.hat, outfit: [...GOBLIN_GUARD_RIG.outfit!, ...security.prop] },
+  'Rat Monarch': { ...GIANT_RAT_RIG, headgear: monarch.hat, cape: [...GIANT_RAT_RIG.cape!, ...monarch.prop] },
+  'Night Supervisor': { ...GOBLIN_RIG, mainHand: [], headgear: supervisor.hat, offHand: supervisor.prop },
+  'Foreman Grit': { ...GOBLIN_RIG, mainHand: foreman.prop, headgear: foreman.hat },
+  "Grubbert's Bodyguard": { ...GOBLIN_GUARD_RIG, appearance: { accessory: 'characters/accessories/grubberts_bodyguard' } },
+};
+
+export function encounterRig(base: string, name?: string) {
+  return name && Object.hasOwn(variants, name) ? name : base;
+}
+
 export const RIGS: Record<string, PuppetRig> = {
+  ...variants,
+  goblin_miner: MINER_RIG,
+  dynamite_intern: DYNAMITE_RIG,
+  royal_guard: ROYAL_GUARD_RIG,
   hero: HERO_RIG,
   goblin: GOBLIN_RIG,
   goblin_guard: GOBLIN_GUARD_RIG,

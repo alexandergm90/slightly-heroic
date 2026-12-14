@@ -4,6 +4,7 @@ import type {
   AccountDto,
   BattleFinishRequest,
   DungeonFightStartDto,
+  DungeonChoiceDto,
   DungeonRoomResultDto,
   DungeonsDto,
   CreateHeroRequest,
@@ -111,7 +112,7 @@ export const api = {
   dungeonFight: (heroId: string) => post<DungeonFightStartDto>(`/characters/${heroId}/dungeons/fight`, {}),
   dungeonFinish: (heroId: string, battleId: string, body: BattleFinishRequest) =>
     post<DungeonRoomResultDto>(`/characters/${heroId}/dungeons/fight/${battleId}/finish`, body),
-  dungeonOpen: (heroId: string) => post<DungeonRoomResultDto>(`/characters/${heroId}/dungeons/open`, {}),
+  dungeonChoose: (heroId: string, choice: string) => post<DungeonChoiceDto>(`/characters/${heroId}/dungeons/choose`, { choice }),
   dungeonAbandon: (heroId: string) => post<DungeonsDto>(`/characters/${heroId}/dungeons/abandon`, {}),
   tavern: (heroId: string) => authed<TavernDto>(`/characters/${heroId}/tavern`),
   tavernAccept: (heroId: string, offerId: string) => post<TavernDto>(`/characters/${heroId}/tavern/accept`, { offerId }),

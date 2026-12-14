@@ -1,6 +1,7 @@
 import { Circle, Group, Path } from '@shopify/react-native-skia';
 import { useDerivedValue } from 'react-native-reanimated';
 import type { ProjectileAnim, ProjectileLook } from './animations';
+import { Shapes } from './Puppet';
 import { svgPath } from './paths';
 
 const ARROW = 'M-17 0H10';
@@ -15,7 +16,7 @@ export function Arrow({ p, scale, looks = ['arrow'] }: { p: ProjectileAnim; scal
     const v = p.progress.value;
     const { x: x0, y: y0 } = p.from.value;
     const { x: x1, y: y1 } = p.to.value;
-    const h = p.look.value === 0 ? 28 : 10;
+    const h = p.look.value === 3 ? 46 : p.look.value === 0 ? 28 : 10;
     const arc = Math.sin(v * Math.PI) * h * scale;
     const x = x0 + (x1 - x0) * v;
     const y = y0 + (y1 - y0) * v - arc;
@@ -29,6 +30,8 @@ export function Arrow({ p, scale, looks = ['arrow'] }: { p: ProjectileAnim; scal
     return p.progress.value > 0 && p.progress.value < 1;
   };
   const opacity = useDerivedValue(() => (flying() && p.look.value === 0 ? 1 : 0));
+  const stickOpacity = useDerivedValue(() => (flying() && p.look.value === 3 ? 1 : 0));
+  const spin = useDerivedValue(() => [{ rotate: p.progress.value * Math.PI * 3 }]);
   const boltOpacity = useDerivedValue(() => (flying() && p.look.value === 1 ? 1 : 0));
   const fireOpacity = useDerivedValue(() => (flying() && p.look.value === 2 ? 1 : 0));
   // Spells wobble a little in flight.
@@ -43,6 +46,13 @@ export function Arrow({ p, scale, looks = ['arrow'] }: { p: ProjectileAnim; scal
       <Group transform={puff} opacity={dust}>
         <Path path={svgPath('M-13 3Q-22 -8 -9 -9Q-3 -21 4 -11Q18 -13 13 0Q17 12 4 9Q-8 17 -13 3Z')} color="#ffedcdba" />
       </Group>
+      {looks.includes('dynamite') && (
+        <Group transform={transform} opacity={stickOpacity}>
+          <Group transform={spin}>
+            <Shapes shapes={[{ kind: 'image', part: 'characters/dynamite_intern/stick', dx: 2, dy: 49 }]} />
+          </Group>
+        </Group>
+      )}
       {looks.includes('arrow') && (
       <Group transform={transform} opacity={opacity}>
         <Path path={svgPath('M-47 0L-19 -1V1ZM-31 -4L-21 -4 -21 -3Z')} color="#fff8b799" />

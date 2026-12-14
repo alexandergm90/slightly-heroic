@@ -34,7 +34,7 @@ Decided on 2026-12-13:
 
 Keys work like fatigue on the server: the count and the moment it was true are stored, and the current count is derived (`keysNow`), so regeneration needs no background job and part-finished time isn't lost. New heroes start with 3.
 
-**Run level.** On entering, the run's level is the hero's level clamped to the dungeon's bracket (`runLevel`), and it's frozen for the run. A level 7 hero meets level 6–8 goblins in the Mine; a level 25 hero replaying the Mine meets its level 10 version and earns level 10 rewards. Old dungeons stay playable without becoming a farm.
+**Fixed levels.** Every room has a fixed level, the same for every hero: the bracket's first level plus `ROOM_LEVELS` = 0, 1, 2, 2, 3, 4, 5, 5, 6, 7 by room. The Mine runs 1, 2, 3, 3, 4, 5, 6, 6, 7, 8 (Orientation 1 … Grubbert 8), and its recommended level is the boss's. Nothing scales to the hero: a level 20 hero obliterates the place, and earns level 1–8 rewards for it. The intro run keeps every room at the bracket's first level. Harder versions, if they come, will be a difficulty the player picks, not scaling.
 
 **Unlocks.** A dungeon opens at the first level of its bracket. Locked cards show the lock and the bracket.
 
@@ -72,11 +72,32 @@ Every dungeon uses the same ten-room rhythm, so each one is data, not code:
 | 5 | mini-boss (checkpoint) | 1.8 |
 | 6 | normal | 0.8 |
 | 7 | elite | 1.2 |
-| 8 | treasure (later: a decision event) | 1.0 |
+| 8 | decision event (one of several, picked per run) | 1.0 |
 | 9 | elite | 1.2 |
 | 10 | boss | 3.0 |
 
-Room levels: rooms 1–2 at run level − 1, the rest at run level (never below 1). Every room is tested to be beatable by an at-level hero in sensible gear, at run levels 1, 3, 5, 7 and 10 (`progression.test.ts`); King Grubbert wants a level 3 hero.
+Every room is tested to be beatable by a hero of its level in sensible gear, the intro run by a level 1 hero, and the whole Mine by a level 20 hero without trouble (`progression.test.ts`).
+
+**Clear-chance targets.** A whole run (random rooms, the free retry) by an ordinarily equipped hero (the best common and uncommon gear for their level), averaged over the four classes:
+
+| Hero level | Target | Simulated (Grubbert 720 HP, 11–15, all four mechanics) |
+|---|---|---|
+| 3 | < 5% | 0% |
+| 4 | ~10% | 0% |
+| 5 | 20–30% | 1% |
+| 6 | 40–55% | 49% (warrior 3, rogue 88, wizard 100, ranger 6) |
+| 7 | 65–80% | 70% (38 / 100 / 100 / 44) |
+| 8 | 85–95% | 95% (97 / 97 / 100 / 84) |
+| 10 | ~99% | 100% |
+
+`progression.test.ts` keeps levels 3–4 (≤ 10%), 6 (30–70%) and 8 (≥ 80%) in band. Grubbert decides almost every failed run, so his own numbers are the main dial.
+
+**What the curve is, and isn't.** With his signature fight (§5) the run is a step, not a slope: below level 6 he wins, from level 6 the classes with an answer to his wind-ups (rogue's Evasion, wizard's Frost Nova) mostly beat him, and by level 8 everyone does. Underdog clears at levels 4–5 are out of reach on auto-play; a player stunning by hand does better. Softening the step means making the fight less binary (fewer things that snowball), not smaller numbers, which only move it.
+
+**Class fixes made for bosses (phase 5):**
+- Auto-play keeps the answers to a telegraphed special for one, while any enemy in the fight has one: stuns fire as a charge starts, and Evasion as a charge aimed at the hero does. Without such an enemy they fire on cooldown as before.
+- Hero summons grow with the hero's level at the enemies' rate (a level 1 chicken couldn't hold off a level 8 king).
+- Arcane Barrier absorbs 40% (was 35%) every 12 s (was 13 s); Fowl Play every 11 s (was 13 s) for 8 s (was 7 s).
 
 **Checkpoints.** Progress is saved after every room, so every room is a checkpoint; "checkpoint" on the progression screen marks the mini-boss, the halfway point.
 
@@ -84,18 +105,36 @@ Room levels: rooms 1–2 at run level − 1, the rest at run level (never below 
 
 **Enemy ranks.** Elites and mini-bosses reuse a base enemy with more health and damage (`RANK_SCALING`: elite ×1.35 HP, ×1.15 damage; mini-boss ×2 HP, ×1.25 damage), their own name, and stand a little taller. The art reuses the base rig with extra gear and colours.
 
-**Treasure rooms** have no fight: open the chest, take the loot. Phase 4 swaps some of them for decision events on the Tavern's scene system (`scenes.ts`): a suspicious merchant, a chest that might be a Mimic, a guard who takes bribes, a fountain buff, a goblin demanding compensation for workplace injuries.
+**Variety.** A slot can hold a list of rooms; each run picks one per slot. The Mine has two for rooms 2 and 6, five for room 4 and six events for room 8. The intro run always takes the first of each list.
+
+**Decision events** (room 8) run on the Tavern's scene system (`scenes.ts`): moments with choices, stat checks (odds shown), gold prices, and an always-available safe way on (a plain choice, or drawing your weapon where there's someone to fight). An event ends one of three ways:
+- **peace**: the room's XP, gold and loot chances times the ending's share (0.4–1.3);
+- **a fight** with the room's foes, possibly a level angrier (or off guard), paid like a normal room;
+- either way, **finds** on the way add gold (a share of the room's gold) and gear chance, and a **blessing** (a `buff`: attributes and stats) lasts the rest of the run and goes into every later fight's hero.
+
+The Mine's events: the Payroll Office (a safe), Honest Gerald's Discount Gear (a merchant and a helmet with teeth), A Chest. Definitely a Chest. (rats with a lid), the Night Watch (a sleeping guard, bribes welcome), the Fountain of Mild Refreshment (the blessings), and Workers' Compensation (the intern from room 1, with a form). Event fights are tested at their angriest in `progression.test.ts`.
 
 ## 4. Rewards
 
 No fatigue means keys are the budget. Rewards use the Tavern's per-point formulas at the room's level, with each room worth a few "points":
 
 ```
-roomXp   = xpPerFatigue(room level)   × weight × DUNGEON_REWARD.xpShare   (1.0)
+roomXp   = xpPerFatigue(room level)   × weight × DUNGEON_REWARD.xpShare   (1.5)
 roomGold = goldPerFatigue(room level) × weight × DUNGEON_REWARD.goldShare (0.8), ±15%
 ```
 
-A full run is worth 12.8 points. Realistic play (4–6 runs a day) is 50–80 points next to the Tavern's 116; the theoretical maximum (3 stored + 12 regenerated) is about 190. **Check in phase 9:** if that ceiling is too generous, shorten the regeneration or lower the weights, not the drops.
+A full run is worth 12.8 points (123 XP at the Mine's levels, the intro 20). Realistic play (4–6 runs a day) is 50–80 points next to the Tavern's 116; the theoretical maximum (3 stored + 12 regenerated) is about 190. **Check in phase 9:** if that ceiling is too generous, shorten the regeneration or lower the weights, not the drops.
+
+**XP pacing** (simulated, from level 1, Mine runs at the clear rates above):
+
+| Play | Level 6 | Level 8 | Level 10 |
+|---|---|---|---|
+| Tavern only | 2.7 days | 4.0 | ~5.5 |
+| Tavern + 5 runs a day | 1.9 | 2.8 | 3.7 |
+| Half the Tavern + 5 runs | 3.0 | 4.2 | ~5.6 |
+| Runs only (8 a day) | 4.7 | 6.1 | ~8 |
+
+XP share was 1.0: a room paid about a sixth of a Tavern fight (room 1, 1 XP; the intro, 12 XP in all) and a dungeon-first player spent four days getting to level 4. At 1.5 dungeons still add to the Tavern rather than replace it.
 
 Dungeons pay a bit less gold than the Tavern per point and make up for it with **gear**: each room kind has its own rolls from the dungeon's pools, and only dungeons drop their boss items.
 
@@ -118,12 +157,21 @@ Encounters are built from reusable mechanics. What the engine has today:
 | Stun | ✓ | interrupts charges |
 | Dodge | ✓ | `dodgeChance`, `evasive` |
 | Charged attack | ✓ | enemy `special` with `chargeMs` |
-| Enrage | partly | `empowered` exists; needs a below-X%-HP trigger |
-| Damage reflection | partly | `grudge` counter-attacks; true reflect needs adding |
-| Summoning | partly | `SummonSpec` exists for heroes; enemies need to use it |
-| More than one enemy special | no | phase 5 |
+| Enrage / phases | ✓ | passive `onLowHp` with a `name`: a `PHASE` event, statuses for the rest of the fight |
+| Damage reflection | ✓ | passive `reflect` (share of every direct hit taken); `grudge` counter-attacks |
+| Summoning | ✓ | special `summon` with `count` and `rig`; adds leave when their owner dies |
+| More than one enemy special | ✓ | `specials`: a rotation, each with its own cooldown |
+| Phase specials | ✓ | `belowHp` (only below a health share), `once`, `targetSelf` |
 
-Phase 5 adds the missing triggers to `packages/combat` as data (no per-enemy code). **Every boss gets at least one signature mechanic** (Grubbert's Royal Tantrum is the model).
+Everything is data on the enemy (no per-enemy code); `bosses.test.ts` covers each. An interrupted special waits 60% of its cooldown; a once-special interrupted is tried again. **Every boss gets at least one signature mechanic.**
+
+**King Grubbert's fight:** Royal Tantrum (3 s wind-up, ×3; stun it), Royal Decree (1.8 s, ×0.8 and *weakened* 25% for 6 s), at 60% "Guards! GUARDS?!" calls two Royal Guards (once; a stun cancels it and he tries again), below 30% he throws his crown (+25% damage, +20% attack speed). The overview's encounter card lists each, and the fight shows the guards as fighters, his enrage as a banner, and each special in the cast panel.
+
+**First meetings.** The first time a device sees an enemy in a real fight, a card introduces it (one line, one tip) and the fight waits for "Got it" (`ENEMY_INTROS`, `sh.metEnemies`).
+
+**The Mine's own enemies** (phase 4), wearing goblin rigs until their art lands (`dungeon-art-prompt.md`):
+- **Goblin Miner**: slow and tough; Overtime Swing, a long wind-up for a 2.6× hit (stun it).
+- **Dynamite Intern**: ranged and fragile; Short Fuse throws a lit stick that leaves you burning (stun him to put it out).
 
 ## 6. Gear is designed with the dungeon
 
@@ -141,22 +189,24 @@ Every dungeon ships with its own collection, designed at the same time as its en
 
 The memorable items get a unique effect, e.g. *Grubbert's Golden Tooth* ("Apparently, dental insurance was part of the benefits package."): +3 Luck, +2 Constitution, the first critical hit in a fight restores 5% HP. A level 25 hero still wearing the tooth because it suits their build is the goal.
 
-Today the Mine uses the existing Old Mine pools. Phase 6 replaces them with the designed collection, and per-enemy sources.
+**The Mine's collection** (phase 6): the old pools plus 30 items of its own, levels 2–9, so every level of the bracket has something new (commons to 3, uncommons 3–6, rares 4–9, Grubbert's epics 5–9 and his crown). New: Rusty Shortsword, Cracked Mining Helmet, Dusty Work Boots, Lantern of Mild Illumination; Rat-Hide Boots, Reinforced Overalls, Ring of Cheese Rind, Candle Hard Hat, Foreman's Gloves, Union Pin, and a mine weapon per class; Union-Approved Pickaxe, Rat Monarch's Toothpick, Divining Rod, Dynamite-Tipped Longbow, Mine Cart Lid, Hi-Vis Vest, Lamp Helmet of Foresight, Blast-Proof Mittens, Steel-Toe Boots, Backup Backup Dagger, Quiver of Mostly Dynamite, Foreman's Clipboard, Night Shift Signet; and from Grubbert, his Lunchbox, Golden Tooth (+6% max HP) and Ermine Cloak (+10% gold). Drops still roll by room kind; per-enemy sources wait for the collection book. Items without art show their slot's outline until it lands.
 
-## 7. Screens (phase 3)
+## 7. Screens
 
 | Screen | Contents |
 |---|---|
 | Entrance | the dungeon building in town, and World → Dungeons |
-| Selection | illustrated cards: art, name, bracket, lock, loot x/12, Enter with key cost; keys and "next in 48m" pinned on top |
-| Overview | boss portrait and description, recommended level, enemies, loot (found and silhouettes), room track, completion history, daily chest ready, Enter (1 key) |
-| Progression | the 10-room track: done, current, checkpoint, boss; Fight / Open / Abandon |
-| Combat | enemy introductions (first meeting), ability call-outs, effects, health bars |
-| Victory | XP, gold, gear, Next room |
-| Defeat | retry (if left), change gear, back to town |
-| Boss victory | special presentation, the daily chest opening, dungeon complete |
-| Keys | stored keys and next regeneration, on the selection screen and the town HUD |
-| Collection | discovered and undiscovered items per dungeon |
+| Selection | cards straight on the dark backdrop: dungeon art with the boss standing in it (partly cropped), a soft gradient behind the text, gold border on open dungeons, collection and daily-chest icons, "View dungeon" (the key is spent on the next screen); keys pinned on top |
+| Overview | a banner (art + boss + name), then tabs that stick under the title once the banner scrolls away; Enter pinned at the bottom with its cost (key icon, or "free first run") |
+| · Overview tab | description, enemy levels, recommended level (coloured by the verdict), clears, the level verdict in the region's voice (`verdicts` on the dungeon, `levelVerdict`: for the Mine 1–3 "Your funeral. Possibly literally.", 4–6 "Getting there…", 7–8 "A fair fight. Grubbert hates those.", 9–12 "…additional security.", 13+ "…workplace harassment."), daily chest (glowing while ready) |
+| · Encounters tab | every enemy and variant: portrait, rank, rooms and levels, a stat strip with the hero screen's icons (HP, damage, block, dodge, melee/ranged), special and how to stop it; normal enemies on plain parchment, elites framed in reddish bronze, mini-bosses in silver, the boss in gold with a larger portrait |
+| · Loot tab | collection progress, the grid by rarity with ×count; tap a found item for its full sheet, drop sources, times found and how many you own; tap an undiscovered one for its rarity, slot and where it drops, name and look hidden |
+| Active run | the next room as a scene (its enemies standing in the dungeon art), room name, kind, description, enemies with levels and ranks, a big Fight / Face the boss (an event room shows its panel instead); the run's track: cleared rooms ticked green, the current one lit gold, the rest with their first enemy's portrait, elites badged red, the checkpoint a campfire, events a question mark, the boss a crown; "Give up this run…" behind a confirmation; the leave/retry note shown once |
+| Combat | a room intro plate ("Room 3 of 10 · Security Desk"), the room track in its own strip, thicker enemy bars, elite (red) and mini-boss (violet) framed bars, a bouncing target arrow, the boss's named bar with a "Dungeon boss" ribbon; embers and falling dust; 2× speed by default after the intro run unless the player picked a speed |
+| Victory / defeat | XP, gold, gear, Next room; retry or change gear |
+| Dungeon cleared | the beaten boss's portrait crossed out, the daily chest (icon) opening, rewards, then the run: clears, collection x/y with a bar, new finds |
+
+Collection milestones (10/33 gold, 20/33 Smithy materials, 30/33 a goblin portrait, 33/33 an exclusive title such as "Honorary Goblin") wait for titles, portraits and crafting materials to exist; later, a collection book for every dungeon under More.
 
 ## 8. Server
 
@@ -164,7 +214,7 @@ Today the Mine uses the existing Old Mine pools. Phase 6 replaces them with the 
 
 - `Character.dungeonKeys` (default 3) and `dungeonKeysAt`.
 - `Character.dungeonLoot String[]`: item ids discovered in dungeons.
-- `DungeonRun`: hero, dungeon, `status` (active → cleared | failed | abandoned), frozen `level`, `intro`, `free`, `seed`, `rooms` (the room ids picked at entry), `room` (index of the current room), `defeats`, `battleId`, `chestDay` (game day the chest was opened, set on a boss kill that opened it).
+- `DungeonRun`: hero, dungeon, `status` (active → cleared | failed | abandoned), frozen `level`, `intro`, `free`, `seed`, `rooms` (the room ids picked at entry), `room` (index of the current room), `defeats`, `battleId`, `chestDay` (game day the chest was opened, set on a boss kill that opened it), and for events: `scene` (the moment; `!fight` once it came to blows), `sceneLog`, `foeLevels`, and `buffs` (refs to the blessings won, `room:moment:choice:ok`).
 
 ### API (`/characters/:id/dungeons`)
 
@@ -174,7 +224,7 @@ Today the Mine uses the existing Old Mine pools. Phase 6 replaces them with the 
 | `POST enter { dungeon }` | spends a key (or the free intro), starts a run; 409 if a run is active or no key |
 | `POST fight` | the current room's battle: seed and frozen hero; an unfinished battle is resumed, not rerolled |
 | `POST fight/:battleId/finish { actions, autoAbilities }` | replayed on the server: won → rewards and next room (or cleared); lost → retry or failed |
-| `POST open` | a treasure room: its loot, and on to the next room |
+| `POST choose { choice }` | an event room: rolls the check (deterministic per run and room), takes any price; → the next moment, a fight (then `fight` as usual), or a peaceful ending with its rewards |
 | `POST abandon` | ends the run |
 
 Every change locks the hero row (same as the Tavern), and a finish pays exactly once.
@@ -186,9 +236,9 @@ Every change locks the hero row (same as the Tavern), and a finish pays exactly 
 | 1 | keys: regeneration, persistence, server checks | built |
 | 2 | run lifecycle, checkpoints, retries, daily chest, loot discovery | built |
 | 3 | selection cards, overview, progression and result screens; retire `POST /battles` and the old encounters | built (placeholder art) |
-| 4 | the full Abandoned Mine: miners and the mine's own enemies, room 4 variants, decision events | |
-| 5 | reusable enemy mechanics (enrage, reflect, summons, multiple specials) and Grubbert's signature | |
-| 6 | the item catalog per dungeon and its loot tables | |
+| 4 | the full Abandoned Mine: miners and the mine's own enemies, room 4 variants, decision events | built (miners on goblin rigs) |
+| 5 | reusable enemy mechanics (enrage, reflect, summons, multiple specials) and Grubbert's signature | built |
+| 6 | the item catalog per dungeon and its loot tables | built for the Mine (new icons pending) |
 | 7 | the Darkwood Forest, as the reusability test; then the other eight | |
 | 8 | automated combat and progression sims for all four classes, Lv 1–100 | |
 | 9 | reward balance and the economy (Market, Smithy) | |

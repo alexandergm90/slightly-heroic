@@ -69,7 +69,7 @@ model Character {
   /// Dungeon keys (0..3) as of dungeonKeysAt; they regenerate over time (game-data keysNow).
   dungeonKeys         Int       @default(3)
   dungeonKeysAt       DateTime  @default(now())
-  /// Item ids ever found in a dungeon: the loot collection ("8/12 discovered").
+  /// Every item found in a dungeon, one entry per find (repeats too): the collections and their counts.
   dungeonLoot         String[]  @default([])
   /// Set when the player deletes the hero: restorable for 7 days (name and slot stay reserved), then purged.
   deletedAt           DateTime?
@@ -171,7 +171,7 @@ model DungeonRun {
   dungeon     String
   /// active → cleared | failed | abandoned. One active run per hero.
   status      String    @default("active")
-  /// The run level: the hero's level clamped to the dungeon's bracket, frozen at entry.
+  /// The hero's level at entry, for the record (room levels are fixed: game-data roomLevel).
   level       Int
   /// The hero's first run: the short intro layout.
   intro       Boolean   @default(false)
@@ -186,6 +186,14 @@ model DungeonRun {
   battleId    String?   @db.Uuid
   /// The game day the boss's daily chest was opened by this run.
   chestDay    String?
+  /// An event room's place in its scene: the moment (null: its start; "!fight": it came to blows).
+  scene       String?
+  /// The choices made in the current event room ({ moment, choice, success }[]).
+  sceneLog    Json?
+  /// Added to the room level when an event comes to blows.
+  foeLevels   Int       @default(0)
+  /// Blessings from events, as game-data buffRef strings; they last the rest of the run.
+  buffs       String[]  @default([])
   createdAt   DateTime  @default(now())
   finishedAt  DateTime?
 

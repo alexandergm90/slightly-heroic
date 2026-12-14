@@ -1,5 +1,7 @@
 import { createRng } from '@slightly-heroic/combat';
-import type { HeroClass } from './combatants.js';
+import type { EnemyKey, HeroClass } from './combatants.js';
+import type { Attributes, StatBonuses } from './items.js';
+import { momentChoices, type SceneBuff, type SceneChoice, type SceneEnd, type SceneFind, type SceneLogEntry, type SceneMoment, type SceneResult, type SceneScript } from './scenes.js';
 import { MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type LootDrop, type LootRoll } from './rewards.js';
 import { goldPerFatigue, xpPerFatigue } from './tavern.js';
 
@@ -61,22 +63,26 @@ export const DUNGEON_RUN = {
   freeRetries: 1,
 };
 
-export type RoomKind = 'normal' | 'elite' | 'random' | 'miniboss' | 'treasure' | 'boss';
+export type RoomKind = 'normal' | 'elite' | 'random' | 'miniboss' | 'event' | 'boss';
 
 /** The ten-room rhythm every dungeon shares (docs/dungeon-spec.md §3). */
-export const ROOM_LAYOUT: readonly RoomKind[] = ['normal', 'normal', 'elite', 'random', 'miniboss', 'normal', 'elite', 'treasure', 'elite', 'boss'];
+export const ROOM_LAYOUT: readonly RoomKind[] = ['normal', 'normal', 'elite', 'random', 'miniboss', 'normal', 'elite', 'event', 'elite', 'boss'];
 
 /** The first run ever: rooms 1, 2, 3, 5 and 10 (0-based indexes into the layout). */
 export const INTRO_ROOMS: readonly number[] = [0, 1, 2, 4, 9];
 
-/** Room level relative to the run level, per layout slot. */
-const ROOM_LEVEL_OFFSET: readonly number[] = [-1, -1, 0, 0, 0, 0, 0, 0, 0, 0];
+/**
+ * Enemy levels are fixed: the bracket's first level plus this, per layout slot (the Mine: 1, 2, 3,
+ * 3, 4, 5, 6, 6, 7, 8). The hero's level never moves them, so getting stronger shows: a level 3 hero
+ * struggles with the foreman, a well-geared 7 can take the boss, a 20 walks through.
+ */
+export const ROOM_LEVELS: readonly number[] = [0, 1, 2, 2, 3, 4, 5, 5, 6, 7];
 
 /** Share of a Tavern fatigue point each room kind is worth (a full run is 12.8). */
-export const ROOM_WEIGHT: Record<RoomKind, number> = { normal: 0.8, elite: 1.2, random: 1.0, miniboss: 1.8, treasure: 1.0, boss: 3.0 };
+export const ROOM_WEIGHT: Record<RoomKind, number> = { normal: 0.8, elite: 1.2, random: 1.0, miniboss: 1.8, event: 1.0, boss: 3.0 };
 
 export const DUNGEON_REWARD = {
-  xpShare: 1.0,
+  xpShare: 1.5,
   goldShare: 0.8,
   /** Gold rolls within ±this of the formula. */
   goldSpread: 0.15,
@@ -90,8 +96,21 @@ export interface DungeonRoom {
   kind: RoomKind;
   name: string;
   description: string;
-  /** Empty for treasure rooms. */
+  /** Who you fight. For an event room: who you fight if it comes to blows (may be empty when it never can). */
   enemies: EncounterEnemy[];
+  /** Event rooms: a scene (the Tavern's scene system) instead of a straight fight. */
+  event?: DungeonEvent;
+}
+
+/**
+ * A decision event. Its scene's endings mean: `peace` pays the room's rewards times `pay`; `fight`
+ * fights the room's `enemies` (`foeLevels` added to the room level). Finds add gold (a share of the
+ * room's gold) and gear chance; a `buff` lasts for the rest of the run.
+ */
+export interface DungeonEvent {
+  script: SceneScript;
+  /** Whose portrait speaks for `foe` moments. */
+  speaker?: EnemyKey;
 }
 
 export interface DungeonLoot {
@@ -106,19 +125,32 @@ export interface DungeonDef {
   name: string;
   /** Selection card icon until the art exists. */
   emoji: string;
-  /** The bracket: the run level is the hero's level clamped to it. */
+  /** The bracket: enemies run from its first level (room 1) to 7 above it (the boss). */
   levels: [number, number];
   blurb: string;
   enemyFamily: string;
   bossName: string;
   /** `planned` dungeons show on the roadmap and can't be entered yet. */
   status: 'playable' | 'planned';
-  /** One room per layout slot, except `random`: a list to pick from per run. */
+  /** One room per layout slot, or a list to pick one from per run (room 4's fights, room 8's events). */
   rooms?: (DungeonRoom | DungeonRoom[])[];
   /** The intro run's last room, in place of the real boss (a level 1 hero can't take him yet). */
   introBoss?: DungeonRoom;
   loot?: DungeonLoot;
+  /** What the overview says about the hero's level, in the region's own voice (see `levelVerdict`). */
+  verdicts?: Record<VerdictTone, string>;
 }
+
+/** How a hero's level compares with a dungeon's boss: deadly (5+ below) … trivial (5+ above). */
+export type VerdictTone = 'deadly' | 'hard' | 'fair' | 'easy' | 'trivial';
+
+const DEFAULT_VERDICTS: Record<VerdictTone, string> = {
+  deadly: 'The first rooms are your size. The boss is not, yet.',
+  hard: 'Getting there. The boss may still win.',
+  fair: 'A fair fight. Bosses hate those.',
+  easy: 'You are ready for the boss.',
+  trivial: 'You will walk through this place.',
+};
 
 const en = (key: EncounterEnemy['key'], id: string, rank?: EncounterEnemy['rank'], name?: string): EncounterEnemy => ({
   key,
@@ -130,6 +162,279 @@ const en = (key: EncounterEnemy['key'], id: string, rank?: EncounterEnemy['rank'
 const P = MINE_POOLS;
 const MIXED_COMMON: LootDrop[] = [...P.common, ...P.uncommon];
 
+const peace = (pay: number): SceneEnd => ({ kind: 'peace', pay });
+const fight = (foeLevels: number): SceneEnd => ({ kind: 'fight', foeLevels });
+const buff = (label: string, attributes?: Partial<Attributes>, stats?: StatBonuses): SceneBuff => ({
+  label,
+  ...(attributes ? { attributes } : {}),
+  ...(stats ? { stats } : {}),
+});
+
+/** Room 8 of the Mine: one of these per run. Every moment leaves a safe way on. */
+const MINE_EVENTS: DungeonRoom[] = [
+  {
+    id: 'payroll',
+    kind: 'event',
+    name: 'The Payroll Office',
+    description: 'The goblins have not been paid in months. Now you know why.',
+    enemies: [en('goblin_brute', 'accountant', undefined, 'Senior Accountant'), en('goblin_intern', 'intern_1', undefined, 'Junior Accountant')],
+    event: {
+      script: {
+        start: 'safe',
+        weapon: false,
+        moments: {
+          safe: {
+            id: 'safe',
+            speaker: 'narrator',
+            text: 'A safe the size of a wardrobe. A note taped to it says "NOT PAYROLL".',
+            choices: [
+              {
+                id: 'crack',
+                label: 'Crack the lock',
+                check: { stat: 'dex', difficulty: 'normal' },
+                success: { text: 'Click, click, clunk. It is full of IOUs, and one bag of very real coins.', find: { gold: 0.6 }, end: peace(1) },
+                failure: { text: 'The dial comes off in your hand. The safe is now closed forever. You keep the dial.', end: peace(0.6) },
+              },
+              {
+                id: 'smash',
+                label: 'Hit it until it opens',
+                check: { stat: 'str', difficulty: 'normal' },
+                success: { text: 'The door gives way. So does the floor, a little. Everything inside is yours.', end: peace(1.3) },
+                failure: { text: 'You hit it until your arms hum. The noise brings the Accounts Department.', end: fight(0) },
+              },
+              { id: 'tin', label: 'Take the petty cash tin instead', success: { text: 'Three coins, a button and a very old biscuit. Petty indeed.', end: peace(0.7) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'merchant',
+    kind: 'event',
+    name: "Honest Gerald's Discount Gear",
+    description: 'A goblin with a cart, in a tunnel, which is not where carts usually go.',
+    enemies: [en('goblin', 'gerald', undefined, 'Honest Gerald'), en('goblin_archer', 'archer_1', undefined, "Gerald's Security")],
+    event: {
+      speaker: 'goblin',
+      script: {
+        start: 'pitch',
+        moments: {
+          pitch: {
+            id: 'pitch',
+            speaker: 'foe',
+            text: '"Psst. Helmet? Barely cursed. Only slightly used. The last owner hardly screamed at all."',
+            choices: [
+              { id: 'buy', label: 'Buy the mystery sack', price: 0.6, success: { text: 'He hands you a sack. You look inside later. It is… actually fine?', find: { gear: 0.6 }, end: peace(1) } },
+              {
+                id: 'haggle',
+                label: 'Haggle',
+                check: { stat: 'luk', difficulty: 'normal' },
+                success: { text: 'You haggle him all the way down to free. He is not sure how that happened.', find: { gear: 0.5 }, end: peace(1) },
+                failure: { text: 'You haggle him up. Somehow you now owe him money. You pay it, out of shame.', end: peace(0.6) },
+              },
+              {
+                id: 'inspect',
+                label: 'Inspect the helmet',
+                check: { stat: 'int', difficulty: 'easy' },
+                success: { text: 'You turn it over.', next: 'teeth' },
+                failure: { text: 'It looks like a helmet. He looks like a merchant. Everything looks fine.', next: 'pitch' },
+              },
+              { id: 'walk', label: 'Walk on by', success: { text: '"Your loss," he calls after you. "Literally. It was a great helmet."', end: peace(0.6) } },
+            ],
+          },
+          teeth: {
+            id: 'teeth',
+            speaker: 'narrator',
+            text: 'The helmet has teeth. On the inside. Gerald whistles and looks at the ceiling.',
+            choices: [
+              {
+                id: 'guild',
+                label: 'Threaten to tell the Guild',
+                check: { stat: 'str', difficulty: 'easy' },
+                success: { text: 'He goes pale and gives you his good stock to keep quiet. It is surprisingly good.', find: { gear: 0.8 }, end: peace(1.2) },
+                failure: { text: '"The Guild?" He laughs. His security does not laugh.', end: fight(1) },
+              },
+              { id: 'laugh', label: 'Laugh it off', success: { text: 'You both have a good laugh about the teeth. He still tries to sell it to you.', end: peace(0.8) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'mimic',
+    kind: 'event',
+    name: 'A Chest. Definitely a Chest.',
+    description: 'A chest, alone in a corridor, breathing. Probably the draught.',
+    enemies: [en('giant_rat', 'rat_1', undefined, 'The Contents'), en('sewer_rat', 'rat_2'), en('sewer_rat', 'rat_3')],
+    event: {
+      script: {
+        start: 'chest',
+        weapon: false,
+        moments: {
+          chest: {
+            id: 'chest',
+            speaker: 'narrator',
+            text: 'A big wooden chest sits alone in the corridor. It is breathing. Probably just the draught.',
+            choices: [
+              {
+                id: 'open',
+                label: 'Open it',
+                check: { stat: 'luk', difficulty: 'easy' },
+                success: { text: 'It was a chest after all! Full of things! You feel silly for worrying.', end: peace(1.3) },
+                failure: { text: 'It was not a chest. It was a rat nest with a lid, and the lid was all that kept them in.', end: fight(0) },
+              },
+              {
+                id: 'poke',
+                label: 'Poke it with a long stick',
+                check: { stat: 'int', difficulty: 'normal' },
+                success: { text: 'Something inside squeaks, goes quiet, then squeaks louder.', next: 'squeaks' },
+                failure: { text: 'You poke it. The lid flies open and the stick is gone. So is your confidence.', end: fight(0) },
+              },
+              { id: 'leave', label: 'Leave it. Nothing good breathes.', success: { text: 'You step around it. It sighs, disappointed.', end: peace(0.4) } },
+            ],
+          },
+          squeaks: {
+            id: 'squeaks',
+            speaker: 'narrator',
+            text: 'Definitely rats. Rats sitting on something shiny.',
+            choices: [
+              {
+                id: 'smoke',
+                label: 'Smoke them out',
+                check: { stat: 'int', difficulty: 'easy' },
+                success: { text: 'You hold a smoky torch to the keyhole. The rats leave, coughing. The shiny stays.', end: peace(1.2) },
+                failure: { text: 'The rats like the smoke. They come out to tell you so, slowly.', end: fight(-1) },
+              },
+              {
+                id: 'kick',
+                label: 'Kick it down the shaft',
+                check: { stat: 'str', difficulty: 'normal' },
+                success: { text: 'One kick tips the lot down a shaft, rats and all. The shiny bounces out onto the floor.', end: peace(1.1) },
+                failure: { text: 'You stub your toe. The chest takes this personally.', end: fight(0) },
+              },
+              { id: 'back_off', label: 'Back away. Rats can keep it.', success: { text: 'You leave them to it. Something shiny winks at you as you go. Rude.', end: peace(0.5) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'sleeping_guard',
+    kind: 'event',
+    name: 'The Night Watch',
+    description: 'A guard, a stool, and a lot of snoring.',
+    enemies: [en('goblin_brute', 'watchman', 'elite', 'Night Watchman')],
+    event: {
+      speaker: 'goblin_brute',
+      script: {
+        start: 'snoring',
+        moments: {
+          snoring: {
+            id: 'snoring',
+            speaker: 'narrator',
+            text: 'A goblin guard is asleep on a stool, snoring into his helmet. The key ring on his belt is very shiny.',
+            choices: [
+              {
+                id: 'sneak',
+                label: 'Sneak past and lift the keys',
+                check: { stat: 'dex', difficulty: 'normal' },
+                success: { text: 'You tiptoe past and lift the keys. He mumbles "five more minutes".', find: { gold: 0.3 }, end: peace(1.2) },
+                failure: { text: 'You find the one loose plank in the whole mine. He wakes up confused, then angry.', end: fight(0) },
+              },
+              { id: 'bribe', label: 'Tuck some coins in his helmet', price: 0.4, success: { text: 'He opens one eye, counts, nods, and goes back to sleep.', end: peace(1) } },
+              {
+                id: 'lullaby',
+                label: 'Hum him a lullaby',
+                check: { stat: 'luk', difficulty: 'easy' },
+                success: { text: 'He sleeps deeper. A tear rolls down his cheek. You may have a gift.', end: peace(1) },
+                failure: { text: 'He sings along, wakes himself up, and is very embarrassed about it.', end: fight(0) },
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'fountain',
+    kind: 'event',
+    name: 'The Fountain of Mild Refreshment',
+    description: 'A little fountain, bubbling away in the rock.',
+    enemies: [],
+    event: {
+      script: {
+        start: 'fountain',
+        weapon: false,
+        moments: {
+          fountain: {
+            id: 'fountain',
+            speaker: 'narrator',
+            text: 'A sign says "MAGIC WATER. PROBABLY." Underneath, someone wrote "do not drink", and someone else crossed it out.',
+            choices: [
+              {
+                id: 'drink',
+                label: 'Drink deeply',
+                check: { stat: 'vit', difficulty: 'normal' },
+                success: { text: 'It tastes of minerals and ambition. You feel mildly refreshed.', buff: buff('Mildly Refreshed', { vit: 2 }, { hp: 30 }), end: peace(0.5) },
+                failure: { text: 'It tastes of pickaxe. You feel exactly the same, but wetter.', end: peace(0.4) },
+              },
+              { id: 'wish', label: 'Toss in a coin and wish', price: 0.2, success: { text: 'The fountain burps politely. You feel lucky.', buff: buff('Feeling Lucky', { luk: 4 }, { critChance: 0.05 }), end: peace(0.5) } },
+              {
+                id: 'bottle',
+                label: 'Bottle some for later',
+                check: { stat: 'int', difficulty: 'easy' },
+                success: { text: 'Corked and labelled "probably fine". It sloshes encouragingly.', buff: buff('Bottled Courage', undefined, { damage: 3 }), end: peace(0.5) },
+                failure: { text: 'The bottle had a hole in it. You now have one wet pocket.', end: peace(0.5) },
+              },
+              { id: 'walk_on', label: 'Walk on. You read the sign.', success: { text: 'Sensible. Somewhere behind you, the fountain sulks.', end: peace(0.5) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'compensation',
+    kind: 'event',
+    name: "Workers' Compensation",
+    description: 'An intern with his arm in a sling, and a form.',
+    enemies: [en('goblin_intern', 'claimant', undefined, 'The Claimant'), en('goblin', 'lawyer', undefined, 'His Lawyer')],
+    event: {
+      speaker: 'goblin_intern',
+      script: {
+        start: 'claim',
+        moments: {
+          claim: {
+            id: 'claim',
+            speaker: 'foe',
+            text: '"Oi. You hit me in room one. Workplace injury. I want compensation. I have a form."',
+            choices: [
+              { id: 'pay', label: 'Pay up', price: 0.3, success: { text: 'He stamps the form PAID with real joy and limps off happy.', end: peace(1) } },
+              {
+                id: 'form',
+                label: 'Read the small print',
+                check: { stat: 'int', difficulty: 'normal' },
+                success: { text: 'Section 4b: injuries caused by heroes are an act of nature. He is devastated.', end: peace(1.2) },
+                failure: { text: 'You argue about the form. His lawyer arrives. His lawyer is a much bigger goblin.', end: fight(0) },
+              },
+              {
+                id: 'ask',
+                label: 'Ask how the arm is',
+                check: { stat: 'luk', difficulty: 'easy' },
+                success: { text: 'Nobody ever asks. He drops the claim and gives you his lunch money.', find: { gold: 0.2 }, end: peace(1) },
+                failure: { text: 'He shows you. It is the arm he hits people with.', end: fight(0) },
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
+];
+
 const ABANDONED_MINE: DungeonDef = {
   key: 'abandoned_mine',
   name: 'The Abandoned Mine',
@@ -138,20 +443,35 @@ const ABANDONED_MINE: DungeonDef = {
   blurb: 'Abandoned by the miners. Not by the goblins, who say they bought it legally.',
   enemyFamily: 'Rats, goblins, miners',
   bossName: 'King Grubbert',
+  verdicts: {
+    deadly: 'Your funeral. Possibly literally.',
+    hard: 'Getting there. The boss may still win.',
+    fair: 'A fair fight. Grubbert hates those.',
+    easy: 'Grubbert has requested additional security.',
+    trivial: "At this point, it's workplace harassment.",
+  },
   status: 'playable',
   rooms: [
     { id: 'orientation', kind: 'normal', name: 'Orientation', description: 'Three interns. Unpaid, but enthusiastic.', enemies: [en('goblin_intern', 'intern_1'), en('goblin_intern', 'intern_2'), en('goblin_intern', 'intern_3')] },
-    { id: 'rat_problem', kind: 'normal', name: 'The Rat Problem', description: 'Nobody reported it. Nobody wanted the paperwork.', enemies: [en('giant_rat', 'rat_1'), en('sewer_rat', 'rat_2')] },
+    [
+      { id: 'rat_problem', kind: 'normal', name: 'The Rat Problem', description: 'Nobody reported it. Nobody wanted the paperwork.', enemies: [en('giant_rat', 'rat_1'), en('sewer_rat', 'rat_2')] },
+      { id: 'tunnel_crew', kind: 'normal', name: 'The Tunnel Crew', description: 'A miner and an intern, digging the wrong way with great confidence.', enemies: [en('goblin_miner', 'miner_1'), en('goblin_intern', 'intern_1')] },
+    ],
     { id: 'security_desk', kind: 'elite', name: 'Security Desk', description: 'The head of security, and an archer who thinks he is.', enemies: [en('goblin_brute', 'guard_1', 'elite', 'Head of Security'), en('goblin_archer', 'archer_1')] },
     [
       { id: 'break_room', kind: 'random', name: 'The Break Room', description: 'Rats got into the lunches. An intern is defending his sandwich.', enemies: [en('sewer_rat', 'rat_1'), en('sewer_rat', 'rat_2'), en('goblin_intern', 'intern_1')] },
       { id: 'union_meeting', kind: 'random', name: 'Union Meeting', description: 'You interrupted the vote. Everyone agrees on one thing now.', enemies: [en('goblin', 'goblin_1'), en('goblin_intern', 'intern_1'), en('goblin_intern', 'intern_2')] },
       { id: 'lost_archers', kind: 'random', name: 'Lost and Found', description: 'Two archers who have been lost since Tuesday. They are not happy.', enemies: [en('goblin_archer', 'archer_1'), en('goblin_archer', 'archer_2')] },
+      { id: 'blasting_practice', kind: 'random', name: 'Blasting Practice', description: 'An intern with dynamite, and a miner who should be stopping him.', enemies: [en('goblin_miner', 'miner_1'), en('dynamite_intern', 'dynamite_1')] },
+      { id: 'cave_in', kind: 'random', name: 'Cave-In', description: 'A miner dug into a rat nest. Now everyone is having a bad day.', enemies: [en('goblin_miner', 'miner_1'), en('sewer_rat', 'rat_1')] },
     ],
     { id: 'foreman', kind: 'miniboss', name: 'Foreman Grit', description: 'Twenty years of middle management and one very big swing.', enemies: [en('goblin', 'foreman', 'miniboss', 'Foreman Grit')] },
-    { id: 'shift_change', kind: 'normal', name: 'Shift Change', description: 'A guard holding the line while two archers take potshots.', enemies: [en('goblin_brute', 'guard_1'), en('goblin_archer', 'archer_1'), en('goblin_archer', 'archer_2')] },
+    [
+      { id: 'shift_change', kind: 'normal', name: 'Shift Change', description: 'A guard holding the line while two archers take potshots.', enemies: [en('goblin_brute', 'guard_1'), en('goblin_archer', 'archer_1'), en('goblin_archer', 'archer_2')] },
+      { id: 'the_dig', kind: 'normal', name: 'The Dig', description: 'Two miners who think you are here to steal their tunnel.', enemies: [en('goblin_miner', 'miner_1'), en('goblin_miner', 'miner_2')] },
+    ],
     { id: 'rat_court', kind: 'elite', name: 'The Rat Court', description: 'A rat the size of a pony, and its adviser.', enemies: [en('giant_rat', 'rat_king', 'elite', 'Rat Monarch'), en('sewer_rat', 'rat_1')] },
-    { id: 'payroll', kind: 'treasure', name: 'The Payroll Office', description: 'The goblins have not been paid in months. Now you know why.', enemies: [] },
+    MINE_EVENTS,
     { id: 'night_crew', kind: 'elite', name: 'The Night Crew', description: 'Everyone who could not get a day job, led by someone who could not either.', enemies: [en('goblin', 'goblin_1', 'elite', 'Night Supervisor'), en('goblin_intern', 'intern_1')] },
     { id: 'grubbert', kind: 'boss', name: 'King Grubbert', description: 'King Grubbert the Inconvenient. Watch for the Royal Tantrum.', enemies: [en('king_grubbert', 'grubbert')] },
   ],
@@ -168,7 +488,7 @@ const ABANDONED_MINE: DungeonDef = {
       random: [{ chance: 0.3, pool: P.common }, { chance: 0.1, pool: P.uncommon }],
       elite: [{ chance: 0.3, pool: P.common }, { chance: 0.2, pool: [...P.uncommon, ...P.shiftUncommon] }, { chance: 0.03, pool: P.rares }],
       miniboss: [{ chance: 0.6, pool: [...P.uncommon, ...P.shiftUncommon] }, { chance: 0.12, pool: P.rares }],
-      treasure: [{ chance: 1, pool: MIXED_COMMON }, { chance: 0.15, pool: P.rares }],
+      event: [{ chance: 0.6, pool: MIXED_COMMON }, { chance: 0.1, pool: P.rares }],
       boss: [{ chance: 0.5, pool: [...P.uncommon, ...P.shiftUncommon] }, { chance: 0.12, pool: P.rares }, { chance: 0.15, pool: P.grubbert }, { chance: 0.02, pool: P.crown }],
     },
     chest: [{ chance: 1, pool: P.grubbert }, { chance: 0.25, pool: P.rares }],
@@ -211,9 +531,19 @@ export function isDungeonPlayable(d: DungeonDef): boolean {
   return d.status === 'playable' && !!d.rooms && !!d.loot;
 }
 
-/** The hero's level, clamped to the bracket. Frozen when the run starts. */
-export function runLevel(d: DungeonDef, heroLevel: number): number {
-  return Math.min(d.levels[1], Math.max(d.levels[0], heroLevel));
+/** The boss's level: what a hero should be (or be geared like) to finish the dungeon. */
+export function recommendedLevel(d: DungeonDef): number {
+  return d.levels[0] + ROOM_LEVELS[ROOM_LAYOUT.length - 1]!;
+}
+
+/**
+ * The overview's line about the hero's level, against the boss's (the recommended level). For the
+ * Mine (boss Lv 8): 1–3 deadly, 4–6 hard, 7–8 fair, 9–12 easy, 13+ trivial.
+ */
+export function levelVerdict(d: DungeonDef, level: number): { tone: VerdictTone; text: string } {
+  const gap = level - recommendedLevel(d);
+  const tone: VerdictTone = gap <= -5 ? 'deadly' : gap <= -2 ? 'hard' : gap <= 0 ? 'fair' : gap <= 4 ? 'easy' : 'trivial';
+  return { tone, text: (d.verdicts ?? DEFAULT_VERDICTS)[tone] };
 }
 
 /** Every item the dungeon can drop: its loot collection. */
@@ -224,8 +554,8 @@ export function dungeonCollection(d: DungeonDef): string[] {
 }
 
 /**
- * The rooms of a new run, by id: the layout slots (all ten, or the intro's five), with one
- * random-encounter room picked by `seed`.
+ * The rooms of a new run, by id: the layout slots (all ten, or the intro's five). Where a slot
+ * has a list (room 4's fights, room 8's events, some variety elsewhere), `seed` picks one.
  */
 export function planRun(d: DungeonDef, seed: number, intro: boolean): string[] {
   if (!d.rooms) return [];
@@ -234,7 +564,9 @@ export function planRun(d: DungeonDef, seed: number, intro: boolean): string[] {
   return slots.map((slot) => {
     if (intro && slot === ROOM_LAYOUT.length - 1 && d.introBoss) return d.introBoss.id;
     const room = d.rooms![slot]!;
-    return Array.isArray(room) ? room[rng.int(0, room.length - 1)]!.id : room.id;
+    // The intro run is always the same: the first of each list.
+    if (Array.isArray(room)) return (intro ? room[0]! : room[rng.int(0, room.length - 1)]!).id;
+    return room.id;
   });
 }
 
@@ -252,13 +584,17 @@ export function roomSlot(d: DungeonDef, roomId: string): number {
   return (d.rooms ?? []).findIndex((r) => (Array.isArray(r) ? r.some((x) => x.id === roomId) : r.id === roomId));
 }
 
-export function roomLevel(d: DungeonDef, roomId: string, level: number): number {
-  const slot = roomSlot(d, roomId);
-  return Math.max(1, level + (ROOM_LEVEL_OFFSET[slot] ?? 0));
+/** A room's enemy level. Fixed per slot; the intro run keeps every room at the bracket's first level. */
+export function roomLevel(d: DungeonDef, roomId: string, intro = false): number {
+  if (intro) return d.levels[0];
+  return d.levels[0] + (ROOM_LEVELS[roomSlot(d, roomId)] ?? 0);
 }
 
-/** The fight in a room, in the shape encounterSetup takes. Encounter keys look like `dungeon:<dungeon>:<room>`. */
-export function dungeonEncounter(d: DungeonDef, roomId: string, level: number): Encounter {
+/**
+ * The fight in a room, in the shape encounterSetup takes. Encounter keys look like `dungeon:<dungeon>:<room>`.
+ * `foeLevels`: an event that came to blows can make the foes angrier (+) or catch them off guard (-).
+ */
+export function dungeonEncounter(d: DungeonDef, roomId: string, intro = false, foeLevels = 0): Encounter {
   const room = dungeonRoom(d, roomId);
   if (!room) throw new Error(`No room ${roomId} in ${d.key}`);
   return {
@@ -267,11 +603,19 @@ export function dungeonEncounter(d: DungeonDef, roomId: string, level: number): 
     room: roomSlot(d, roomId) + 1,
     name: room.name,
     description: room.description,
-    level: roomLevel(d, roomId, level),
+    level: Math.max(1, roomLevel(d, roomId, intro) + foeLevels),
     enemies: room.enemies,
     loot: `${d.key}:${room.kind}`,
     ...(room.kind === 'boss' ? { boss: true } : {}),
   };
+}
+
+/** What an event added to a room's pay: its ending's share, and finds along the way. */
+export interface RoomPay {
+  /** Times the room's XP, gold and loot chances (an event's peaceful ending). Default 1. */
+  pay?: number;
+  /** Found on the way: extra gold as a share of the room's gold, extra gear chance. */
+  finds?: Required<SceneFind>;
 }
 
 export interface RoomRewards {
@@ -289,20 +633,144 @@ export interface RoomRewards {
 export function roomRewards(
   d: DungeonDef,
   roomId: string,
-  level: number,
+  intro: boolean,
   seed: number,
   hero: { cls: HeroClass; goldBonus?: number; xpBonus?: number },
   chest = false,
+  extra: RoomPay = {},
 ): RoomRewards {
   const room = dungeonRoom(d, roomId);
   if (!room || !d.loot) return { xp: 0, gold: 0, items: [], chest: false };
-  const lvl = roomLevel(d, roomId, level);
+  const lvl = roomLevel(d, roomId, intro);
   const weight = ROOM_WEIGHT[room.kind];
   const rng = createRng(seed);
   const spread = 1 + DUNGEON_REWARD.goldSpread * (rng.next() * 2 - 1);
-  const gold = Math.max(1, Math.round(goldPerFatigue(lvl) * weight * DUNGEON_REWARD.goldShare * spread * (1 + (hero.goldBonus ?? 0))));
-  const xp = Math.max(1, Math.round(xpPerFatigue(lvl) * weight * DUNGEON_REWARD.xpShare * (1 + (hero.xpBonus ?? 0))));
+  const pay = extra.pay ?? 1;
+  const finds = extra.finds ?? { gold: 0, gear: 0 };
+  const baseGold = goldPerFatigue(lvl) * weight * DUNGEON_REWARD.goldShare * spread * (1 + (hero.goldBonus ?? 0));
+  const gold = Math.max(1, Math.round(baseGold * (pay + finds.gold)));
+  const xp = Math.max(1, Math.round(xpPerFatigue(lvl) * weight * DUNGEON_REWARD.xpShare * (1 + (hero.xpBonus ?? 0)) * pay));
   const openChest = chest && room.kind === 'boss';
-  const items = [...(openChest ? rollLoot(rng, d.loot.chest, hero.cls) : []), ...rollLoot(rng, d.loot.rooms[room.kind], hero.cls)];
+  const rolls = d.loot.rooms[room.kind];
+  const scaled = pay === 1 ? rolls : rolls.map((r) => ({ ...r, chance: Math.min(1, r.chance * pay) }));
+  const items = [...(openChest ? rollLoot(rng, d.loot.chest, hero.cls) : []), ...rollLoot(rng, scaled, hero.cls)];
+  // A find of gear: one more roll from the room's first pool.
+  if (finds.gear > 0 && rolls[0]) items.push(...rollLoot(rng, [{ chance: Math.min(1, finds.gear), pool: rolls[0].pool }], hero.cls));
   return { xp, gold, items, chest: openChest };
+}
+
+// ─── Events ────────────────────────────────────────────────────────────────
+
+/** The moment an event room is at (`moment` null: its start). */
+export function eventMoment(room: DungeonRoom, moment: string | null | undefined): SceneMoment | null {
+  const script = room.event?.script;
+  if (!script) return null;
+  return script.moments[moment ?? script.start] ?? null;
+}
+
+/** The choices still open at a moment (one that failed and led back here is gone), the weapon included where there's someone to fight. */
+export function eventChoices(room: DungeonRoom, moment: SceneMoment, log: readonly SceneLogEntry[]): SceneChoice[] {
+  return momentChoices(moment, eventHasWeapon(room), log);
+}
+
+export function eventHasWeapon(room: DungeonRoom): boolean {
+  return room.event?.script.weapon !== false && room.enemies.length > 0;
+}
+
+/** What a logged choice led to. */
+export function eventResult(room: DungeonRoom, entry: SceneLogEntry): SceneResult | null {
+  const moment = eventMoment(room, entry.moment);
+  const choice = moment && momentChoices(moment, eventHasWeapon(room)).find((c) => c.id === entry.choice);
+  if (!choice) return null;
+  return entry.success === false ? (choice.failure ?? choice.success) : choice.success;
+}
+
+/** Everything found in an event so far. */
+export function eventFinds(room: DungeonRoom, log: readonly SceneLogEntry[]): Required<SceneFind> {
+  const out = { gold: 0, gear: 0 };
+  for (const e of log) {
+    const find = eventResult(room, e)?.find;
+    out.gold += find?.gold ?? 0;
+    out.gear += find?.gear ?? 0;
+  }
+  return out;
+}
+
+/** A run's buffs are stored as `<room>:<moment>:<choice>:<1|0>` (whether the check passed). */
+export function buffRef(roomId: string, entry: SceneLogEntry): string {
+  return `${roomId}:${entry.moment}:${entry.choice}:${entry.success === false ? 0 : 1}`;
+}
+
+/** The buffs behind a run's refs (unknown refs are skipped). */
+export function runBuffs(d: DungeonDef, refs: readonly string[]): SceneBuff[] {
+  return refs.flatMap((ref) => {
+    const [roomId, moment, choice, ok] = ref.split(':');
+    const room = roomId ? dungeonRoom(d, roomId) : undefined;
+    const buff = room && moment && choice ? eventResult(room, { moment, choice, success: ok === '0' ? false : null })?.buff : undefined;
+    return buff ? [buff] : [];
+  });
+}
+
+/** Buffs added up, in the shape HeroBuild.temporary takes. */
+export function buffTemporary(buffs: readonly SceneBuff[]): { attributes: Partial<Attributes>; stats: StatBonuses } {
+  const attributes: Partial<Attributes> = {};
+  const stats: StatBonuses = {};
+  for (const b of buffs) {
+    for (const [k, v] of Object.entries(b.attributes ?? {}) as [keyof Attributes, number][]) attributes[k] = (attributes[k] ?? 0) + v;
+    for (const [k, v] of Object.entries(b.stats ?? {}) as [keyof StatBonuses, number][]) stats[k] = (stats[k] ?? 0) + v;
+  }
+  return { attributes, stats };
+}
+
+/** What a buff does, in short: "+2 VIT, +30 HP". */
+export function buffSummary(b: SceneBuff): string {
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(b.attributes ?? {})) parts.push(`+${v} ${k.toUpperCase()}`);
+  const s = b.stats ?? {};
+  if (s.hp) parts.push(`+${s.hp} HP`);
+  if (s.damage) parts.push(`+${s.damage} damage`);
+  if (s.armor) parts.push(`+${s.armor} armor`);
+  if (s.critChance) parts.push(`+${Math.round(s.critChance * 100)}% crit`);
+  if (s.dodge) parts.push(`+${Math.round(s.dodge * 100)}% dodge`);
+  if (s.block) parts.push(`+${Math.round(s.block * 100)}% block`);
+  if (s.attackSpeed) parts.push(`+${Math.round(s.attackSpeed * 100)}% attack speed`);
+  return parts.join(', ');
+}
+
+// ─── The loot collection ───────────────────────────────────────────────────
+
+/** Where an item drops, and the chance per clear (before the class filter). */
+export interface LootSource {
+  label: string;
+  chance: number;
+  /** The boss's daily chest. */
+  chest?: boolean;
+}
+
+/** Every place in the dungeon an item can drop, best chance first. */
+export function lootSources(d: DungeonDef, itemId: string): LootSource[] {
+  if (!d.loot) return [];
+  const odds = (rolls: readonly LootRoll[]) =>
+    rolls.reduce((sum, r) => {
+      const total = r.pool.reduce((n, x) => n + x.weight, 0);
+      const w = r.pool.find((x) => x.item === itemId)?.weight ?? 0;
+      return sum + (total ? (r.chance * w) / total : 0);
+    }, 0);
+  const miniboss = (d.rooms ?? []).flat().find((r) => r.kind === 'miniboss')?.name ?? 'The mini-boss';
+  const labels: Record<RoomKind, string> = {
+    normal: 'Ordinary rooms',
+    random: 'Room 4',
+    elite: 'Elite rooms',
+    miniboss,
+    event: 'The event room',
+    boss: d.bossName,
+  };
+  const out: LootSource[] = [];
+  for (const kind of Object.keys(labels) as RoomKind[]) {
+    const chance = odds(d.loot.rooms[kind] ?? []);
+    if (chance > 0) out.push({ label: labels[kind], chance });
+  }
+  const chest = odds(d.loot.chest);
+  if (chest > 0) out.push({ label: 'Daily boss chest', chance: chest, chest: true });
+  return out.sort((a, b) => b.chance - a.chance);
 }

@@ -88,13 +88,37 @@ describe('class ability mechanics', () => {
     const evasion: AbilitySpec = { id: 'evasion', name: 'Evasion', cooldownMs: 99999, windupMs: 0, targetSelf: true, selfStatus: { id: 'evasive', durationMs: 6000 } };
     const boss = enemy('boss', {
       attackIntervalMs: 900,
-      special: { id: 'slam', name: 'Slam', chargeMs: 1000, cooldownMs: 99999, firstAtMs: 500, damageMultiplier: 5 },
+      // Charging from the start: auto keeps Evasion for the first special aimed at the hero.
+      special: { id: 'slam', name: 'Slam', chargeMs: 1000, cooldownMs: 99999, firstAtMs: 0, damageMultiplier: 5 },
     });
     const ev = run([hero([evasion]), boss], 5000);
     const incoming = of(ev, 'ATTACK').filter((e) => e.targetId === 'hero');
     expect(incoming.length).toBeGreaterThan(2);
     expect(incoming.every((e) => e.dodged && e.damage === 0)).toBe(true);
     expect(incoming.some((e) => e.kind === 'special')).toBe(true);
+  });
+
+  it('auto keeps stuns and dodges for a telegraphed special', () => {
+    const bash: AbilitySpec = { id: 'bash', name: 'Bash', cooldownMs: 3000, windupMs: 0, damageMultiplier: 0.1, stunMs: 1500 };
+    const evasion: AbilitySpec = { id: 'evasion', name: 'Evasion', cooldownMs: 3000, windupMs: 0, targetSelf: true, selfStatus: { id: 'evasive', durationMs: 2000 }, autoBelowHp: 0.9 };
+    const boss = enemy('boss', {
+      maxHp: 100000,
+      attackIntervalMs: 900,
+      special: { id: 'slam', name: 'Slam', chargeMs: 1500, cooldownMs: 6000, firstAtMs: 4000, damageMultiplier: 5 },
+    });
+    const ev = run([hero([bash, evasion], { maxHp: 100000 }), boss], 12000);
+    const casts = ev.filter((e) => e.type === 'ABILITY_USED' && e.sourceId === 'hero');
+    const charges = ev.filter((e) => e.type === 'CHARGE');
+    expect(charges.length).toBeGreaterThan(0);
+    // Nothing goes before the first charge, and every cast answers one that has begun.
+    expect(casts.length).toBeGreaterThan(0);
+    for (const c of casts) expect(charges.some((h) => h.timestamp <= c.timestamp && c.timestamp - h.timestamp <= 1500)).toBe(true);
+  });
+
+  it('without a telegraphed special around, stuns fire on cooldown', () => {
+    const bash: AbilitySpec = { id: 'bash', name: 'Bash', cooldownMs: 3000, windupMs: 0, damageMultiplier: 0.1, stunMs: 500 };
+    const ev = run([hero([bash]), enemy('e1', { maxHp: 100000 })], 10000);
+    expect(ev.filter((e) => e.type === 'ABILITY_USED' && e.sourceId === 'hero').length).toBeGreaterThanOrEqual(3);
   });
 
   it('barrier soaks damage, then breaks', () => {
