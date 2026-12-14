@@ -87,7 +87,7 @@ Left out on purpose, because each costs a lot and is used by one ability: spell 
 |---|---|---|---|---|
 | 1 | Fireball (live) | 210% + burn | 6s | |
 | 1 | Frost Nova (live) | 60% to every enemy, 1.5s stun, chill | 12s | |
-| 1 | Arcane Barrier (live) | Shield 35% of HP, 8s | 13s | |
+| 1 | Arcane Barrier (live) | Shield 35% of HP, 8s | 13.5s | |
 | 3 | Arc Spark (live) | 130%, 0.4s stun, through 2 more | 7s | |
 | 6 | Ignite Everything (live, was Lv 5) | 50% to every enemy + burn | 11s | |
 | 10 | Read the Manual (live, was Lv 6) | +40% damage, 6s | 18s | |

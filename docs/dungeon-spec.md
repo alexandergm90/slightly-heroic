@@ -147,7 +147,7 @@ Every room is tested to be beatable by a hero of its level in sensible gear, the
 **Class fixes made for bosses (phase 5):**
 - Auto-play keeps the answers to a telegraphed special for one, while any enemy in the fight has one: stuns fire as a charge starts, and Evasion as a charge aimed at the hero does. Without such an enemy they fire on cooldown as before.
 - Hero summons grow with the hero's level at the enemies' rate (a level 1 chicken couldn't hold off a level 8 king).
-- Arcane Barrier absorbs 40% (was 35%) every 12 s (was 13 s); Fowl Play every 11 s (was 13 s) for 8 s (was 7 s).
+- Arcane Barrier absorbs 40% (was 35%) every 12 s (was 13 s; since the Forest, 35% every 13.5 s, darkwood-spec §11); Fowl Play every 11 s (was 13 s) for 8 s (was 7 s).
 
 **Checkpoints.** Progress is saved after every room, so every room is a checkpoint; "checkpoint" on the progression screen marks the mini-boss, the halfway point.
 

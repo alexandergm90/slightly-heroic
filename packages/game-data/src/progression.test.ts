@@ -31,8 +31,8 @@ const classes: HeroClass[] = ['warrior', 'rogue', 'wizard', 'ranger'];
 const MINE = DUNGEON_BY_KEY.abandoned_mine!;
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 /** How many levels apart the classes reach a clear chance (`rates` per level, one number per class). */
-const levelRange = (levels: number[], rates: number[][], target: number, who: readonly HeroClass[] = classes) => {
-  const at = who.map((_, k) => crossingLevel(levels, rates.map((r) => r[k]!), target));
+const levelRange = (levels: number[], rates: number[][], target: number) => {
+  const at = classes.map((_, k) => crossingLevel(levels, rates.map((r) => r[k]!), target));
   return Math.max(...at) - Math.min(...at);
 };
 
@@ -314,8 +314,8 @@ describe('the Abandoned Mine', () => {
   /**
    * dungeon-spec §3, measured on the player population (balance.ts: poor, average and optimised gear
    * on auto): about 10% at level 4, half at 6, 90% at 8. Classes are compared in levels: the level
-   * each reaches half and 90% clear chance. Held where it is: 84% at 8, and the Warrior reaches half
-   * 1.6 levels after the Wizard.
+   * each reaches half and 90% clear chance, within 1.5 levels of the others. Held where it is: 84%
+   * at 8 (target 90%).
    */
   it('full-run clear chance climbs with level along the target curve, fairly between classes', () => {
     const levels = [4, 6, 8, 10];
@@ -325,8 +325,8 @@ describe('the Abandoned Mine', () => {
     expect(avg(rates[1]!)).toBeLessThan(0.6);
     expect(avg(rates[2]!)).toBeGreaterThanOrEqual(0.8);
     expect(avg(rates[3]!)).toBeGreaterThanOrEqual(0.98);
-    expect(levelRange(levels, rates, 0.5)).toBeLessThanOrEqual(1.6);
-    expect(levelRange(levels, rates, 0.9)).toBeLessThanOrEqual(1.3);
+    expect(levelRange(levels, rates, 0.5)).toBeLessThanOrEqual(1.5);
+    expect(levelRange(levels, rates, 0.9)).toBeLessThanOrEqual(1.5);
   });
 });
 
@@ -334,10 +334,8 @@ describe('the Darkwood Forest', () => {
   const FOREST = DUNGEON_BY_KEY.darkwood_forest!;
 
   /**
-   * darkwood-spec §7, measured on the player population as for the Mine. Met: every average. The
-   * Warrior, Rogue and Ranger reach half and 90% within 1.5 levels of each other; the Wizard is the
-   * outlier, reaching half about 2.5 levels early (Arcane Barrier and Frost Nova carry both boss
-   * fights), held at 3 levels until its kit is decided.
+   * darkwood-spec §7, measured on the player population as for the Mine: every average in its
+   * band, and every class reaching half and 90% within 1.5 levels of the others.
    */
   it('clear chance along the target curve, fairly between classes', () => {
     const levels = [12, 14, 16, 18, 20];
@@ -350,9 +348,7 @@ describe('the Darkwood Forest', () => {
     expect(l18).toBeGreaterThanOrEqual(0.85);
     expect(l18).toBeLessThanOrEqual(0.95);
     expect(l20).toBeGreaterThanOrEqual(0.98);
-    const noWizard = rates.map((r) => r.filter((_, k) => classes[k] !== 'wizard'));
-    expect(levelRange(levels, noWizard, 0.5, ['warrior', 'rogue', 'ranger'])).toBeLessThanOrEqual(1.5);
-    expect(levelRange(levels, noWizard, 0.9, ['warrior', 'rogue', 'ranger'])).toBeLessThanOrEqual(1.5);
-    expect(levelRange(levels, rates, 0.5)).toBeLessThanOrEqual(3);
+    expect(levelRange(levels, rates, 0.5)).toBeLessThanOrEqual(1.5);
+    expect(levelRange(levels, rates, 0.9)).toBeLessThanOrEqual(1.5);
   });
 });

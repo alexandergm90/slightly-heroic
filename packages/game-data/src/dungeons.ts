@@ -838,9 +838,9 @@ const DARKWOOD_FOREST: DungeonDef = {
   name: 'The Darkwood Forest',
   emoji: '🌲',
   levels: [11, 20],
-  // Tuned on the player population (balance.ts, darkwood-spec §11): with this, 22% clear at 14, half at 16,
-  // 90% at 18. Damage rather than health: tougher foes lengthen fights, which favours crowd control.
-  foeStrength: { hp: 1, damage: 1.28 },
+  // Tuned on the player population (balance.ts, darkwood-spec §11): with this, 13% clear at 14, 55% at 16,
+  // 93% at 18. Damage rather than health: tougher foes lengthen fights, which favours crowd control.
+  foeStrength: { hp: 1, damage: 1.2 },
   blurb: 'The trees are dark. The bandits are darker. The paperwork is darkest.',
   enemyFamily: 'Wolves, boars, bandits',
   bossName: 'The Tax Collector',

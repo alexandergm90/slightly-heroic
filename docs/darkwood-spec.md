@@ -381,25 +381,25 @@ Each profile wears, slot by slot, the strongest item it allows (damage per secon
 
 Growing with level is what lets new gear replace old: a rarity step is now worth about three levels. On a level-16 hero the Forest's uncommons beat the Mine's rares in every slot, and Mine-geared heroes clear the Forest at 12 8% of the time. All 67 armour pieces and trinkets were rescaled to the budget. Grubbert's Crown and the Mine's two epics lost the most, and the Forest's early gear gained. Weapons already followed a rule (damage in step with level) and are the reference, not budgeted.
 
-**Foe strength.** A dungeon can scale its foes' health and damage (`foeStrength`) without moving the room levels players see. The Forest's foes deal 28% more damage. Damage rather than health, because longer fights favour crowd control and widened the gap between classes.
+**Foe strength.** A dungeon can scale its foes' health and damage (`foeStrength`) without moving the room levels players see. The Forest's foes deal 20% more damage. Damage rather than health, because longer fights favour crowd control and widened the gap between classes.
+
+**Arcane Barrier.** With the budget and the Forest's foes in place, the Wizard reached half clear 2.5 levels before the other classes. Both hard fights, Old Tusk and the Tax Collector, hinged on the barrier: without it the Wizard won neither. It shielded 40% of max HP for 8 s every 12 s (about 9 s with Intelligence), about twice the healing of the Warrior's Second Wind. It now shields 35% every 13.5 s. A 15 s cooldown made the Forest fairest, but then the Mine's Wizard, who leans on the barrier more at low level, fell two levels behind; 13.5 s suits both.
 
 **Clear chance now** (population, 20 runs per profile and level):
 
 | Level | Warrior | Rogue | Wizard | Ranger | Average | Target |
 |---|---|---|---|---|---|---|
-| 14 | 0% | 15% | 63% | 9% | 22% | 10–25% |
-| 16 | 48% | 46% | 75% | 48% | 54% | 40–60% |
-| 18 | 89% | 78% | 100% | 89% | 89% | 85–95% |
+| 14 | 5% | 18% | 3% | 25% | 13% | 10–25% |
+| 16 | 53% | 61% | 35% | 73% | 55% | 40–60% |
+| 18 | 93% | 81% | 100% | 96% | 93% | 85–95% |
 | 20 | 100% | 100% | 100% | 100% | 100% | 98%+ |
 
-| Level reached | Warrior | Rogue | Wizard | Ranger |
-|---|---|---|---|---|
-| half clear | 16.1 | 16.2 | 13.6 | 16.1 |
-| 90% clear | 18.2 | 19.1 | 17.2 | 18.2 |
+| Level reached | Warrior | Rogue | Wizard | Ranger | Range |
+|---|---|---|---|---|---|
+| half clear | 15.9 | 15.5 | 16.5 | 15.1 | 1.4 |
+| 90% clear | 17.9 | 18.9 | 17.7 | 17.5 | 1.5 |
 
-**Met:** every average. The Warrior, Rogue and Ranger reach half clear within 0.1 levels of each other and 90% within 0.9. **Not met: the Wizard is 2.5 levels ahead.** Both of the Forest's hard fights, Old Tusk and the Tax Collector, hinge on Arcane Barrier and Frost Nova's stun. Without the barrier the Wizard wins neither, and without the stun 5% and 52%. The barrier lasts 8 s on a 9 s cooldown and absorbs 40% of every hit, about twice the healing of the Warrior's Second Wind. That's a change to the Wizard's kit, its own decision. The test holds the lead at 3 levels until then.
-
-The Mine, unchanged by the gear budget: 0% at 4, 52% at 6, 84% at 8 (target 90%), 100% at 10; half clear within 1.6 levels between classes (Warrior 6.9, Wizard 5.3), 90% within 1.3.
+**Met: every average, and every class within 1.5 levels of the others.** The Mine on the same measure: 0% at 4, 48% at 6, 84% at 8 (target 90%), 100% at 10; half clear within 1.4 levels between classes, 90% within 1.3. `progression.test.ts` holds both.
 
 **Findings from the profiles:**
 - **Gear profile matters far more than class.** At a given level the spread between players is mostly gear, which is what makes the population curve gradual.

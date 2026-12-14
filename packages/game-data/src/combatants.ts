@@ -88,11 +88,12 @@ export const ABILITIES = {
   arcane_barrier: {
     id: 'arcane_barrier',
     name: 'Arcane Barrier',
-    // The wizard's only defence: big enough to matter in a long boss fight (docs/dungeon-spec.md §3).
-    cooldownMs: 12000,
+    // The wizard's only defence: big enough to matter in a long boss fight (docs/dungeon-spec.md §3),
+    // not so big it carries one (darkwood-spec §11: at 40% every 12 s it decided both Forest bosses).
+    cooldownMs: 13500,
     windupMs: 300,
     targetSelf: true,
-    selfStatus: { id: 'barrier', durationMs: 8000, absorbPercent: 0.4 },
+    selfStatus: { id: 'barrier', durationMs: 8000, absorbPercent: 0.35 },
     autoBelowHp: 0.95,
     initialCooldownMs: 3000,
   },
