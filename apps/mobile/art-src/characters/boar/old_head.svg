@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 -62 71 53" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#524948" stroke="#201516" stroke-width="1.6" d="M35 -49L46 -60L48 -46Z"/>
+  <path fill="#817671" stroke="#201516" stroke-width="1.9" d="M16 -40L11 -46L19 -45L14 -51Q45 -62 54 -42L61 -37L59 -22L52 -19Q43 -11 31 -15L30 -11L22 -18L14 -17L18 -24L9 -27L15 -32L8 -36Z"/>
+  <path fill="#c5b9ab" d="M16 -47L28 -50L25 -46L37 -47L35 -51Q48 -51 52 -41L46 -44L37 -40L27 -35L21 -39Z"/>
+  <path fill="#817671" stroke="#201516" stroke-width="1.6" d="M28 -41Q24 -54 4 -57L8 -50L14 -49L9 -46L16 -38L26 -35Z"/>
+  <path fill="#e98979" d="M25 -41Q17 -51 11 -50L17 -45L14 -45L21 -39Z"/>
+  <path fill="#524948" d="M15 -34L26 -37L23 -34L35 -37L31 -33L39 -28L32 -27L35 -20L22 -24L23 -21L15 -26L22 -27Z"/>
+  <path fill="#482034" stroke="#201516" stroke-width="1.15" d="M36 -28Q49 -38 60 -27L54 -20L48 -21Q41 -16 36 -28Z"/>
+  <path fill="#ed806b" d="M41 -23L49 -25L51 -22L44 -21Z"/>
+  <path fill="#fff4d2" stroke="#201516" stroke-width="1.2" d="M52 -27Q66 -25 69 -46Q75 -24 56 -19Z"/>
+  <path fill="#cf755c" stroke="#201516" stroke-width="1.4" d="M43 -33L53 -41Q61 -44 64 -38L63 -31Q58 -24 47 -27Z"/>
+  <ellipse cx="59" cy="-34" rx="6" ry="7" fill="#ed9075" stroke="#201516" stroke-width="1.4"/>
+  <ellipse cx="57" cy="-34" rx="1.35" ry="2.4" fill="#43262b"/>
+  <ellipse cx="62" cy="-34" rx="1.25" ry="2" fill="#43262b"/>
+  <path fill="none" stroke="#ffc6a1" stroke-width="1.2" d="M55 -37L58 -39M45 -33L51 -38"/>
+  <path fill="#eec071" stroke="#201516" stroke-width="1.45" d="M51 -21L41 -20L38 -27L41 -26L42 -31L45 -28L48 -31L48 -26Z"/>
+  <path fill="#d79441" d="M40 -27L46 -25L49 -27L49 -22L44 -22Z"/>
+  <g transform="translate(24 -28) rotate(0) scale(1)">
+  <path fill="#201516" d="M0 0l2 -3 -1.2 3.4ZM2 .4l2 -3 -1.4 3.5Z"/>
+  <ellipse cx="4" cy="1" rx="0.4" ry="0.4" fill="#201516"/>
+  </g>
+  <path fill="none" stroke="#43262b" stroke-width="1.2" d="M48 -43L50 -42M49 -46L51 -44M40 -35L44 -36"/>
+  <path fill="#c5b9ab" d="M20 -25L31 -21L27 -23L36 -20L32 -14L31 -18L28 -16Z"/>
+  <path fill="none" stroke="#482034" stroke-width="1" d="M41 -34L44 -35M43 -32L47 -34M36 -48L42 -47"/>
+</svg>

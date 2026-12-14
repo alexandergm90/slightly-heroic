@@ -1,11 +1,11 @@
 import type { BodyType, Gender, LookChoices, RaceKey } from '../character/races';
+import type { PartId } from './art/manifest';
 import type { Loadout } from './equipment';
 import type { Barks, Build } from './rigs';
 
 /**
  * Humanoid enemies on the hero body (docs/darkwood-spec.md §8.3): a race, a face and an outfit from
- * the hero's own art, so they animate exactly like heroes and wear the same gear. Until their own
- * outfits are painted (§10) they're dressed from the existing wardrobe.
+ * the hero's own art, so they animate exactly like heroes and wear the same gear.
  */
 export interface HumanoidDef {
   race: RaceKey;
@@ -13,6 +13,10 @@ export interface HumanoidDef {
   body: BodyType;
   look?: LookChoices;
   loadout: Loadout;
+  faceOverlay?: PartId;
+  /** Include tall costume pieces when the boss camera frames the scene. */
+  height?: number;
+  specialProps?: Record<string, string>;
   ranged?: boolean;
   build?: Partial<Build>;
   /** How far in front of it a melee hero stands, in puppet units (wide figures need more). */
@@ -26,7 +30,7 @@ export const HUMANOIDS: Record<string, HumanoidDef> = {
     gender: 'male',
     body: 'slim',
     look: { hair: 'short_mop', hairColour: 'black', beard: 'moustache', brow: 'kinked', skinTone: 1 },
-    loadout: { head: 'rogue_bandana', chest: 'scoundrel_leathers', legs: 'soft_boots', mainHand: 'rusty_dagger', offHand: 'rusty_dagger_off' },
+    loadout: { head: 'bandits_bandana', chest: 'moth_eaten_wolf_pelt', legs: 'soft_boots', mainHand: 'bandits_shiv', offHand: 'spare_dagger_not_yours' },
     barks: { ouch: ['Oi! I was robbing you!', 'That was my good arm!'], death: ['Tell my fence... I owe him.'], win: ['Thanks for the donation!'] },
   },
   bandit_crossbowman: {
@@ -34,7 +38,7 @@ export const HUMANOIDS: Record<string, HumanoidDef> = {
     gender: 'male',
     body: 'broad',
     look: { hair: 'short_curls', hairColour: 'chestnut', beard: 'braided', brow: 'bristling' },
-    loadout: { head: 'ranger_hood', chest: 'woodland_jerkin', legs: 'trail_breeches', mainHand: 'hunters_bow', offHand: null },
+    loadout: { head: 'mushroom_cap_hood', chest: 'leather_brigandine', legs: 'trail_breeches', mainHand: 'crossbow_of_making_a_point', offHand: null },
     ranged: true,
     barks: { ouch: ['I was aiming!', 'Not the trigger finger!'], death: ['Should have stayed up the tree.'] },
   },
@@ -43,7 +47,7 @@ export const HUMANOIDS: Record<string, HumanoidDef> = {
     gender: 'male',
     body: 'broad',
     look: { hair: 'wild_ponytail', hairColour: 'auburn', beard: 'moustache', brow: 'arched', skinTone: 2 },
-    loadout: { head: 'goblin_supervisor_helmet', chest: 'patched_leather_jerkin', legs: 'patched_leather_trousers', mainHand: 'rat_monarchs_toothpick', offHand: 'backup_backup_dagger' },
+    loadout: { head: 'lieutenant_cap', chest: 'leather_brigandine', legs: 'patched_leather_trousers', mainHand: 'dagger_of_plausible_deniability', offHand: 'spare_dagger_not_yours' },
     barks: { ouch: ['Watch the moustache!'], low: ['This is coming out of your wages!'], death: ['I was... up for promotion...'], win: ['Like taking candy from a hero.'] },
   },
   junior_tax_assessor: {
@@ -51,7 +55,7 @@ export const HUMANOIDS: Record<string, HumanoidDef> = {
     gender: 'male',
     body: 'slim',
     look: { hair: 'blunt_bob', hairColour: 'honey', beard: null, brow: 'aloof' },
-    loadout: { head: null, chest: 'hi_vis_vest', legs: 'dusty_work_boots', mainHand: null, offHand: 'foremans_clipboard' },
+    loadout: { head: 'assessor_visor', chest: 'assessor_outfit', legs: 'dusty_work_boots', mainHand: null, offHand: 'foremans_clipboard' },
     barks: { ouch: ["That's assault on a public servant!", "I'm only a trainee!"], death: ['I never got... my lanyard...'], win: ['Assessment complete!'] },
   },
   debt_collector: {
@@ -59,18 +63,26 @@ export const HUMANOIDS: Record<string, HumanoidDef> = {
     gender: 'male',
     body: 'broad',
     look: { hair: 'bald', beard: null, brow: 'blunt', skinTone: 1 },
-    loadout: { head: 'cooking_pot_helmet', chest: 'tin_can_cuirass', legs: 'tin_greaves', mainHand: 'rusty_work_sword', offHand: 'plank_shield' },
+    loadout: { head: 'debt_collector_cap', chest: 'debt_collector_uniform', legs: 'tin_greaves', mainHand: 'rusty_work_sword', offHand: 'plank_shield' },
     barks: { ouch: ['I hate this job.', 'Not even paid overtime.'], death: ['Finally. A break.'], win: ['Sigh. Next.'] },
   },
   tax_collector: {
     race: 'human',
     gender: 'male',
     body: 'broad',
-    look: { hair: 'short_curls', hairColour: 'silver', beard: 'moustache', brow: 'arched' },
+    look: { hair: 'short_curls', hairColour: 'chestnut', beard: null, brow: 'arched' },
     // A round man: wide, short in the leg. Stays inside the ±20% the painted outlines allow.
     build: { torsoWidth: 1.2, legLength: 0.88, legWidth: 1.12 },
     reach: 150,
-    loadout: { head: null, chest: 'grubberts_ermine_cloak', legs: 'steel_toe_boots', mainHand: 'divining_rod', offHand: 'foremans_clipboard' },
+    height: 151,
+    faceOverlay: 'characters/accessories/tax_collector_face',
+    specialProps: {
+      itemised_bill: 'collector_scroll',
+      audit: 'collector_magnifier',
+      debt_collectors: 'collector_whistle',
+      writes_off_losses: 'collector_eraser',
+    },
+    loadout: { head: 'collectors_feathered_hat', chest: 'tax_collector_doublet', legs: 'tax_collector_hose', mainHand: 'collector_scroll', offHand: null },
     barks: {
       low: ['This will be reflected in your bill!', 'I am filing a complaint!'],
       death: ['Put it... on my tab...'],

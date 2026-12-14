@@ -87,6 +87,8 @@ export interface PuppetRig {
   scale: number;
   /** Approximate height in puppet units, used to place HP bars / numbers. */
   height: number;
+  /** Horizontal space from the origin to the outermost tail or snout. */
+  halfWidth?: number;
   /** Desynchronises idle breathing between characters. */
   idlePhase: number;
   legBack: Part;
@@ -101,6 +103,8 @@ export interface PuppetRig {
   deadEyes: Shape[];
   /** Held in the front hand, in arm space. */
   mainHand?: Shape[];
+  /** Override the held item only during the matching windup. */
+  specialProps?: Record<string, Shape[]>;
   /** Held in the back hand, in arm space. */
   offHand?: Shape[];
   /** Hat / helmet, attached to the head. Pops off on death. */
@@ -545,8 +549,7 @@ export const KING_GRUBBERT_RIG: PuppetRig = {
 
 // ─── Four-legged rigs (prototype) ───────────────────────────────────────────
 //
-// docs/darkwood-spec.md §8.3: wolves and boars on the shared skeleton, in plain shapes, to settle
-// the joints before art is ordered. The body is the torso, level; the hind legs are the legs and
+// The vector fallback also defines the joints of the painted beasts. The hind legs are the legs and
 // the front legs are the arms (so a melee swing is a paw strike and a lunge); the tail is the cape
 // layer; the head hangs forward off the shoulders. The animation contract is the humanoids'.
 
@@ -655,11 +658,52 @@ const BOAR: QuadrupedOptions = {
   ],
 };
 
-export const DARKWOOD_WOLF_RIG = quadruped(WOLF);
-export const WILD_BOAR_RIG = quadruped(BOAR);
+/** Paint over the fallback skeleton, including the seven independent expressions. */
+function paintedBeast(
+  base: PuppetRig,
+  body: 'wolf' | 'boar',
+  height: number,
+  options: { head?: PartId; extra?: PartId; tint?: Tint } = {},
+): PuppetRig {
+  const img = (part: PartId): Shape[] => [{ kind: 'image', part, tint: options.tint }];
+  const limb = (key: 'armFront' | 'armBack' | 'legFront' | 'legBack'): Part => ({
+    pivot: base[key].pivot,
+    shapes: img(`characters/${body}/${key}`),
+  });
+  const expression = (name: 'open' | 'wide' | 'worried' | 'happy' | 'hurt' | 'dizzy' | 'dead'): Shape[] => [
+    { kind: 'image', part: `characters/${body}/eyes_${name}` },
+  ];
+  return {
+    ...base,
+    fallback: base,
+    height,
+    halfWidth: body === 'wolf' ? 68 : 73,
+    cape: img(`characters/${body}/tail`),
+    legBack: limb('legBack'),
+    legFront: limb('legFront'),
+    armBack: limb('armBack'),
+    armFront: limb('armFront'),
+    torso: { pivot: base.torso.pivot, shapes: img(`characters/${body}/torso`) },
+    outfit: options.extra ? [{ kind: 'image', part: options.extra }] : undefined,
+    head: {
+      pivot: base.head.pivot,
+      shapes: options.head ? [{ kind: 'image', part: options.head }] : img(`characters/${body}/head`),
+    },
+    eyes: expression('open'),
+    wide: expression('wide'),
+    worried: expression('worried'),
+    happy: expression('happy'),
+    hurt: expression('hurt'),
+    dizzy: expression('dizzy'),
+    deadEyes: expression('dead'),
+  };
+}
+
+export const DARKWOOD_WOLF_RIG = paintedBeast(quadruped(WOLF), 'wolf', 76);
+export const WILD_BOAR_RIG = paintedBeast(quadruped(BOAR), 'boar', 60);
 
 /** The Alpha: bigger, darker, a scar and a ruff with ambitions. */
-export const ALPHA_RIG = quadruped({
+export const ALPHA_RIG = paintedBeast(quadruped({
   ...WOLF,
   fur: '#4f5562',
   dark: '#363a44',
@@ -667,24 +711,38 @@ export const ALPHA_RIG = quadruped({
   idlePhase: 0.4,
   extra: [{ kind: 'path', d: 'M8 -40 Q24 -48 32 -30 Q26 -16 6 -20 Z', color: '#6a707c', outline: false }],
   head: [...WOLF.head, { kind: 'path', d: 'M33 -66 L41 -54', color: '#c0392b', stroke: 1.8 }],
+}), 'wolf', 79, {
+  head: 'characters/wolf/alpha_head',
+  extra: 'characters/wolf/ruff',
+  tint: [0.78, 0.79, 0.85],
 });
 /** Wolf pups: half a wolf, twice the enthusiasm. */
-export const WOLF_PUP_RIG = quadruped({ ...WOLF, fur: '#8a909b', belly: '#c3c8d0', scale: 0.6, idlePhase: 1.9 });
+export const WOLF_PUP_RIG = paintedBeast(quadruped({ ...WOLF, fur: '#8a909b', belly: '#c3c8d0', scale: 0.6, idlePhase: 1.9 }), 'wolf', 80, {
+  head: 'characters/wolf/pup_head',
+  tint: [1.24, 1.21, 1.17],
+});
 /** The Razorback: armoured bristles, all the way down. */
-export const RAZORBACK_RIG = quadruped({
+export const RAZORBACK_RIG = paintedBeast(quadruped({
   ...BOAR,
   fur: '#5e4636',
   idlePhase: 1.2,
   extra: [{ kind: 'path', d: 'M-30 -31 L-26 -46 L-20 -33 L-15 -50 L-9 -35 L-3 -53 L3 -36 L9 -52 L15 -35 L21 -48 L27 -32 Z', color: '#8b8f96' }],
+}), 'boar', 70, {
+  extra: 'characters/boar/bristles',
+  tint: [0.82, 0.87, 0.94],
 });
 /** Old Tusk: grey, enormous, one tusk broken off in something he won't talk about. */
-export const OLD_TUSK_RIG = quadruped({
+export const OLD_TUSK_RIG = paintedBeast(quadruped({
   ...BOAR,
   fur: '#7d7870',
   dark: '#5a564f',
   belly: '#9d978d',
   idlePhase: 0.7,
   head: BOAR.head.map((sh) => (sh.kind === 'path' && sh.color === '#f5efd8' ? { ...sh, d: 'M50 -29 Q55 -31 55 -36 Q53 -32 49 -31 Z' } : sh)),
+}), 'boar', 65, {
+  head: 'characters/boar/old_head',
+  extra: 'characters/boar/mud',
+  tint: [0.94, 1.32, 1.71],
 });
 
 /** Rats: goblin joints, their own art, a tail behind (as the cape layer). The prop is painted into armBack. */

@@ -28,6 +28,8 @@ export interface ItemArt {
   drawnFor: Body;
   /** The object itself (head, mainHand, offHand, back slots). */
   art?: PartId;
+  /** Face covering that comes off with the hat. */
+  mask?: PartId;
   /** Armour overlays, per body part (chest, legs slots). Only valid on `drawnFor` bodies. */
   overlays?: Partial<Record<BodyPart, PartId>>;
   /** Omit fully concealed skin/underclothes from drawing. Sleeves still need the bare arm. */
@@ -45,7 +47,7 @@ const ANCHORS: Record<Body, { mainHand: number; offHand: number; head: number; b
 
 // game-data's WORN_ART names exactly these drawings (items point at them by id): the
 // `satisfies` below fails the typecheck when the two lists drift apart.
-export const ITEMS: Record<string, ItemArt> = {
+const wornItems = {
   // Sir Placeholder's starter kit
   starter_tunic: {
     id: 'starter_tunic',
@@ -288,6 +290,81 @@ export const ITEMS: Record<string, ItemArt> = {
     },
   },
 
+  // Darkwood gear and the Mine's level-5 weapons
+  foragers_hatchet: { id: 'foragers_hatchet', name: "Forager's Hatchet", slot: 'mainHand', drawnFor: 'hero', art: 'items/foragers_hatchet' },
+  woodcutters_axe: { id: 'woodcutters_axe', name: "Woodcutter's Axe", slot: 'mainHand', drawnFor: 'hero', art: 'items/woodcutters_axe' },
+  old_tusks_tusk: { id: 'old_tusks_tusk', name: "Old Tusk's Tusk", slot: 'mainHand', drawnFor: 'hero', art: 'items/old_tusks_tusk' },
+  bandits_shiv: { id: 'bandits_shiv', name: "Bandit's Shiv", slot: 'mainHand', drawnFor: 'hero', art: 'items/bandits_shiv' },
+  dagger_of_plausible_deniability: { id: 'dagger_of_plausible_deniability', name: 'Dagger of Plausible Deniability', slot: 'mainHand', drawnFor: 'hero', art: 'items/dagger_of_plausible_deniability' },
+  staff_of_overgrowth: { id: 'staff_of_overgrowth', name: 'Staff of Overgrowth', slot: 'mainHand', drawnFor: 'hero', art: 'items/staff_of_overgrowth' },
+  staff_of_eminent_domain: { id: 'staff_of_eminent_domain', name: 'Staff of Eminent Domain', slot: 'mainHand', drawnFor: 'hero', art: 'items/staff_of_eminent_domain' },
+  crossbow_of_making_a_point: { id: 'crossbow_of_making_a_point', name: 'Crossbow of Making a Point', slot: 'mainHand', drawnFor: 'hero', art: 'items/crossbow_of_making_a_point' },
+  poachers_longbow: { id: 'poachers_longbow', name: "Poacher's Longbow", slot: 'mainHand', drawnFor: 'hero', art: 'items/poachers_longbow' },
+  shovel_of_reasonable_force: { id: 'shovel_of_reasonable_force', name: 'Shovel of Reasonable Force', slot: 'mainHand', drawnFor: 'hero', art: 'items/shovel_of_reasonable_force' },
+  lockpick_mostly_a_knife: { id: 'lockpick_mostly_a_knife', name: 'Lockpick (Mostly a Knife)', slot: 'mainHand', drawnFor: 'hero', art: 'items/lockpick_mostly_a_knife' },
+  candle_on_a_stick: { id: 'candle_on_a_stick', name: 'Candle on a Stick', slot: 'mainHand', drawnFor: 'hero', art: 'items/candle_on_a_stick' },
+  rat_gut_shortbow: { id: 'rat_gut_shortbow', name: 'Rat-Gut Shortbow', slot: 'mainHand', drawnFor: 'hero', art: 'items/rat_gut_shortbow' },
+  boar_tusk_buckler: { id: 'boar_tusk_buckler', name: 'Boar-Tusk Buckler', slot: 'offHand', drawnFor: 'hero', art: 'items/boar_tusk_buckler' },
+  spare_dagger_not_yours: { id: 'spare_dagger_not_yours', name: 'Spare Dagger (Not Yours)', slot: 'offHand', drawnFor: 'hero', art: 'items/spare_dagger_not_yours' },
+  tome_of_forest_law: { id: 'tome_of_forest_law', name: 'Tome of Forest Law', slot: 'offHand', drawnFor: 'hero', art: 'items/tome_of_forest_law' },
+  quiver_of_borrowed_arrows: { id: 'quiver_of_borrowed_arrows', name: 'Quiver of Borrowed Arrows', slot: 'back', drawnFor: 'hero', art: 'items/quiver_of_borrowed_arrows' },
+  bandits_bandana: { id: 'bandits_bandana', name: "Bandit's Bandana", slot: 'head', drawnFor: 'hero', art: 'items/bandits_bandana', mask: 'items/bandits_bandana_mask' },
+  mushroom_cap_hood: { id: 'mushroom_cap_hood', name: 'Mushroom Cap Hood', slot: 'head', drawnFor: 'hero', art: 'items/mushroom_cap_hood' },
+  helm_of_the_unpaid_hedge_knight: { id: 'helm_of_the_unpaid_hedge_knight', name: 'Helm of the Unpaid Hedge Knight', slot: 'head', drawnFor: 'hero', art: 'items/helm_of_the_unpaid_hedge_knight' },
+  collectors_feathered_hat: { id: 'collectors_feathered_hat', name: "The Collector's Feathered Hat", slot: 'head', drawnFor: 'hero', art: 'items/collectors_feathered_hat' },
+  moth_eaten_wolf_pelt: {
+    id: 'moth_eaten_wolf_pelt', name: 'Moth-Eaten Wolf Pelt', slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/moth_eaten_wolf_pelt/torso',
+      armFront: 'items/moth_eaten_wolf_pelt/armFront',
+      armBack: 'items/moth_eaten_wolf_pelt/armBack',
+    },
+  },
+  leather_brigandine: {
+    id: 'leather_brigandine', name: 'Leather Brigandine', slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/leather_brigandine/torso',
+      armFront: 'items/leather_brigandine/armFront',
+      armBack: 'items/leather_brigandine/armBack',
+    },
+  },
+  druids_moss_robe: {
+    id: 'druids_moss_robe', name: "Druid's Moss Robe", slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/druids_moss_robe/torso',
+      armFront: 'items/druids_moss_robe/armFront',
+      armBack: 'items/druids_moss_robe/armBack',
+    },
+  },
+  coat_of_many_pockets: {
+    id: 'coat_of_many_pockets', name: 'Coat of Many Pockets', slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/coat_of_many_pockets/torso',
+      armFront: 'items/coat_of_many_pockets/armFront',
+      armBack: 'items/coat_of_many_pockets/armBack',
+    },
+  },
+  muddy_hunting_boots: {
+    id: 'muddy_hunting_boots', name: 'Muddy Hunting Boots', slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/muddy_hunting_boots/legFront',
+      legBack: 'items/muddy_hunting_boots/legBack',
+    },
+  },
+  razorback_greaves: {
+    id: 'razorback_greaves', name: 'Razorback Greaves', slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/razorback_greaves/legFront',
+      legBack: 'items/razorback_greaves/legBack',
+    },
+  },
+
   // Goblin equipment
   worn_bow: { id: 'worn_bow', name: 'Worn Bow', slot: 'mainHand', drawnFor: 'goblin', art: 'items/worn_bow' },
   green_hood: { id: 'green_hood', name: 'Green Hood', slot: 'head', drawnFor: 'goblin', art: 'items/green_hood' },
@@ -304,6 +381,53 @@ export const ITEMS: Record<string, ItemArt> = {
   },
   grubbert_crown: { id: 'grubbert_crown', name: "Grubbert's Royal Crown", slot: 'head', drawnFor: 'goblin', art: 'items/grubbert_crown' },
 } satisfies Record<WornArtId, ItemArt>;
+
+// Enemy costumes and props have no inventory definition.
+export const ITEMS: Record<string, ItemArt> = {
+  ...wornItems,
+  lieutenant_cap: { id: 'lieutenant_cap', name: "Lieutenant's Feathered Cap", slot: 'head', drawnFor: 'hero', art: 'items/lieutenant_cap' },
+  assessor_visor: { id: 'assessor_visor', name: "Assessor's Visor", slot: 'head', drawnFor: 'hero', art: 'items/assessor_visor' },
+  debt_collector_cap: { id: 'debt_collector_cap', name: "Debt Collector's Cap", slot: 'head', drawnFor: 'hero', art: 'items/debt_collector_cap' },
+  assessor_outfit: {
+    id: 'assessor_outfit', name: "Assessor's Outfit", slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/assessor_outfit/torso',
+      armFront: 'items/assessor_outfit/armFront',
+      armBack: 'items/assessor_outfit/armBack',
+    },
+  },
+  debt_collector_uniform: {
+    id: 'debt_collector_uniform', name: "Debt Collector's Uniform", slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/debt_collector_uniform/torso',
+      armFront: 'items/debt_collector_uniform/armFront',
+      armBack: 'items/debt_collector_uniform/armBack',
+    },
+  },
+  tax_collector_doublet: {
+    id: 'tax_collector_doublet', name: "Tax Collector's Doublet", slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/tax_collector_doublet/torso',
+      armFront: 'items/tax_collector_doublet/armFront',
+      armBack: 'items/tax_collector_doublet/armBack',
+    },
+  },
+  tax_collector_hose: {
+    id: 'tax_collector_hose', name: "Tax Collector's Hose", slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/tax_collector_hose/legFront',
+      legBack: 'items/tax_collector_hose/legBack',
+    },
+  },
+  collector_scroll: { id: 'collector_scroll', name: 'Itemised Bill', slot: 'mainHand', drawnFor: 'hero', art: 'items/collector_scroll' },
+  collector_magnifier: { id: 'collector_magnifier', name: "Collector's Magnifier", slot: 'mainHand', drawnFor: 'hero', art: 'items/collector_magnifier' },
+  collector_whistle: { id: 'collector_whistle', name: "Collector's Whistle", slot: 'mainHand', drawnFor: 'hero', art: 'items/collector_whistle' },
+  collector_eraser: { id: 'collector_eraser', name: "Collector's Eraser", slot: 'mainHand', drawnFor: 'hero', art: 'items/collector_eraser' },
+};
 
 /** Item id per slot. Omitted = keep the rig's default; `null` = nothing in that slot. */
 export type Loadout = Partial<Record<EquipSlot, string | null>>;
@@ -333,8 +457,10 @@ export function dress(rig: PuppetRig, body: Body, loadout: Loadout): PuppetRig {
     const shapes: Shape[] | undefined = item?.art
       ? [{ kind: 'image', part: item.art, dy: ANCHORS[body][slot] - ANCHORS[item.drawnFor][slot] }]
       : undefined;
-    if (slot === 'head') out.headgear = shapes;
-    else if (slot === 'mainHand') out.mainHand = shapes;
+    if (slot === 'head') {
+      if (item?.mask && shapes) shapes.push({ kind: 'image', part: item.mask });
+      out.headgear = shapes;
+    } else if (slot === 'mainHand') out.mainHand = shapes;
     else if (slot === 'offHand') out.offHand = shapes;
     else out.cape = shapes;
   }

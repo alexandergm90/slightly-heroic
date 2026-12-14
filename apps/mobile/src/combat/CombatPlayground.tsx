@@ -118,12 +118,34 @@ const SPECIAL_ICONS: Record<string, number> = {
   royal_tantrum: ui.special_royal_tantrum,
   royal_decree: ui.special_royal_decree,
   call_the_guards: ui.special_call_the_guards,
+  boar_charge: ui.special_boar_charge,
+  pocket_flurry: ui.special_pocket_flurry,
+  pinning_bolt: ui.special_pinning_bolt,
+  howl: ui.special_howl,
+  unstoppable_charge: ui.special_unstoppable_charge,
+  mud_wallow: ui.special_mud_wallow,
+  preliminary_audit: ui.special_preliminary_audit,
+  itemised_bill: ui.special_itemised_bill,
+  audit: ui.special_audit,
+  debt_collectors: ui.special_debt_collectors,
+  writes_off_losses: ui.special_writes_off_losses,
 };
 const ENEMY_PORTRAITS: Record<string, number> = {
   goblin_miner: ui.goblin_miner, dynamite_intern: ui.dynamite_intern, royal_guard: ui.royal_guard,
   king_grubbert: ui.king_grubbert, goblin: ui.goblin, goblin_archer: ui.goblin_archer,
   goblin_brute: ui.goblin_brute, goblin_guard: ui.goblin_guard, goblin_intern: ui.goblin_intern,
   giant_rat: ui.giant_rat, sewer_rat: ui.sewer_rat,
+  darkwood_wolf: ui.darkwood_wolf,
+  wild_boar: ui.wild_boar,
+  the_alpha: ui.the_alpha,
+  razorback: ui.razorback,
+  old_tusk: ui.old_tusk,
+  bandit_cutpurse: ui.bandit_cutpurse,
+  bandit_crossbowman: ui.bandit_crossbowman,
+  bandit_lieutenant: ui.bandit_lieutenant,
+  junior_tax_assessor: ui.junior_tax_assessor,
+  debt_collector: ui.debt_collector,
+  tax_collector: ui.tax_collector,
 };
 const HERO_PORTRAITS: Record<string, number> = {
   rogue_bandana: ui.hero_rogue, wizard_hat: ui.hero_wizard, ranger_hood: ui.hero_ranger,
@@ -1013,6 +1035,9 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
   const bossRoom = rooms?.[run?.dungeon?.room ?? -1]?.kind === 'boss';
   const boss = enemyIds.length === 1 && (bossRoom || (fighters[enemyIds[0]!]?.size ?? 1) > 1.3) ? fighters[enemyIds[0]!] : undefined;
   const chargingId = Object.keys(casts)[0];
+  // Pass only the active prop to the memoised scene so HUD ticks don't redraw it.
+  const propOwner = layout?.enemies.find((s) => s.rig.specialProps && casts[s.id]);
+  const castProp = propOwner?.rig.specialProps?.[casts[propOwner.id]!.id];
   const anyCharging = !!chargingId;
   const fighting = !outcome;
 
@@ -1073,6 +1098,8 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
               mine={mine}
               look={look}
               heroRig={heroRig}
+              propOwner={propOwner}
+              castProp={castProp}
               runId={runId}
               layout={layout}
               anims={anims}
@@ -1404,6 +1431,8 @@ const SceneCanvas = memo(function SceneCanvas({
   mine,
   look,
   heroRig,
+  propOwner,
+  castProp,
   runId,
   layout,
   anims,
@@ -1427,6 +1456,8 @@ const SceneCanvas = memo(function SceneCanvas({
   look: Omit<DungeonScene, 'image'>;
   /** The hero dressed in the current loadout. */
   heroRig: PuppetRig;
+  propOwner?: Slot;
+  castProp?: PuppetRig['mainHand'];
   runId: number;
   layout: SceneLayout;
   anims: Record<string, PuppetAnim>;
@@ -1466,7 +1497,12 @@ const SceneCanvas = memo(function SceneCanvas({
               .map((s) => (
                 <Puppet
                   key={`${runId}-${s.id}`}
-                  rig={images ? (s.id === 'hero' ? heroRig : s.rig) : (s.rig.fallback ?? s.rig)}
+                  rig={
+                    !images ? (s.rig.fallback ?? s.rig)
+                      : s.id === 'hero' ? heroRig
+                      : s === propOwner && castProp ? { ...s.rig, mainHand: castProp }
+                      : s.rig
+                  }
                   anim={anims[s.id]!}
                   clock={clock}
                   facing={s.id === 'hero' ? 1 : -1}

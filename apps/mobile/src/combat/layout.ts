@@ -95,16 +95,25 @@ export function layoutScene(w: number, h: number, enemies: { id: string; rig: st
   const framing: Framing = biggest > 1.3 ? 'boss' : enemies.length >= 3 ? 'group' : enemies.length === 2 ? 'pair' : 'duel';
   const f = FRAMES[framing];
   const groundY = h * f.ground;
+  const rigs = enemies.map((e) => enemyRig(e.rig));
+  const beastPair = framing === 'pair' && rigs.every((rig) => rig.halfWidth);
 
   let byHeight: number;
+  let widthUnits = f.widthUnits;
   if (framing === 'boss') {
-    const bossEntry = enemies.find((e) => (e.size ?? 1) === biggest)!;
-    const rig = enemyRig(bossEntry.rig);
+    const rig = rigs[enemies.findIndex((e) => (e.size ?? 1) === biggest)]!;
     byHeight = (h * 0.72) / (rig.height * rig.scale * biggest);
+    // A low, broad boss can fill the frame sideways before reaching the usual height.
+    if (rig.halfWidth) {
+      widthUnits = Math.max(widthUnits, (rig.halfWidth * rig.scale * biggest) / (1 - f.spots[0]![0]));
+      byHeight = Math.min(byHeight, (h * 0.55) / HERO_RIG.height);
+    }
   } else {
     byHeight = (h * f.heroFrac) / HERO_RIG.height;
+    if (beastPair) widthUnits = 390;
+    else if (rigs.some((rig) => rig.halfWidth)) widthUnits = framing === 'duel' ? 280 : 340;
   }
-  const sceneScale = Math.min(byHeight, w / f.widthUnits);
+  const sceneScale = Math.min(byHeight, w / widthUnits);
 
   const hero: Slot = {
     id: 'hero',
@@ -123,12 +132,13 @@ export function layoutScene(w: number, h: number, enemies: { id: string; rig: st
     enemies: enemies.map((e, i) => {
       const [fx, fy] = f.spots[i] ?? f.spots[f.spots.length - 1]!;
       const size = e.size ?? 1;
-      const rig = enemyRig(e.rig);
+      const rig = rigs[i]!;
+      const rear = (rig.halfWidth ?? 0) * rig.scale * size * sceneScale;
       return {
         id: e.id,
         rig,
         size,
-        x: w * fx,
+        x: Math.min(w * (beastPair && i === 0 ? 0.51 : fx), w - rear),
         y: groundY + h * fy,
         reach: (rig.reach ?? 50 + 28 * size) * sceneScale,
       };

@@ -339,7 +339,7 @@ Extend the simulators to the Forest and to the gear and play profiles in §7, th
 
 Run the full 1–N simulation after every new dungeon, so stat budgets and class progression problems show up at dungeon three, not ten.
 
-## 10. Art (summary; the full brief comes after the rig prototype)
+## 10. Art (summary; the full brief is `docs/darkwood-art-prompt.md`)
 
 | Piece | Count | Notes |
 |---|---|---|

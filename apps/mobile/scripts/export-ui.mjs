@@ -300,8 +300,32 @@ function rays(x, y, r, n, c) {
 }
 await paint('medallion_cast', 48, 48, disc(48, 'url(#purple)') + rays(24, 24, 19, 17, '#e263b566'));
 await paint('special_royal_tantrum', 34, 34, rays(17, 17, 17, 13, '#fff380') + group('translate(5 6) rotate(-17 12 12)', crown));
-// Hand-painted dungeon portraits are shipped directly as PNGs.
-for (const name of ['goblin_miner', 'dynamite_intern', 'royal_guard']) {
+// Hand-painted dungeon portraits and cast icons ship directly as PNGs.
+for (const name of [
+  'giant_rat', 'sewer_rat', 'goblin_miner', 'dynamite_intern', 'royal_guard',
+  'darkwood_wolf',
+  'wild_boar',
+  'the_alpha',
+  'razorback',
+  'old_tusk',
+  'bandit_cutpurse',
+  'bandit_crossbowman',
+  'bandit_lieutenant',
+  'junior_tax_assessor',
+  'debt_collector',
+  'tax_collector',
+  'special_boar_charge',
+  'special_pocket_flurry',
+  'special_pinning_bolt',
+  'special_howl',
+  'special_unstoppable_charge',
+  'special_mud_wallow',
+  'special_preliminary_audit',
+  'special_itemised_bill',
+  'special_audit',
+  'special_debt_collectors',
+  'special_writes_off_losses',
+]) {
   assets.push(`  ${name}: require('../../../assets/ui/${name}.png'),`);
 }
 

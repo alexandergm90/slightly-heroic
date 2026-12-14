@@ -8,6 +8,12 @@ import { ChoiceButton } from '../tavern/Scene';
 import { Btn, enemyPortrait } from './ui';
 
 const VIGNETTES: Record<string, ImageSourcePropType> = {
+  toll_bridge: require('../../assets/ui/dungeon/event_toll_bridge.png'),
+  witch_cottage: require('../../assets/ui/dungeon/event_witch_cottage.png'),
+  fairy_ring: require('../../assets/ui/dungeon/event_fairy_ring.png'),
+  bandit_camp: require('../../assets/ui/dungeon/event_bandit_camp.png'),
+  forest_outlet: require('../../assets/ui/dungeon/event_forest_outlet.png'),
+  lost_inspector: require('../../assets/ui/dungeon/event_lost_inspector.png'),
   payroll: require('../../assets/ui/dungeon/event_payroll.png'),
   merchant: require('../../assets/ui/dungeon/event_merchant.png'),
   mimic: require('../../assets/ui/dungeon/event_mimic.png'),

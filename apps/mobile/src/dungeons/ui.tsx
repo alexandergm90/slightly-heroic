@@ -34,8 +34,7 @@ export interface DungeonScene {
 }
 export const DUNGEON_SCENES: Record<string, DungeonScene> = {
   abandoned_mine: { image: MINE_ART, lanterns: true, cave: true },
-  // Stand-in: the Tavern's woods, until the Darkwood's own clearing is painted (docs/darkwood-spec.md §10).
-  darkwood_forest: { image: require('../../assets/art/locations/woods/arrival.jpg'), fireflies: true },
+  darkwood_forest: { image: require('../../assets/art/darkwood.webp'), fireflies: true },
 };
 export const FALLBACK_SCENE = DUNGEON_SCENES.abandoned_mine!;
 

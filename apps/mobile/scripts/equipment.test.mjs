@@ -99,7 +99,7 @@ test('every gameplay item with a look points at a drawn item for the right layer
 test('back-mounted off-hands leave the fist free and clear when swapped or unequipped', async () => {
   const { ITEMS: gear } = await import('@slightly-heroic/game-data');
   const loadout = (offHand) => wornLoadout({ offHand, mainHand: 'hunters_bow' }, (id) => gear[id]?.visual);
-  for (const id of ['quiver_of_mostly_arrows', 'quiver_of_mostly_dynamite', 'grubberts_lunchbox']) {
+  for (const id of ['quiver_of_mostly_arrows', 'quiver_of_mostly_dynamite', 'grubberts_lunchbox', 'quiver_of_borrowed_arrows']) {
     const rig = dress(HERO_RIG, 'hero', loadout(id));
     assert.equal(rig.cape[0].part, 'items/' + id);
     assert.equal(rig.mainHand[0].part, 'items/hunters_bow');
@@ -139,4 +139,32 @@ test('humanoid enemies dress on the hero body with hero-drawn gear', async () =>
   }
   assert.deepEqual(wrong, []);
   assert.equal(HUMANOIDS.bandit_crossbowman.ranged, true);
+});
+
+test('painted beasts retain their fallback joints and supply every expression', async () => {
+  const { RIGS } = await import('../src/combat/rigs.ts');
+  for (const id of ['darkwood_wolf', 'the_alpha', 'wolf_pup', 'wild_boar', 'razorback', 'old_tusk']) {
+    const rig = RIGS[id];
+    for (const part of [...limbs, 'head']) {
+      assert.deepEqual(rig[part].pivot, rig.fallback[part].pivot, id + '.' + part);
+      assert.equal(rig[part].shapes[0].kind, 'image');
+    }
+    const faces = ['eyes', 'wide', 'worried', 'happy', 'hurt', 'dizzy', 'deadEyes'];
+    const parts = faces.map((face) => rig[face][0].part);
+    assert.ok(parts.every((part) => part.includes('/eyes_')));
+    assert.equal(new Set(parts).size, faces.length);
+  }
+});
+
+test('the Collector has a matching hand prop for each special, with the bill at rest', async () => {
+  const { HUMANOIDS } = await import('../src/combat/humanoidLooks.ts');
+  const { ENEMIES } = await import('@slightly-heroic/game-data');
+  const { loadout, specialProps } = HUMANOIDS.tax_collector;
+  assert.equal(loadout.mainHand, 'collector_scroll');
+  for (const { id } of ENEMIES.tax_collector.specials) {
+    const mainHand = specialProps[id];
+    assert.ok(mainHand, id);
+    const rig = dress(HERO_RIG, 'hero', { ...loadout, mainHand });
+    assert.equal(rig.mainHand[0].part, 'items/' + mainHand);
+  }
 });

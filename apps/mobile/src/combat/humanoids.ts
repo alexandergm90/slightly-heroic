@@ -6,6 +6,13 @@ import { RIGS, type PuppetRig } from './rigs';
 function build(def: HumanoidDef): PuppetRig {
   const base = raceRig(def.race, def.gender, def.body, def.look);
   const rig: PuppetRig = { ...base, ranged: def.ranged, barks: def.barks, reach: def.reach, ...(def.build ? { build: { ...base.build!, ...def.build } } : {}) };
+  if (def.height) rig.height = def.height;
+  if (def.faceOverlay) rig.appearance = { ...base.appearance, accessory: def.faceOverlay };
+  if (def.specialProps) {
+    rig.specialProps = Object.fromEntries(
+      Object.entries(def.specialProps).map(([id, mainHand]) => [id, dress(rig, 'hero', { mainHand }).mainHand!]),
+    );
+  }
   return dress(rig, 'hero', def.loadout);
 }
 

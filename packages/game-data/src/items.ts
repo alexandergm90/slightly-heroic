@@ -170,6 +170,34 @@ export const WORN_ART = {
   dusty_work_boots: 'feet',
   rat_hide_boots: 'feet',
   steel_toe_boots: 'feet',
+  // Darkwood gear and the Mine's level-5 weapons
+  foragers_hatchet: 'mainHand',
+  woodcutters_axe: 'mainHand',
+  old_tusks_tusk: 'mainHand',
+  bandits_shiv: 'mainHand',
+  dagger_of_plausible_deniability: 'mainHand',
+  staff_of_overgrowth: 'mainHand',
+  staff_of_eminent_domain: 'mainHand',
+  crossbow_of_making_a_point: 'mainHand',
+  poachers_longbow: 'mainHand',
+  shovel_of_reasonable_force: 'mainHand',
+  lockpick_mostly_a_knife: 'mainHand',
+  candle_on_a_stick: 'mainHand',
+  rat_gut_shortbow: 'mainHand',
+  boar_tusk_buckler: 'offHand',
+  spare_dagger_not_yours: 'offHand',
+  tome_of_forest_law: 'offHand',
+  quiver_of_borrowed_arrows: 'offHand',
+  bandits_bandana: 'head',
+  mushroom_cap_hood: 'head',
+  helm_of_the_unpaid_hedge_knight: 'head',
+  collectors_feathered_hat: 'head',
+  moth_eaten_wolf_pelt: 'chest',
+  leather_brigandine: 'chest',
+  druids_moss_robe: 'chest',
+  coat_of_many_pockets: 'chest',
+  muddy_hunting_boots: 'feet',
+  razorback_greaves: 'feet',
 } as const satisfies Record<string, EquipSlot>;
 export type WornArtId = keyof typeof WORN_ART;
 
@@ -180,16 +208,7 @@ export const DRAWN_SLOTS: readonly EquipSlot[] = ['head', 'chest', 'feet', 'main
  * Items wearing another item's drawing until their own is painted (docs/dungeon-art-prompt.md,
  * "Worn art"). Remove an id when its art lands and its `visual` points at it.
  */
-export const WORN_STAND_INS: ReadonlySet<string> = new Set([
-  // The Mine's level-5 weapons (darkwood-spec §11), until they're painted.
-  'shovel_of_reasonable_force', 'lockpick_mostly_a_knife', 'candle_on_a_stick', 'rat_gut_shortbow',
-  // The Darkwood's gear, until its worn art is painted (docs/darkwood-spec.md §10).
-  'bandits_bandana', 'moth_eaten_wolf_pelt', 'muddy_hunting_boots', 'foragers_hatchet', 'boar_tusk_buckler', 'spare_dagger_not_yours',
-  'leather_brigandine', 'mushroom_cap_hood', 'woodcutters_axe', 'bandits_shiv', 'staff_of_overgrowth', 'crossbow_of_making_a_point',
-  'old_tusks_tusk', 'razorback_greaves', 'staff_of_eminent_domain', 'poachers_longbow', 'dagger_of_plausible_deniability',
-  'druids_moss_robe', 'tome_of_forest_law', 'quiver_of_borrowed_arrows', 'helm_of_the_unpaid_hedge_knight',
-  'collectors_feathered_hat', 'coat_of_many_pockets',
-]);
+export const WORN_STAND_INS: ReadonlySet<string> = new Set();
 
 /** Items with a visible equipment slot still waiting for a drawing. */
 export const AWAITING_WORN_ART: ReadonlySet<string> = new Set();
@@ -528,19 +547,19 @@ export const ITEM_LIST: Def[] = [
   // Level 5: one weapon per class between the level-3 and level-6 ones, so a hero who falls behind on
   // gear isn't left holding a level-3 weapon at the boss (darkwood-spec §11).
   {
-    id: 'shovel_of_reasonable_force', name: 'Shovel of Reasonable Force', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: W, visual: 'pickaxe_of_mild_industry',
+    id: 'shovel_of_reasonable_force', name: 'Shovel of Reasonable Force', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: W, visual: 'shovel_of_reasonable_force',
     description: 'Digs holes. Also fills them, with goblins.', weapon: { min: 16, max: 22 }, attributes: { str: 1 },
   },
   {
-    id: 'lockpick_mostly_a_knife', name: 'Lockpick (Mostly a Knife)', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: R, visual: 'rusty_dagger',
+    id: 'lockpick_mostly_a_knife', name: 'Lockpick (Mostly a Knife)', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: R, visual: 'lockpick_mostly_a_knife',
     description: 'Opens locks. And goblins. Mostly goblins.', weapon: { min: 10, max: 14 }, stats: { critChance: 0.02 },
   },
   {
-    id: 'candle_on_a_stick', name: 'Candle on a Stick', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: Z, visual: 'unlit_dynamite_wand',
+    id: 'candle_on_a_stick', name: 'Candle on a Stick', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: Z, visual: 'candle_on_a_stick',
     description: 'Technically a light source. Technically a staff.', weapon: { min: 15, max: 21 }, attributes: { int: 1 },
   },
   {
-    id: 'rat_gut_shortbow', name: 'Rat-Gut Shortbow', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: G, visual: 'worn_bow',
+    id: 'rat_gut_shortbow', name: 'Rat-Gut Shortbow', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: G, visual: 'rat_gut_shortbow',
     description: 'The string is a rat. Was a rat. Do not ask the rat.', weapon: { min: 14, max: 20 }, attributes: { dex: 1 },
   },
   // Rares, levels 7–9
@@ -615,24 +634,24 @@ export const ITEM_LIST: Def[] = [
   // ─── The Darkwood Forest (docs/darkwood-spec.md §6), levels 11–19 ─────────
   // Commons
   {
-    id: 'bandits_bandana', name: "Bandit's Bandana", slot: 'head', rarity: 'common', level: 11, visual: 'rogue_bandana',
+    id: 'bandits_bandana', name: "Bandit's Bandana", slot: 'head', rarity: 'common', level: 11, visual: 'bandits_bandana',
     description: 'Hides your face. Not your accent.', stats: { armor: 7, hp: 11, dodge: 0.02 }, attributes: { dex: 2 },
   },
   {
-    id: 'moth_eaten_wolf_pelt', name: 'Moth-Eaten Wolf Pelt', slot: 'chest', rarity: 'common', level: 11, visual: 'woodland_jerkin',
+    id: 'moth_eaten_wolf_pelt', name: 'Moth-Eaten Wolf Pelt', slot: 'chest', rarity: 'common', level: 11, visual: 'moth_eaten_wolf_pelt',
     description: 'The moths got there first. Then the wolf. Then you.', stats: { armor: 14, hp: 28 },
   },
   {
-    id: 'muddy_hunting_boots', name: 'Muddy Hunting Boots', slot: 'feet', rarity: 'common', level: 11, visual: 'dusty_work_boots',
+    id: 'muddy_hunting_boots', name: 'Muddy Hunting Boots', slot: 'feet', rarity: 'common', level: 11, visual: 'muddy_hunting_boots',
     description: 'Half of the forest floor comes with them.', stats: { armor: 11, dodge: 0.03 },
   },
   {
-    id: 'foragers_hatchet', name: "Forager's Hatchet", slot: 'mainHand', rarity: 'common', level: 12, classes: W, visual: 'rusty_shortsword',
+    id: 'foragers_hatchet', name: "Forager's Hatchet", slot: 'mainHand', rarity: 'common', level: 12, classes: W, visual: 'foragers_hatchet',
     description: 'For kindling. And disagreements.', weapon: { min: 24, max: 33 },
   },
   // Uncommons
   {
-    id: 'boar_tusk_buckler', name: 'Boar-Tusk Buckler', slot: 'offHand', rarity: 'uncommon', level: 13, classes: W, visual: 'plank_shield',
+    id: 'boar_tusk_buckler', name: 'Boar-Tusk Buckler', slot: 'offHand', rarity: 'uncommon', level: 13, classes: W, visual: 'boar_tusk_buckler',
     description: 'The boar wants it back.', stats: { armor: 12, block: 0.16, hp: 16 },
   },
   {
@@ -640,7 +659,7 @@ export const ITEM_LIST: Def[] = [
     description: "Several of the fingers are someone else's.", stats: { armor: 10, critChance: 0.05 }, attributes: { dex: 3 },
   },
   {
-    id: 'spare_dagger_not_yours', name: 'Spare Dagger (Not Yours)', slot: 'offHand', rarity: 'uncommon', level: 12, classes: R, visual: 'rusty_dagger_off',
+    id: 'spare_dagger_not_yours', name: 'Spare Dagger (Not Yours)', slot: 'offHand', rarity: 'uncommon', level: 12, classes: R, visual: 'spare_dagger_not_yours',
     description: "Found in your boot. You don't own that boot.", stats: { damage: 2, critChance: 0.02, attackSpeed: 0.03 },
   },
   {
@@ -649,27 +668,27 @@ export const ITEM_LIST: Def[] = [
     passive: { name: 'Finders Keepers', text: '+5% gold.', percents: { goldPct: 0.05 } },
   },
   {
-    id: 'leather_brigandine', name: 'Leather Brigandine', slot: 'chest', rarity: 'uncommon', level: 14, visual: 'patched_leather_jerkin',
+    id: 'leather_brigandine', name: 'Leather Brigandine', slot: 'chest', rarity: 'uncommon', level: 14, visual: 'leather_brigandine',
     description: "Rivets, leather, and somebody's initials.", stats: { armor: 16, hp: 35 }, attributes: { vit: 2 },
   },
   {
-    id: 'mushroom_cap_hood', name: 'Mushroom Cap Hood', slot: 'head', rarity: 'uncommon', level: 14, visual: 'ranger_hood',
+    id: 'mushroom_cap_hood', name: 'Mushroom Cap Hood', slot: 'head', rarity: 'uncommon', level: 14, visual: 'mushroom_cap_hood',
     description: 'Smells earthy. Hums at night.', stats: { armor: 10, hp: 26 }, attributes: { int: 3 },
   },
   {
-    id: 'woodcutters_axe', name: "Woodcutter's Axe", slot: 'mainHand', rarity: 'uncommon', level: 14, classes: W, visual: 'pickaxe_of_mild_industry',
+    id: 'woodcutters_axe', name: "Woodcutter's Axe", slot: 'mainHand', rarity: 'uncommon', level: 14, classes: W, visual: 'woodcutters_axe',
     description: 'Cuts trees. Mostly trees.', weapon: { min: 29, max: 40 }, attributes: { str: 2 },
   },
   {
-    id: 'bandits_shiv', name: "Bandit's Shiv", slot: 'mainHand', rarity: 'uncommon', level: 13, classes: R, visual: 'rusty_dagger',
+    id: 'bandits_shiv', name: "Bandit's Shiv", slot: 'mainHand', rarity: 'uncommon', level: 13, classes: R, visual: 'bandits_shiv',
     description: 'Sharpened on a tax receipt.', weapon: { min: 18, max: 24 }, stats: { critChance: 0.03 }, attributes: { dex: 1 },
   },
   {
-    id: 'staff_of_overgrowth', name: 'Staff of Overgrowth', slot: 'mainHand', rarity: 'uncommon', level: 14, classes: Z, visual: 'crooked_staff',
+    id: 'staff_of_overgrowth', name: 'Staff of Overgrowth', slot: 'mainHand', rarity: 'uncommon', level: 14, classes: Z, visual: 'staff_of_overgrowth',
     description: 'It keeps growing leaves. Nobody asked.', weapon: { min: 28, max: 38 }, attributes: { int: 2 },
   },
   {
-    id: 'crossbow_of_making_a_point', name: 'Crossbow of Making a Point', slot: 'mainHand', rarity: 'uncommon', level: 14, classes: G, visual: 'hunters_bow',
+    id: 'crossbow_of_making_a_point', name: 'Crossbow of Making a Point', slot: 'mainHand', rarity: 'uncommon', level: 14, classes: G, visual: 'crossbow_of_making_a_point',
     description: 'It makes it very quickly.', weapon: { min: 26, max: 35 }, attributes: { dex: 2 },
   },
   // Rares
@@ -679,40 +698,40 @@ export const ITEM_LIST: Def[] = [
     passive: { name: 'Top Dog', text: '+6% damage.', percents: { damagePct: 0.06 } },
   },
   {
-    id: 'old_tusks_tusk', name: "Old Tusk's Tusk", slot: 'mainHand', rarity: 'rare', level: 15, classes: W, visual: 'union_approved_pickaxe',
+    id: 'old_tusks_tusk', name: "Old Tusk's Tusk", slot: 'mainHand', rarity: 'rare', level: 15, classes: W, visual: 'old_tusks_tusk',
     description: 'The other half. He wants this one too.', weapon: { min: 33, max: 45 }, stats: { critChance: 0.02 }, attributes: { str: 3 },
     passive: { name: 'Grudge Match', text: 'Heavy Swing hits 30% harder.', ability: { ability: 'heavy_swing', damageMultiplier: 0.66 } },
   },
   {
-    id: 'razorback_greaves', name: 'Razorback Greaves', slot: 'feet', rarity: 'rare', level: 16, visual: 'tin_greaves',
+    id: 'razorback_greaves', name: 'Razorback Greaves', slot: 'feet', rarity: 'rare', level: 16, visual: 'razorback_greaves',
     description: 'Bristly on the inside, sadly.', stats: { armor: 12, hp: 25 }, attributes: { vit: 2 },
   },
   {
-    id: 'staff_of_eminent_domain', name: 'Staff of Eminent Domain', slot: 'mainHand', rarity: 'rare', level: 16, classes: Z, visual: 'divining_rod',
+    id: 'staff_of_eminent_domain', name: 'Staff of Eminent Domain', slot: 'mainHand', rarity: 'rare', level: 16, classes: Z, visual: 'staff_of_eminent_domain',
     description: 'Everything it points at now belongs to the Crown.', weapon: { min: 33, max: 44 }, attributes: { int: 3 },
     passive: { name: 'Compulsory Purchase', text: 'Fireball hits 30% harder.', ability: { ability: 'fireball', damageMultiplier: 0.63 } },
   },
   {
-    id: 'poachers_longbow', name: "Poacher's Longbow", slot: 'mainHand', rarity: 'rare', level: 16, classes: G, visual: 'dynamite_tipped_longbow',
+    id: 'poachers_longbow', name: "Poacher's Longbow", slot: 'mainHand', rarity: 'rare', level: 16, classes: G, visual: 'poachers_longbow',
     description: 'Licensed. Probably.', weapon: { min: 31, max: 41 }, attributes: { dex: 3 },
     passive: { name: 'Clean Shot', text: 'Piercing Shot hits 30% harder.', ability: { ability: 'piercing_shot', damageMultiplier: 0.6 } },
   },
   {
-    id: 'dagger_of_plausible_deniability', name: 'Dagger of Plausible Deniability', slot: 'mainHand', rarity: 'rare', level: 16, classes: R, visual: 'rat_monarchs_toothpick',
+    id: 'dagger_of_plausible_deniability', name: 'Dagger of Plausible Deniability', slot: 'mainHand', rarity: 'rare', level: 16, classes: R, visual: 'dagger_of_plausible_deniability',
     description: 'Whose dagger?', weapon: { min: 22, max: 29 }, stats: { critDamage: 0.15 }, attributes: { dex: 3 },
     passive: { name: "Wasn't Me", text: 'Dirty Trick hits 40% harder.', ability: { ability: 'dirty_trick', damageMultiplier: 0.2 } },
   },
   {
-    id: 'druids_moss_robe', name: "Druid's Moss Robe", slot: 'chest', rarity: 'rare', level: 17, visual: 'apprentice_robe',
+    id: 'druids_moss_robe', name: "Druid's Moss Robe", slot: 'chest', rarity: 'rare', level: 17, visual: 'druids_moss_robe',
     description: "Waterproof, if you're a frog.", stats: { armor: 21, hp: 52 }, attributes: { int: 4, vit: 1 },
   },
   {
-    id: 'tome_of_forest_law', name: 'Tome of Forest Law', slot: 'offHand', rarity: 'rare', level: 17, classes: Z, visual: 'dog_eared_spellbook',
+    id: 'tome_of_forest_law', name: 'Tome of Forest Law', slot: 'offHand', rarity: 'rare', level: 17, classes: Z, visual: 'tome_of_forest_law',
     description: 'Every page just says "no".', stats: { hp: 50, critChance: 0.06 }, attributes: { int: 5 },
     passive: { name: 'By the Book', text: 'Frost Nova freezes 0.5s longer.', ability: { ability: 'frost_nova', stunMs: 500 } },
   },
   {
-    id: 'quiver_of_borrowed_arrows', name: 'Quiver of Borrowed Arrows', slot: 'offHand', rarity: 'rare', level: 17, classes: G, visual: 'quiver_of_mostly_arrows',
+    id: 'quiver_of_borrowed_arrows', name: 'Quiver of Borrowed Arrows', slot: 'offHand', rarity: 'rare', level: 17, classes: G, visual: 'quiver_of_borrowed_arrows',
     description: 'Each arrow is signed by someone else.', stats: { damage: 4, attackSpeed: 0.09 }, attributes: { dex: 4 },
   },
   {
@@ -720,7 +739,7 @@ export const ITEM_LIST: Def[] = [
     description: 'They come for what is owed.', stats: { armor: 12, hp: 26 }, attributes: { str: 3, vit: 1 },
   },
   {
-    id: 'helm_of_the_unpaid_hedge_knight', name: 'Helm of the Unpaid Hedge Knight', slot: 'head', rarity: 'rare', level: 19, visual: 'goblin_supervisor_helmet',
+    id: 'helm_of_the_unpaid_hedge_knight', name: 'Helm of the Unpaid Hedge Knight', slot: 'head', rarity: 'rare', level: 19, visual: 'helm_of_the_unpaid_hedge_knight',
     description: "He'll be back for it once he's paid.", stats: { armor: 14, hp: 34 }, attributes: { vit: 3 },
   },
   // The Tax Collector's own
@@ -735,12 +754,12 @@ export const ITEM_LIST: Def[] = [
     passive: { name: 'It Adds Up', text: '+10% XP.', percents: { xpPct: 0.1 } },
   },
   {
-    id: 'collectors_feathered_hat', name: "The Collector's Feathered Hat", slot: 'head', rarity: 'epic', level: 18, tag: 'boss', visual: 'wizard_hat',
+    id: 'collectors_feathered_hat', name: "The Collector's Feathered Hat", slot: 'head', rarity: 'epic', level: 18, tag: 'boss', visual: 'collectors_feathered_hat',
     description: 'The feather is from a very expensive bird.', stats: { armor: 14, hp: 29 }, attributes: { int: 3, luk: 2 },
     passive: { name: 'Paperwork, Faster', text: 'Abilities recharge 8% faster.', percents: { cooldownPct: 0.08 } },
   },
   {
-    id: 'coat_of_many_pockets', name: 'Coat of Many Pockets', slot: 'chest', rarity: 'epic', level: 19, tag: 'boss', visual: 'grubberts_ermine_cloak',
+    id: 'coat_of_many_pockets', name: 'Coat of Many Pockets', slot: 'chest', rarity: 'epic', level: 19, tag: 'boss', visual: 'coat_of_many_pockets',
     description: "Most of the pockets are full of other people's money.", stats: { armor: 21, hp: 43 }, attributes: { vit: 3, luk: 2 },
     passive: { name: 'Deep Pockets', text: 'Start every fight with a barrier of 10% of your max HP.', fight: { startBarrier: 0.1 } },
   },
