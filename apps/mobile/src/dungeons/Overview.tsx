@@ -287,7 +287,7 @@ function EnemyCard({ v }: { v: Variant }) {
                     </Text>
                   </View>
                 ) : (
-                  <AbilityText a={sp as unknown as AbilitySpec} />
+                  <AbilityText a={sp as unknown as AbilitySpec} enemy />
                 )}
               </View>
             ))}

@@ -135,72 +135,80 @@ export function NappingCat() {
 
 type Bit = { t: string; hl?: boolean };
 
-/** "Deals 220% damage and stuns for 2s." as text runs, with the numbers marked for highlighting. */
-export function describeAbility(a: AbilitySpec): Bit[][] {
+/**
+ * "Deals 220% damage and stuns for 2s." as text runs, with the numbers marked for highlighting.
+ * `enemy` words it from the other side: an enemy special heals "its" health and makes "you" take more damage.
+ */
+export function describeAbility(a: AbilitySpec, enemy = false): Bit[][] {
   const s = (ms: number) => `${+(ms / 1000).toFixed(1)}s`;
+  /** The user of the ability, and whoever it is aimed at. */
+  const me = enemy ? { poss: 'its', obj: 'itself' } : { poss: 'your', obj: 'you' };
+  const foe = enemy ? { subj: 'you', obj: 'you', poss: 'your', all: 'you and your allies', many: 'targets' } : { subj: 'they', obj: 'them', poss: 'their', all: 'every enemy', many: 'enemies' };
+  /** "you hit" / "it hits". */
+  const iDo = (verb: string, verbs: string) => (enemy ? `it ${verbs}` : `you ${verb}`);
   const pc = (n: number | undefined) => `${Math.round((n ?? 0.2) * 100)}%`;
   const clauses: Bit[][] = [];
-  if (a.trigger === 'fatal') clauses.push([{ t: 'once per fight, a hit that would kill you leaves you at ' }, { t: '1 HP', hl: true }]);
+  if (a.trigger === 'fatal') clauses.push([{ t: `once per fight, a hit that would kill ${enemy ? 'it' : 'you'} leaves ${enemy ? 'it' : 'you'} at ` }, { t: '1 HP', hl: true }]);
   if (a.damageMultiplier) {
     const c: Bit[] = [{ t: 'deals ' }, { t: `${Math.round(a.damageMultiplier * 100)}%`, hl: true }, { t: ' damage' }];
     if (a.hits && a.hits > 1) c.push({ t: ' ' }, { t: `${a.hits} times`, hl: true });
-    if (a.area) c.push({ t: ' to every enemy' });
+    if (a.area) c.push({ t: ` to ${foe.all}` });
     clauses.push(c);
-  } else if (a.area) clauses.push([{ t: 'hits ' }, { t: 'every enemy', hl: true }]);
+  } else if (a.area) clauses.push([{ t: 'hits ' }, { t: foe.all, hl: true }]);
   if (a.alwaysCrit) clauses.push([{ t: 'always ' }, { t: 'crits', hl: true }]);
   if (a.armorPierce) clauses.push([{ t: 'ignores ' }, { t: pc(a.armorPierce), hl: true }, { t: ' of armour' }]);
   if (a.bonusVs && a.bonusVs.multiplier !== 1) {
     const b = a.bonusVs;
     const who =
       b.belowHp !== undefined
-        ? `enemies below ${Math.round(b.belowHp * 100)}% health`
-        : `${[...(b.stunned ? ['stunned'] : []), ...(b.statuses ?? []).map((x) => STATUS_ADJ[x] ?? x)].join(' or ')} enemies`;
+        ? `${foe.many} below ${Math.round(b.belowHp * 100)}% health`
+        : `${[...(b.stunned ? ['stunned'] : []), ...(b.statuses ?? []).map((x) => STATUS_ADJ[x] ?? x)].join(' or ')} ${foe.many}`;
     clauses.push([{ t: `×${b.multiplier}`, hl: true }, { t: ` against ${who}` }]);
   }
   if (a.detonate)
     clauses.push([
-      { t: `sets off the rest of their ${a.detonate.status === 'burn' ? 'burning' : a.detonate.status} at once, ` },
+      { t: `sets off the rest of ${foe.poss} ${a.detonate.status === 'burn' ? 'burning' : a.detonate.status} at once, ` },
       { t: `+${pc(a.detonate.bonus)}`, hl: true },
     ]);
-  if (a.pierce) clauses.push([{ t: 'pierces ' }, { t: `${a.pierce}`, hl: true }, { t: a.pierce === 1 ? ' enemy' : ' enemies' }]);
+  if (a.pierce) clauses.push([{ t: 'pierces ' }, { t: `${a.pierce}`, hl: true }, { t: a.pierce === 1 ? (enemy ? ' target' : ' enemy') : ` ${foe.many}` }]);
   if (a.stunMs) clauses.push([{ t: 'stuns for ' }, { t: s(a.stunMs), hl: true }]);
-  if (a.healPercent) clauses.push([{ t: 'heals ' }, { t: `${Math.round(a.healPercent * 100)}%`, hl: true }, { t: ' of your health' }]);
+  if (a.healPercent) clauses.push([{ t: 'heals ' }, { t: `${Math.round(a.healPercent * 100)}%`, hl: true }, { t: ` of ${me.poss} health` }]);
   if (a.status) {
     const st = a.status;
     const d = s(st.durationMs);
     if (st.id === 'poison') {
       const n = st.stacks ?? 1;
-      clauses.push([{ t: 'poisons them' }, ...(n > 1 ? [{ t: ' ' }, { t: `×${n}`, hl: true }] : []), { t: ' for ' }, { t: d, hl: true }]);
-    } else if (st.id === 'bleed') clauses.push([{ t: 'makes them bleed for ' }, { t: d, hl: true }]);
-    else if (st.id === 'vulnerable') clauses.push([{ t: 'they take ' }, { t: pc(st.percent), hl: true }, { t: ' more damage for ' }, { t: d, hl: true }]);
-    else if (st.id === 'weakened') clauses.push([{ t: 'they deal ' }, { t: pc(st.percent), hl: true }, { t: ' less damage for ' }, { t: d, hl: true }]);
+      clauses.push([{ t: `poisons ${foe.obj}` }, ...(n > 1 ? [{ t: ' ' }, { t: `×${n}`, hl: true }] : []), { t: ' for ' }, { t: d, hl: true }]);
+    } else if (st.id === 'bleed') clauses.push([{ t: `makes ${foe.obj} bleed for ` }, { t: d, hl: true }]);
+    else if (st.id === 'vulnerable') clauses.push([{ t: `${foe.subj} take ` }, { t: pc(st.percent), hl: true }, { t: ' more damage for ' }, { t: d, hl: true }]);
+    else if (st.id === 'weakened') clauses.push([{ t: `${foe.subj} deal ` }, { t: pc(st.percent), hl: true }, { t: ' less damage for ' }, { t: d, hl: true }]);
     else {
-      const verb = st.id === 'burn' ? 'sets them on fire' : st.id === 'chill' ? 'chills them' : st.id === 'blind' ? 'blinds them' : st.id;
+      const verb = st.id === 'burn' ? `sets ${foe.obj} on fire` : st.id === 'chill' ? `chills ${foe.obj}` : st.id === 'blind' ? `blinds ${foe.obj}` : st.id;
       clauses.push(st.durationMs ? [{ t: `${verb} for ` }, { t: d, hl: true }] : [{ t: verb }]);
     }
   }
   for (const st of statusList(a.selfStatus)) {
     const p = pc(st.percent);
     const d = s(st.durationMs);
-    if (st.id === 'barrier') clauses.push([{ t: 'shields you for ' }, { t: pc(st.absorbPercent ?? 0), hl: true }, { t: ' of your health' }]);
+    if (st.id === 'barrier') clauses.push([{ t: `shields ${me.obj} for ` }, { t: pc(st.absorbPercent ?? 0), hl: true }, { t: ` of ${me.poss} health` }]);
     else if (st.id === 'evasive') clauses.push([{ t: 'dodges everything for ' }, { t: d, hl: true }]);
-    else if (st.id === 'empowered') clauses.push([{ t: 'you hit ' }, { t: p, hl: true }, { t: ' harder for ' }, { t: d, hl: true }]);
-    else if (st.id === 'hasted') clauses.push([{ t: 'you attack ' }, { t: p, hl: true }, { t: ' faster for ' }, { t: d, hl: true }]);
-    else if (st.id === 'fortified') clauses.push([{ t: 'you take ' }, { t: p, hl: true }, { t: ' less damage for ' }, { t: d, hl: true }]);
-    else if (st.id === 'focused') clauses.push([{ t: 'you get ' }, { t: `+${p}`, hl: true }, { t: ' critical chance for ' }, { t: d, hl: true }]);
-    else if (st.id === 'lifesteal') clauses.push([{ t: 'you heal for ' }, { t: p, hl: true }, { t: ' of the damage you deal for ' }, { t: d, hl: true }]);
-    else if (st.id === 'grudge') clauses.push([{ t: 'you strike back at every hit for ' }, { t: p, hl: true }, { t: ' damage for ' }, { t: d, hl: true }]);
-    else if (st.id === 'vulnerable') clauses.push([{ t: 'you take ' }, { t: p, hl: true }, { t: ' more damage too' }]);
+    else if (st.id === 'empowered') clauses.push([{ t: `${iDo('hit', 'hits')} ` }, { t: p, hl: true }, { t: ' harder for ' }, { t: d, hl: true }]);
+    else if (st.id === 'hasted') clauses.push([{ t: `${iDo('attack', 'attacks')} ` }, { t: p, hl: true }, { t: ' faster for ' }, { t: d, hl: true }]);
+    else if (st.id === 'fortified') clauses.push([{ t: `${iDo('take', 'takes')} ` }, { t: p, hl: true }, { t: ' less damage for ' }, { t: d, hl: true }]);
+    else if (st.id === 'focused') clauses.push([{ t: `${iDo('get', 'gets')} ` }, { t: `+${p}`, hl: true }, { t: ' critical chance for ' }, { t: d, hl: true }]);
+    else if (st.id === 'lifesteal') clauses.push([{ t: `${iDo('heal', 'heals')} for ` }, { t: p, hl: true }, { t: ` of the damage ${enemy ? 'it deals' : 'you deal'} for ` }, { t: d, hl: true }]);
+    else if (st.id === 'grudge') clauses.push([{ t: `${iDo('strike', 'strikes')} back at every hit for ` }, { t: p, hl: true }, { t: ' damage for ' }, { t: d, hl: true }]);
+    else if (st.id === 'vulnerable') clauses.push([{ t: `${iDo('take', 'takes')} ` }, { t: p, hl: true }, { t: ' more damage too' }]);
   }
-  if (a.cooldownCutMs) clauses.push([{ t: 'takes ' }, { t: s(a.cooldownCutMs), hl: true }, { t: ' off your other cooldowns' }]);
+  if (a.cooldownCutMs) clauses.push([{ t: 'takes ' }, { t: s(a.cooldownCutMs), hl: true }, { t: ` off ${me.poss} other cooldowns` }]);
   if (a.summon) clauses.push([{ t: 'summons a ' }, { t: `${a.summon.maxHp} HP`, hl: true }, { t: ' chicken' }]);
   return clauses;
 }
 
 const STATUS_ADJ: Partial<Record<string, string>> = { chill: 'chilled', burn: 'burning', blind: 'blinded', poison: 'poisoned', bleed: 'bleeding' };
 
-export function AbilityText({ a }: { a: AbilitySpec }) {
-  const clauses = describeAbility(a);
+export function AbilityText({ a, enemy }: { a: AbilitySpec; enemy?: boolean }) {
+  const clauses = describeAbility(a, enemy);
   const runs: Bit[] = [];
   clauses.forEach((c, i) => {
     if (i > 0) runs.push({ t: i === clauses.length - 1 ? ' and ' : ', ' });
