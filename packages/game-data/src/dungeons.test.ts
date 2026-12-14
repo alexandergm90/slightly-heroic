@@ -9,6 +9,7 @@ import {
   buffTemporary,
   dungeonCollection,
   runFlags,
+  legendaryChance,
   keepsRef,
   dungeonRoom,
   lootSources,
@@ -331,5 +332,57 @@ describe('run flags', () => {
       }
       expect([...set].sort(), d.key).toEqual(Object.keys(d.flags ?? {}).sort());
     }
+  });
+});
+
+describe('loot by source', () => {
+  const mine = DUNGEON_BY_KEY.abandoned_mine!;
+
+  it('a tagged item drops only where its source is; the book names those rooms', () => {
+    expect(lootSources(mine, 'rat_monarchs_toothpick').map((s) => s.label)).toEqual(['The Rat Court']);
+    expect(lootSources(mine, 'union_approved_pickaxe').map((s) => s.label)).toEqual(['Foreman Grit']);
+    const helmet = lootSources(mine, 'cracked_mining_helmet').map((s) => s.label);
+    expect(helmet).toEqual(expect.arrayContaining(['The Tunnel Crew', 'The Dig', 'Blasting Practice', 'Cave-In']));
+    expect(helmet).not.toContain('Orientation');
+    // Untagged items still drop by room kind.
+    expect(lootSources(mine, 'a_plank').map((s) => s.label)).toContain('Ordinary rooms');
+  });
+
+  it('rolls agree with the book: thousands of Rat Court clears drop the toothpick, Security Desk never does', () => {
+    const count = (roomId: string) => {
+      let n = 0;
+      for (let seed = 1; seed <= 3000; seed++) n += roomRewards(mine, roomId, false, seed, { cls: 'rogue' }).items.filter((i) => i === 'rat_monarchs_toothpick').length;
+      return n;
+    };
+    expect(count('rat_court')).toBeGreaterThan(0);
+    expect(count('security_desk')).toBe(0);
+  });
+});
+
+describe('legendary bad-luck protection', () => {
+  const mine = DUNGEON_BY_KEY.abandoned_mine!;
+
+  it('2% for 40 kills, then 0.25 points more a kill, certain at kill 100', () => {
+    expect(legendaryChance(0)).toBe(0.02);
+    expect(legendaryChance(39)).toBe(0.02);
+    expect(legendaryChance(79)).toBeCloseTo(0.12);
+    expect(legendaryChance(98)).toBeCloseTo(0.1675);
+    expect(legendaryChance(99)).toBe(1);
+  });
+
+  it("is rolled on real boss kills only, and drops for sure at the 100th kill without it", () => {
+    const boss = (seed: number, missed: number, intro = false) => roomRewards(mine, 'grubbert', intro, seed, { cls: 'warrior', legendaryMissed: missed });
+    expect(boss(1, 0).legendary).toBeTypeOf('boolean');
+    expect(boss(1, 99)).toMatchObject({ legendary: true, items: expect.arrayContaining(['grubbert_crown']) });
+    expect(roomRewards(mine, 'foreman', false, 1, { cls: 'warrior', legendaryMissed: 99 }).legendary).toBeUndefined();
+    let drops = 0;
+    for (let seed = 1; seed <= 4000; seed++) drops += boss(seed, 0).items.filter((i) => i === 'grubbert_crown').length;
+    expect(drops / 4000).toBeGreaterThan(0.012);
+    expect(drops / 4000).toBeLessThan(0.03);
+  });
+
+  it('the crown is in the collection and the book names the boss', () => {
+    expect(dungeonCollection(mine)).toContain('grubbert_crown');
+    expect(lootSources(mine, 'grubbert_crown')).toEqual([{ label: mine.bossName, chance: 0.02 }]);
   });
 });

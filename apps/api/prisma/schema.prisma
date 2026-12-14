@@ -71,6 +71,8 @@ model Character {
   dungeonKeysAt       DateTime  @default(now())
   /// Every item found in a dungeon, one entry per find (repeats too): the collections and their counts.
   dungeonLoot         String[]  @default([])
+  /// Boss kills without the dungeon's legendary, by dungeon key: its bad-luck protection (game-data legendaryChance).
+  legendaryPity       Json      @default("{}")
   /// Set when the player deletes the hero: restorable for 7 days (name and slot stay reserved), then purged.
   deletedAt           DateTime?
   createdAt           DateTime  @default(now())

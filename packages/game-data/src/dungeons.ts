@@ -2,7 +2,7 @@ import { createRng } from '@slightly-heroic/combat';
 import type { EnemyKey, HeroClass } from './combatants.js';
 import type { Attributes, StatBonuses } from './items.js';
 import { momentChoices, type SceneBuff, type SceneChoice, type SceneEnd, type SceneFind, type SceneLogEntry, type SceneMoment, type SceneResult, type SceneScript } from './scenes.js';
-import { MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type LootDrop, type LootRoll } from './rewards.js';
+import { canUse, MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type LootDrop, type LootRoll } from './rewards.js';
 import { goldPerFatigue, xpPerFatigue } from './tavern.js';
 
 /**
@@ -116,9 +116,19 @@ export interface DungeonEvent {
 export interface DungeonLoot {
   /** Rolls per room kind. */
   rooms: Record<RoomKind, LootRoll[]>;
+  /**
+   * Where an item really drops (docs/darkwood-spec.md §6): `enemy:<key>` (a room with that enemy in
+   * it) or `room:<id>`. A tagged item drops only there; untagged items drop from any room of their
+   * roll's kind. The collection book shows the same.
+   */
+  sources?: Record<string, LootSourceTag[]>;
+  /** The boss's legendary: rolled on every boss kill outside the intro run, with bad-luck protection (LEGENDARY_PITY). */
+  legendary?: string;
   /** The boss's daily chest, on top of the boss rolls. */
   chest: LootRoll[];
 }
+
+export type LootSourceTag = `enemy:${EnemyKey}` | `room:${string}`;
 
 export interface DungeonDef {
   key: string;
@@ -130,6 +140,8 @@ export interface DungeonDef {
   blurb: string;
   enemyFamily: string;
   bossName: string;
+  /** The fight screen's loading line ("Entering the mine…"). Default: "Entering <name>…". */
+  loading?: string;
   /** `planned` dungeons show on the roadmap and can't be entered yet. */
   status: 'playable' | 'planned';
   /** One room per layout slot, or a list to pick one from per run (room 4's fights, room 8's events). */
@@ -464,6 +476,7 @@ const ABANDONED_MINE: DungeonDef = {
     easy: 'Grubbert has requested additional security.',
     trivial: "At this point, it's workplace harassment.",
   },
+  loading: 'Entering the mine…',
   flags: {
     // Workers' Compensation: be kind to the intern and he lets slip that the guard is short-staffed.
     intern_befriended: {
@@ -510,9 +523,18 @@ const ABANDONED_MINE: DungeonDef = {
       elite: [{ chance: 0.3, pool: P.common }, { chance: 0.2, pool: [...P.uncommon, ...P.shiftUncommon] }, { chance: 0.03, pool: P.rares }],
       miniboss: [{ chance: 0.6, pool: [...P.uncommon, ...P.shiftUncommon] }, { chance: 0.12, pool: P.rares }],
       event: [{ chance: 0.6, pool: MIXED_COMMON }, { chance: 0.1, pool: P.rares }],
-      boss: [{ chance: 0.5, pool: [...P.uncommon, ...P.shiftUncommon] }, { chance: 0.12, pool: P.rares }, { chance: 0.15, pool: P.grubbert }, { chance: 0.02, pool: P.crown }],
+      boss: [{ chance: 0.5, pool: [...P.uncommon, ...P.shiftUncommon] }, { chance: 0.12, pool: P.rares }, { chance: 0.15, pool: P.grubbert }],
     },
     chest: [{ chance: 1, pool: P.grubbert }, { chance: 0.25, pool: P.rares }],
+    legendary: 'grubbert_crown',
+    sources: {
+      rusty_shortsword: ['enemy:goblin'],
+      cracked_mining_helmet: ['enemy:goblin_miner'],
+      rat_hide_boots: ['enemy:giant_rat'],
+      foremans_gloves: ['room:foreman'],
+      union_approved_pickaxe: ['room:foreman'],
+      rat_monarchs_toothpick: ['room:rat_court'],
+    },
   },
 };
 
@@ -543,6 +565,11 @@ export const DUNGEON_ROADMAP: DungeonDef[] = [
 
 export const DUNGEON_BY_KEY: Record<string, DungeonDef> = Object.fromEntries(DUNGEON_ROADMAP.map((d) => [d.key, d]));
 
+/** What the fight screen says while a dungeon's fight loads. */
+export function loadingLine(d: DungeonDef): string {
+  return d.loading ?? `Entering ${d.name.replace(/^The /, 'the ')}…`;
+}
+
 /** Level needed to enter: the first level of the bracket. */
 export function dungeonUnlockLevel(d: DungeonDef): number {
   return d.levels[0];
@@ -571,7 +598,7 @@ export function levelVerdict(d: DungeonDef, level: number): { tone: VerdictTone;
 export function dungeonCollection(d: DungeonDef): string[] {
   if (!d.loot) return [];
   const all = [...Object.values(d.loot.rooms).flat(), ...d.loot.chest].flatMap((r) => r.pool.map((x) => x.item));
-  return [...new Set(all)];
+  return [...new Set([...all, ...(d.loot.legendary ? [d.loot.legendary] : [])])];
 }
 
 /**
@@ -633,6 +660,18 @@ export function dungeonEncounter(d: DungeonDef, roomId: string, intro = false, f
   };
 }
 
+/** Whether an item can drop in this room: untagged, or one of its sources is here. */
+export function dropsIn(d: DungeonDef, room: DungeonRoom, itemId: string): boolean {
+  const tags = d.loot?.sources?.[itemId];
+  if (!tags) return true;
+  return tags.some((t) => t === `room:${room.id}` || (t.startsWith('enemy:') && room.enemies.some((e) => `enemy:${e.key}` === t)));
+}
+
+/** A room's rolls with only the items that can drop there. */
+export function roomRolls(d: DungeonDef, room: DungeonRoom, rolls: readonly LootRoll[]): LootRoll[] {
+  return rolls.map((r) => ({ ...r, pool: r.pool.filter((x) => dropsIn(d, room, x.item)) }));
+}
+
 /** What an event added to a room's pay: its ending's share, and finds along the way. */
 export interface RoomPay {
   /** Times the room's XP, gold and loot chances (an event's peaceful ending). Default 1. */
@@ -647,6 +686,22 @@ export interface RoomRewards {
   items: string[];
   /** The boss's daily chest was opened (its items are in `items`). */
   chest: boolean;
+  /** The legendary was rolled for: true if it dropped, false if not, absent if there was no roll. */
+  legendary?: boolean;
+}
+
+/**
+ * Bad-luck protection for a dungeon's legendary, per hero (docs/darkwood-spec.md §6): the base chance
+ * for the first `after` boss kills without it, then `step` more per kill, and certain by `certainAt`.
+ * The count resets when it drops.
+ */
+export const LEGENDARY_PITY = { base: 0.02, after: 40, step: 0.0025, certainAt: 100 } as const;
+
+/** The legendary's chance on the next boss kill, after `missed` kills without it. */
+export function legendaryChance(missed: number): number {
+  const kill = missed + 1;
+  if (kill >= LEGENDARY_PITY.certainAt) return 1;
+  return kill <= LEGENDARY_PITY.after ? LEGENDARY_PITY.base : LEGENDARY_PITY.base + LEGENDARY_PITY.step * (kill - LEGENDARY_PITY.after);
 }
 
 /**
@@ -658,7 +713,7 @@ export function roomRewards(
   roomId: string,
   intro: boolean,
   seed: number,
-  hero: { cls: HeroClass; goldBonus?: number; xpBonus?: number },
+  hero: { cls: HeroClass; goldBonus?: number; xpBonus?: number; legendaryMissed?: number },
   chest = false,
   extra: RoomPay = {},
 ): RoomRewards {
@@ -674,12 +729,18 @@ export function roomRewards(
   const gold = Math.max(1, Math.round(baseGold * (pay + finds.gold)));
   const xp = Math.max(1, Math.round(xpPerFatigue(lvl) * weight * DUNGEON_REWARD.xpShare * (1 + (hero.xpBonus ?? 0)) * pay));
   const openChest = chest && room.kind === 'boss';
-  const rolls = d.loot.rooms[room.kind];
+  const rolls = roomRolls(d, room, d.loot.rooms[room.kind]);
   const scaled = pay === 1 ? rolls : rolls.map((r) => ({ ...r, chance: Math.min(1, r.chance * pay) }));
-  const items = [...(openChest ? rollLoot(rng, d.loot.chest, hero.cls) : []), ...rollLoot(rng, scaled, hero.cls)];
+  const items = [...(openChest ? rollLoot(rng, roomRolls(d, room, d.loot.chest), hero.cls) : []), ...rollLoot(rng, scaled, hero.cls)];
+  const legendaryId = room.kind === 'boss' && !intro ? d.loot.legendary : undefined;
+  let legendary: boolean | undefined;
+  if (legendaryId && canUse(legendaryId, hero.cls)) {
+    legendary = rng.chance(legendaryChance(hero.legendaryMissed ?? 0));
+    if (legendary) items.push(legendaryId);
+  }
   // A find of gear: one more roll from the room's first pool.
   if (finds.gear > 0 && rolls[0]) items.push(...rollLoot(rng, [{ chance: Math.min(1, finds.gear), pool: rolls[0].pool }], hero.cls));
-  return { xp, gold, items, chest: openChest };
+  return { xp, gold, items, chest: openChest, ...(legendary !== undefined ? { legendary } : {}) };
 }
 
 // ─── Events ────────────────────────────────────────────────────────────────
@@ -809,11 +870,21 @@ export function lootSources(d: DungeonDef, itemId: string): LootSource[] {
     boss: d.bossName,
   };
   const out: LootSource[] = [];
-  for (const kind of Object.keys(labels) as RoomKind[]) {
-    const chance = odds(d.loot.rooms[kind] ?? []);
-    if (chance > 0) out.push({ label: labels[kind], chance });
+  const boss = (d.rooms ?? []).flat().find((r) => r.kind === 'boss');
+  if (d.loot.sources?.[itemId]) {
+    // A tagged item: the rooms it really drops in, by name.
+    for (const room of (d.rooms ?? []).flat()) {
+      const chance = odds(roomRolls(d, room, d.loot.rooms[room.kind] ?? []));
+      if (chance > 0) out.push({ label: room.kind === 'boss' ? d.bossName : room.name, chance });
+    }
+  } else {
+    for (const kind of Object.keys(labels) as RoomKind[]) {
+      const chance = odds(d.loot.rooms[kind] ?? []);
+      if (chance > 0) out.push({ label: labels[kind], chance });
+    }
   }
-  const chest = odds(d.loot.chest);
+  if (d.loot.legendary === itemId) out.push({ label: d.bossName, chance: LEGENDARY_PITY.base });
+  const chest = odds(boss ? roomRolls(d, boss, d.loot.chest) : d.loot.chest);
   if (chest > 0) out.push({ label: 'Daily boss chest', chance: chest, chest: true });
   return out.sort((a, b) => b.chance - a.chance);
 }

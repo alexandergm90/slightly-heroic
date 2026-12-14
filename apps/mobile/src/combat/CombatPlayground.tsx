@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { BUFF_STATUSES, specialsOf, type CombatantSpec, type CombatEvent, type StatusId } from '@slightly-heroic/combat';
-import { ABILITY_RARITY, DUNGEON_BY_KEY, ENEMIES, ENEMY_INTROS, HERO_CLASSES, SCENARIOS, TEMPLATE_BY_ID, type AbilityRarity, type EnemyKey, type HeroClass } from '@slightly-heroic/game-data';
+import { ABILITY_RARITY, DUNGEON_BY_KEY, loadingLine, ENEMIES, ENEMY_INTROS, HERO_CLASSES, SCENARIOS, TEMPLATE_BY_ID, type AbilityRarity, type EnemyKey, type HeroClass } from '@slightly-heroic/game-data';
 import { heroRig as savedHeroRig } from '../character/heroRig';
 import { getBattle, useCombatStore, type Speed } from '../stores/combatStore';
 import { useHero } from '../stores/heroStore';
@@ -22,6 +22,7 @@ import { ROAD_ART } from '../tavern/art';
 import { AdventureEnd } from './AdventureEnd';
 import { RoomResult } from '../dungeons/RoomResult';
 import { useDungeons } from '../stores/dungeonStore';
+import { DUNGEON_SCENES, FALLBACK_SCENE, type DungeonScene } from '../dungeons/ui';
 import { useDevCharacter } from '../stores/devCharacterStore';
 import { colors } from '../theme';
 import {
@@ -66,7 +67,7 @@ import { dungeonIcons } from '../dungeons/icons';
 import { BattleLog, BossPanel, CastPanel, EnemyBar, EnemyIntroSheet, FramedButton, PauseMenu, PhaseBanner, PlayerPanel, RoomIntro, RoomTrack, STATUS_ICONS, TargetArrow } from './CombatHud';
 import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
 import { CLASS_KITS, classLoadout, dress, HERO_LOADOUTS } from './equipment';
-import { HERO_RIG, RIGS, type PuppetRig } from './rigs';
+import { HERO_RIG, RIGS, type Barks, type PuppetRig } from './rigs';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
 import { Arrow } from './Projectile';
 import { ArtContext, HeroPortrait, Puppet } from './Puppet';
@@ -161,16 +162,13 @@ const LINES = {
   enemyDodge: ['Nyeh nyeh!', 'Missed!', 'Ha! Blind as a mole.'],
   enemyDeath: ['Tell my manager...', 'I quit!', 'Worth it.', 'Ugh, Mondays.'],
   enemyWin: ['Promotion!', 'Who\'s the hero now?', 'Back to work, lads.'],
-  internDeath: ['My internship!', 'Do I still get the reference letter?'],
-  internOuch: ['Is this in my contract?!', 'I\'m just the intern!'],
-  bossLow: ['My royal knees!', 'Guards! GUARDS?!', 'This is treason!'],
-  bossDeath: ['This is... inconvenient.'],
-  bossWin: ['Long live ME!'],
+  enemyLow: ['Is that MY blood?', 'Right. Now I\'m annoyed.'],
 } as const;
 type LineKey = keyof typeof LINES;
+/** Which of a rig's own lines stand in for a generic bark. */
+const BARK_OF: Partial<Record<LineKey, keyof Barks>> = { enemyOuch: 'ouch', enemyDeath: 'death', enemyLow: 'low', enemyWin: 'win' };
 const pick = (lines: readonly string[]) => lines[Math.floor(Math.random() * lines.length)]!;
 const TIERS: AbilityRarity[] = ['common', 'rare', 'epic'];
-const TANTRUM_LINES = ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', 'MY CAVE! MY RULES!'];
 
 type Images = ReturnType<typeof usePartImages>;
 export function CombatPlayground() {
@@ -207,12 +205,14 @@ export function CombatPlayground() {
     setFailed(true);
   };
   const images = usePartImages(onError);
-  // A Tavern adventure fights where it travelled to (the location's arrival scene); dungeons, in the
-  // mine. The adventure is known once the fight has started, and the loading screen waits for it.
+  // A Tavern adventure fights where it travelled to (the location's arrival scene); a dungeon, in its
+  // own scene. The adventure is known once the fight has started, and the loading screen waits for it.
   const adventureTemplate = useCombatStore((s) => s.run?.adventure?.templateId);
   const location = adventureTemplate ? TEMPLATE_BY_ID[adventureTemplate]?.location : undefined;
-  const scene = adventure ? (adventureTemplate ? (ROAD_ART[location ?? '']?.arrival ?? ROAD_ART.sewers!.arrival) : null) : require('../../assets/art/mine.webp');
-  const mine = useImage(scene, onError);
+  const look: DungeonScene | null = adventure ? null : (DUNGEON_SCENES[dungeon ?? ''] ?? FALLBACK_SCENE);
+  const scene = adventure ? (adventureTemplate ? (ROAD_ART[location ?? '']?.arrival ?? ROAD_ART.sewers!.arrival) : null) : look!.image;
+  const mine = useImage(scene as Parameters<typeof useImage>[0], onError);
+  const dungeonDef = dungeon ? DUNGEON_BY_KEY[dungeon] : undefined;
   const [fonts, fontError] = useFonts({ Bree: BreeSerif_400Regular });
   if (encounter && startError) {
     return (
@@ -225,14 +225,17 @@ export function CombatPlayground() {
   if (waiting || (!fonts && !fontError) || (!failed && (!mine || Object.values(images).some((image) => !image)))) {
     return (
       <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Text style={styles.dim}>{adventure ? 'Getting into position…' : 'Entering the mine…'}</Text>
+        <Text style={styles.dim}>{adventure ? 'Getting into position…' : dungeonDef ? loadingLine(dungeonDef) : 'Getting ready…'}</Text>
       </View>
     );
   }
-  return <Battle images={failed ? null : images} mine={mine} cave={!adventure} />;
+  return <Battle images={failed ? null : images} mine={mine} look={look ?? OUTDOORS} />;
 }
 
-function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage | null; cave: boolean }) {
+/** A Tavern adventure's outdoor arrival scene: no live layers. */
+const OUTDOORS: Omit<DungeonScene, 'image'> = {};
+
+function Battle({ images, mine, look }: { images: Images | null; mine: SkImage | null; look: Omit<DungeonScene, 'image'> }) {
   const insets = useSafeAreaInsets();
   // Everything except the 10×/s cooldown clock (`now`), which only the ability bar reads.
   // Re-rendering this whole screen (and the Skia scene) on every tick was the source of the lag.
@@ -348,6 +351,14 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
   // Barks: occasional one-liners in speech bubbles. One at a time, with a cooldown, so they stay special.
   const [bark, setBark] = useState<{ id: number; who: string; text: string; tone: 'shout' | 'meek' } | null>(null);
   const barkState = useRef({ until: 0, next: 0, id: 0, once: new Set<string>() });
+  /** The scene's slots (set once the layout exists), for `say` to find a fighter's rig. */
+  const slotsRef = useRef<Record<string, Slot>>({});
+  /** An enemy's own lines for a generic bark, from its rig. */
+  const ownLines = (who: string, key: LineKey): readonly string[] | undefined => {
+    const own = slotsRef.current[who]?.rig.barks;
+    const k = BARK_OF[key];
+    return k && own?.[k]?.length ? own[k] : undefined;
+  };
   const say = useCallback((who: string, key: LineKey, chance: number, opts: { force?: boolean; once?: string; meek?: boolean } = {}) => {
     const b = barkState.current;
     const now = performance.now();
@@ -357,7 +368,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
     const id = ++b.id;
     b.until = now + 1700;
     b.next = now + 3800;
-    setBark({ id, who, text: pick(LINES[key]), tone: opts.meek ? 'meek' : 'shout' });
+    setBark({ id, who, text: pick(ownLines(who, key) ?? LINES[key]), tone: opts.meek ? 'meek' : 'shout' });
     setTimeout(() => setBark((cur) => (cur?.id === id ? null : cur)), 1700);
   }, []);
   const hero = useDevCharacter();
@@ -456,6 +467,9 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
     }
     return m;
   }, [layout]);
+  useEffect(() => {
+    slotsRef.current = slots;
+  }, [slots]);
   /** Where the chicken stands: a third of the way from the hero to the enemy line. */
   const chickenSlot: Slot | null = useMemo(() => {
     if (!layout) return null;
@@ -535,7 +549,6 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
 
     barkState.current.once.clear();
     barkState.current.next = 0;
-    const rigOf = (id: string) => useCombatStore.getState().fighters[id]?.rig ?? '';
     const isBoss = (id: string) => !!slots[id]?.rig.tantrums;
     const tierOf = (actionId?: string): AbilityRarity =>
       tierRef.current ? TIERS[tierRef.current]! : ((actionId && ABILITY_RARITY[actionId]) || 'common');
@@ -548,7 +561,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
       a.lowHp.value = low ? 1 : 0;
       if (!low) return;
       if (id === 'hero') say('hero', 'heroLow', 1, { once: 'heroLow', meek: true });
-      else if (isBoss(id)) say(id, 'bossLow', 1, { once: 'bossLow' });
+      else if (isBoss(id)) say(id, 'enemyLow', 1, { once: 'bossLow' });
     };
 
     let engagedWith: string | null = null; // the enemy the hero is standing in front of
@@ -618,8 +631,8 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
       switch (e.type) {
         case 'PHASE': {
           const a = A(e.sourceId);
-          if (a && rigOf(e.sourceId) === 'king_grubbert') {
-            a.crownToss.value = withTiming(1, { duration: 920 / sp() });
+          if (a && slots[e.sourceId]?.rig.phaseProp) {
+            a.propToss.value = withTiming(1, { duration: 920 / sp() });
           }
           break;
         }
@@ -805,7 +818,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
             if (e.sourceId === 'hero') {
               if (Math.random() < 0.55) say('hero', 'heroCrit', 0.8);
               else if (!isBoss(e.targetId) && e.targetId !== summonId)
-                say(e.targetId, rigOf(e.targetId) === 'goblin_intern' ? 'internOuch' : 'enemyOuch', 0.8);
+                say(e.targetId, 'enemyOuch', 0.8);
             }
           }
           break;
@@ -823,10 +836,11 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           }
           break;
         }
+        case 'FIZZLED':
         case 'INTERRUPTED': {
           const a = anims[e.sourceId];
           if (a) cancelAttack(a, sp());
-          if (e.kind === 'special' && slots[e.sourceId]?.rig.tantrums) camera.relax(cam, sp());
+          if ((e.type === 'FIZZLED' || e.kind === 'special') && slots[e.sourceId]?.rig.tantrums) camera.relax(cam, sp());
           break;
         }
         case 'STUNNED':
@@ -925,10 +939,9 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
           }
           if (slots[e.targetId]?.rig.tantrums) camera.relax(cam, sp());
           if (a) a.lowHp.value = 0;
-          if (isBoss(e.targetId)) say(e.targetId, 'bossDeath', 1, { force: true, meek: true });
+          if (isBoss(e.targetId)) say(e.targetId, 'enemyDeath', 1, { force: true, meek: true });
           else if (e.targetId !== 'hero') {
-            const intern = rigOf(e.targetId) === 'goblin_intern';
-            if (Math.random() < 0.6) say(e.targetId, intern ? 'internDeath' : 'enemyDeath', 1, { meek: true });
+            if (Math.random() < 0.6) say(e.targetId, 'enemyDeath', 1, { meek: true });
             else say('hero', 'heroKill', 0.6);
           }
           if (engagedWith === e.targetId) engagedWith = null;
@@ -943,7 +956,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
             } else if (outcomeNow === 'defeat') {
               const alive = Object.keys(anims).filter((id) => id !== 'hero' && (useCombatStore.getState().fighters[id]?.hp ?? 0) > 0);
               for (const id of alive) playVictory(anims[id]!);
-              if (alive[0]) say(alive[0], isBoss(alive[0]) ? 'bossWin' : 'enemyWin', 1, { force: true });
+              if (alive[0]) say(alive[0], 'enemyWin', 1, { force: true });
             }
             finish(outcomeNow);
           }, 900 / sp());
@@ -1056,7 +1069,7 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
             <SceneCanvas
               images={images}
               mine={mine}
-              cave={cave}
+              look={look}
               heroRig={heroRig}
               runId={runId}
               layout={layout}
@@ -1120,22 +1133,22 @@ function Battle({ images, mine, cave }: { images: Images | null; mine: SkImage |
                 const isTarget = targetId === s.id && aliveEnemies.length > 1 && f.hp > 0;
                 return (
                   <Follow key={`hud-${s.id}`} anim={anims[s.id]!} dy={top} passThrough>
-                    {s.rig.tantrums && f.hp > 0 && casts[s.id] && (
+                    {!!s.rig.barks?.charging && f.hp > 0 && casts[s.id] && (
                       <View style={{ position: 'absolute', ...bubbleAt }}>
                         <SpeechBubble
-                          text={TANTRUM_LINES[Math.floor(casts[s.id]!.start / 1000) % TANTRUM_LINES.length]!}
+                          text={s.rig.barks.charging[Math.floor(casts[s.id]!.start / 1000) % s.rig.barks.charging.length]!}
                           tail={boss ? 'right' : 'down'}
                         />
                       </View>
                     )}
-                    {bark?.who === s.id && !(s.rig.tantrums && (casts[s.id] || stunned[s.id])) && (
+                    {bark?.who === s.id && !((s.rig.barks?.charging && casts[s.id]) || (s.rig.barks?.stunned && stunned[s.id])) && (
                       <View key={bark.id} style={{ position: 'absolute', ...bubbleAt }}>
                         <SpeechBubble text={bark.text} tone={bark.tone} tail={boss ? 'right' : 'down'} />
                       </View>
                     )}
-                    {s.rig.tantrums && f.hp > 0 && stunned[s.id] && (
+                    {!!s.rig.barks?.stunned && f.hp > 0 && stunned[s.id] && (
                       <View style={{ position: 'absolute', ...bubbleAt }}>
-                        <SpeechBubble text="Who turned off the lights?!" tone="meek" tail={boss ? 'right' : 'down'} />
+                        <SpeechBubble text={s.rig.barks.stunned[0]!} tone="meek" tail={boss ? 'right' : 'down'} />
                       </View>
                     )}
                     {!boss && f.hp > 0 && (
@@ -1387,7 +1400,7 @@ type ShakeTransform = SharedValue<{ translateX: number }[] | ({ translateX: numb
 const SceneCanvas = memo(function SceneCanvas({
   images,
   mine,
-  cave,
+  look,
   heroRig,
   runId,
   layout,
@@ -1408,8 +1421,8 @@ const SceneCanvas = memo(function SceneCanvas({
 }: {
   images: Images | null;
   mine: SkImage | null;
-  /** The dungeon mine (lantern glow, dripping rock); off for a Tavern adventure's outdoor scene. */
-  cave: boolean;
+  /** The scene's live layers (lantern glow, dripping rock, fireflies). */
+  look: Omit<DungeonScene, 'image'>;
   /** The hero dressed in the current loadout. */
   heroRig: PuppetRig;
   runId: number;
@@ -1441,7 +1454,7 @@ const SceneCanvas = memo(function SceneCanvas({
       <ArtContext.Provider value={images}>
         <Group transform={camTransform}>
           <Group transform={shakeTransform as never}>
-            <CaveBackground mine={mine} lanterns={cave} width={w} height={h} groundY={layout.groundY} clock={clock} />
+            <CaveBackground mine={mine} lanterns={!!look.lanterns} fireflies={!!look.fireflies} width={w} height={h} groundY={layout.groundY} clock={clock} />
             {everyone.map((s) => (
               <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
             ))}
@@ -1476,7 +1489,7 @@ const SceneCanvas = memo(function SceneCanvas({
               pool={fxPool}
               use={{ elements: heroClass !== 'warrior', slashes: heroClass === 'warrior', quakes: !!layout.enemies.some((e) => e.rig.tantrums), rare: fancyFx }}
             />
-            {cave && <CaveForeground width={w} height={h} clock={clock} />}
+            {look.cave && <CaveForeground width={w} height={h} clock={clock} />}
           </Group>
         </Group>
       </ArtContext.Provider>

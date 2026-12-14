@@ -97,7 +97,7 @@ const GRUBBERT = pool(
 );
 
 /** The Abandoned Mine's pools (dungeons.ts): its own collection, levels 1–9 (docs/dungeon-spec.md §6). */
-export const MINE_POOLS = { common: MINE_COMMON, uncommon: MINE_UNCOMMON, shiftUncommon: SHIFT_UNCOMMON, rares: RARES, grubbert: GRUBBERT, crown: pool(['grubbert_crown', 1]) };
+export const MINE_POOLS = { common: MINE_COMMON, uncommon: MINE_UNCOMMON, shiftUncommon: SHIFT_UNCOMMON, rares: RARES, grubbert: GRUBBERT };
 
 // ─── Encounters ─────────────────────────────────────────────────────────────
 

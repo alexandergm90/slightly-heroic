@@ -299,6 +299,15 @@ function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | 
       return { text: `${name(e.targetId)} ${s.fighters[e.targetId]?.team === 'enemy' ? 'clocks off.' : 'wanders off.'}`, tone: 'normal' };
     case 'PHASE':
       return { text: e.name, tone: 'warn' };
+    case 'WARDED':
+      return {
+        text: e.effect === 'dispel' ? `${name(e.targetId)} is exempt: nothing is stripped.` : `${name(e.targetId)} is exempt: the ${e.effect} doesn't take.`,
+        tone: e.targetId === 'hero' ? 'good' : 'bad',
+      };
+    case 'FIZZLED':
+      return { text: `${name(e.sourceId)}: "${e.text}"`, tone: 'good' };
+    case 'STATUS_ENDED':
+      return e.reason === 'dispelled' ? { text: `${name(e.targetId)} loses ${STATUS_NAME[e.status] ?? e.status}.`, tone: e.targetId === 'hero' ? 'bad' : 'good' } : null;
     case 'STATUS_APPLIED': {
       const what: Record<string, string> = {
         burn: 'is on fire',
@@ -483,6 +492,21 @@ export const useCombatStore = create<CombatState>((set, get) => ({
   setPaused: (paused) => set({ paused }),
 }));
 
+/** The last strip shown (target@time), so one dispel shows one floater. */
+let lastStrip = '';
+
+/** Statuses by name, for the log. */
+const STATUS_NAME: Partial<Record<StatusId, string>> = {
+  evasive: 'Evasion',
+  barrier: 'their barrier',
+  empowered: 'their extra damage',
+  hasted: 'their extra speed',
+  fortified: 'their toughness',
+  focused: 'their focus',
+  lifesteal: 'their lifesteal',
+  grudge: 'their grudge',
+};
+
 function applyState(e: CombatEvent) {
   useCombatStore.setState((s) => {
       const hpUpdate = (id: string, hp: number) => ({ fighters: { ...s.fighters, [id]: { ...s.fighters[id]!, hp } } });
@@ -502,6 +526,8 @@ function applyState(e: CombatEvent) {
             if (e.damage > 0 || (!e.absorbed && e.kind !== 'ability')) out.push(floater(e.targetId, `-${e.damage}${e.critical ? '!' : ''}`, kind));
           }
           if (e.absorbed) out.push(floater(e.targetId, `(${e.absorbed})`, 'status'));
+          // A many-hit special names each hit ("Road tax", "Processing fee"…).
+          if (e.label) out.push(floater(e.targetId, e.label, 'info'));
           const casts = { ...s.casts };
           if (e.kind === 'special') delete casts[e.sourceId];
           return { ...hpUpdate(e.targetId, e.targetHp), casts, floaters: addFloaters(s.floaters, out) };
@@ -547,7 +573,17 @@ function applyState(e: CombatEvent) {
         case 'STATUS_ENDED': {
           const mine = { ...s.statuses[e.targetId] };
           delete mine[e.status];
-          return { statuses: { ...s.statuses, [e.targetId]: mine } };
+          // Several buffs stripped at once say so once.
+          const stripped = e.reason === 'dispelled' && lastStrip !== `${e.targetId}@${e.timestamp}`;
+          if (stripped) lastStrip = `${e.targetId}@${e.timestamp}`;
+          return { statuses: { ...s.statuses, [e.targetId]: mine }, ...(stripped ? { floaters: addFloaters(s.floaters, [floater(e.targetId, 'STRIPPED', 'warn')]) } : {}) };
+        }
+        case 'WARDED':
+          return { floaters: addFloaters(s.floaters, [floater(e.targetId, 'EXEMPT', 'info')]) };
+        case 'FIZZLED': {
+          const casts = { ...s.casts };
+          delete casts[e.sourceId];
+          return { casts, floaters: addFloaters(s.floaters, [floater(e.sourceId, e.text, 'info')]) };
         }
         case 'SUMMONED': {
           const c = e.summon;

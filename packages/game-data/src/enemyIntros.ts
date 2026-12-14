@@ -34,6 +34,14 @@ export const ENEMY_INTROS: Record<EnemyKey, EnemyIntro> = {
     line: 'Was told to "light it up". Took it literally.',
     tip: 'Throws a Short Fuse that sets you on fire. Stun it while it lights one.',
   },
+  darkwood_wolf: {
+    line: 'Two wolves, one path, and you.',
+    tip: 'Kill them fast. Area attacks love a pack, and their critical bites make you bleed.',
+  },
+  wild_boar: {
+    line: "Somebody else found the truffles first. It hasn't forgiven anyone.",
+    tip: 'Winds up a Charge that stuns you. Stun it, dodge it, or brace for it.',
+  },
   giant_rat: {
     line: 'Bigger than a rat should be. Hungrier, too.',
     tip: 'Winds up a Cheese Frenzy. A stun during the wind-up cancels it.',

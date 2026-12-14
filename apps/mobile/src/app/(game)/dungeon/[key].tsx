@@ -134,6 +134,7 @@ export default function DungeonScreen() {
             {here.event && roomDef ? <EventPanel room={roomDef} event={here.event} hero={hero} busy={busy} onChoose={(c) => void choose(c)} onFight={fight} /> : undefined}
           </EncounterCard>
           {here.buffs.length > 0 && <Text style={styles.buffs}>✨ {here.buffs.map((b) => `${b.label} (${b.summary})`).join(' · ')}</Text>}
+          {here.flags.length > 0 && <Text style={styles.buffs}>📜 {here.flags.map((f) => f.label).join(' · ')}</Text>}
           {hint && (
             <Panel>
               <Text style={styles.hint}>

@@ -302,15 +302,16 @@ function SupportingArm({ rig, arm, wrist }: {
   return <Group origin={vec(rear.x, rear.y)} transform={pose}><BodyArt part={rig.armBack} /></Group>;
 }
 
-function RoyalCrown({ anim, rig, transform }: {
+/** Headgear that's thrown off when the fight changes phase (Grubbert's crown): `rig.phaseProp`. */
+function PhaseProp({ anim, rig, transform }: {
   anim: PuppetAnim;
   rig: PuppetRig;
   transform: React.ComponentProps<typeof Group>['transform'];
 }) {
-  const worn = useDerivedValue(() => Number(anim.crownToss.value === 0));
-  const flying = useDerivedValue(() => Number(anim.crownToss.value > 0 && anim.crownToss.value < 1));
+  const worn = useDerivedValue(() => Number(anim.propToss.value === 0));
+  const flying = useDerivedValue(() => Number(anim.propToss.value > 0 && anim.propToss.value < 1));
   const flight = useDerivedValue(() => {
-    const t = anim.crownToss.value;
+    const t = anim.propToss.value;
     return [
       { translateX: -66 * t },
       { translateY: -110 - 46 * Math.sin(t * Math.PI) + 108 * t * t },
@@ -324,7 +325,7 @@ function RoyalCrown({ anim, rig, transform }: {
         <Shapes shapes={rig.headgear} />
       </Group>
       <Group opacity={flying} transform={flight}>
-        <Sprite id="characters/king_grubbert/crown_toss" tint={null} />
+        <Sprite id={rig.phaseProp!} tint={null} />
       </Group>
     </>
   );
@@ -563,8 +564,8 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusF
                   <Shapes shapes={rig.deadEyes} />
                 </Group>
                 <HairLayer rig={rig} which="hairFront" />
-                {rig.tantrums && rig.fallback ? (
-                  <RoyalCrown anim={anim} rig={rig} transform={headgear} />
+                {rig.phaseProp ? (
+                  <PhaseProp anim={anim} rig={rig} transform={headgear} />
                 ) : rig.headgear && (
                   <Group origin={vec(0, -110)} transform={headgear}>
                     <Shapes shapes={rig.headgear} />

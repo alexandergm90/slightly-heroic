@@ -106,6 +106,17 @@ describe.each(playable.map((d) => [d.key, d] as const))('%s', (_key, d) => {
   describe('loot', () => {
     const collection = dungeonCollection(d);
 
+    it('every source tag names an enemy or a room of this dungeon, and only tags collectibles', () => {
+      const rooms = roomsOf(d);
+      for (const [item, tags] of Object.entries(d.loot?.sources ?? {})) {
+        expect(collection, `${item} is tagged but never rolled`).toContain(item);
+        for (const t of tags) {
+          const ok = t.startsWith('room:') ? rooms.some((r) => `room:${r.id}` === t) : rooms.some((r) => r.enemies.some((e) => `enemy:${e.key}` === t));
+          expect(ok, `${item}: ${t}`).toBe(true);
+        }
+      }
+    });
+
     it('every collectible exists and has a source', () => {
       for (const id of collection) {
         expect(ITEMS[id], id).toBeDefined();

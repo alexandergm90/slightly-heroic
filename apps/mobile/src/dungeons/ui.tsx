@@ -19,8 +19,26 @@ import { dungeonIcons } from './icons';
 
 const MINE_ART = require('../../assets/art/mine.webp');
 
+/**
+ * Where a dungeon's fights happen: the painted scene (1650×1100, empty, the fighters are drawn
+ * separately) and its live layers. A dungeon without one fights in the mine until its art lands.
+ */
+export interface DungeonScene {
+  image: ImageSourcePropType;
+  /** Lantern glow over the painted lanterns. */
+  lanterns?: boolean;
+  /** Dripping rock and dust in front of the fighters. */
+  cave?: boolean;
+  /** Fireflies drifting through the scene. */
+  fireflies?: boolean;
+}
+export const DUNGEON_SCENES: Record<string, DungeonScene> = {
+  abandoned_mine: { image: MINE_ART, lanterns: true, cave: true },
+};
+export const FALLBACK_SCENE = DUNGEON_SCENES.abandoned_mine!;
+
 /** Empty scenery for encounters, where enemies are drawn separately. */
-export const DUNGEON_ART: Record<string, ImageSourcePropType> = { abandoned_mine: MINE_ART };
+export const DUNGEON_ART: Record<string, ImageSourcePropType> = Object.fromEntries(Object.entries(DUNGEON_SCENES).map(([k, v]) => [k, v.image]));
 export const DUNGEON_BANNERS: Record<string, { card: ImageSourcePropType; header: ImageSourcePropType }> = {
   abandoned_mine: {
     card: require('../../assets/art/dungeons/abandoned_mine_card.webp'),

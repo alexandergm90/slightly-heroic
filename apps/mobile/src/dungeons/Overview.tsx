@@ -367,7 +367,7 @@ export function LootPick({
   itemId: string;
   onClose: () => void;
 }) {
-  if (!card.loot.found.includes(itemId) || !hero) return <Undiscovered def={def} itemId={itemId} onClose={onClose} />;
+  if (!card.loot.found.includes(itemId) || !hero) return <Undiscovered def={def} card={card} itemId={itemId} onClose={onClose} />;
   return (
     <ItemSheet
       owned={{ id: `preview:${itemId}`, itemId, equippedSlot: null, isNew: false, acquiredAt: '' }}
@@ -375,7 +375,7 @@ export function LootPick({
       readOnly
       onClose={onClose}
       insets={insets}
-      extra={<Sources def={def} itemId={itemId} count={card.loot.counts[itemId] ?? 0} owned={(items ?? []).filter((i) => i.itemId === itemId).length} />}
+      extra={<Sources def={def} card={card} itemId={itemId} count={card.loot.counts[itemId] ?? 0} owned={(items ?? []).filter((i) => i.itemId === itemId).length} />}
     />
   );
 }
@@ -383,8 +383,15 @@ export function LootPick({
 const pct = (n: number) => (n >= 0.995 ? '100%' : n >= 0.1 ? `${Math.round(n * 100)}%` : n >= 0.01 ? `${(n * 100).toFixed(1)}%` : `${(n * 100).toFixed(2)}%`);
 
 /** Where an item drops, and how often you've found it. */
-function Sources({ def, itemId, count, owned }: { def: DungeonDef; itemId: string; count: number; owned: number }) {
+/** Where an item drops; the boss's legendary at this hero's own chance (bad-luck protection). */
+function sourcesFor(def: DungeonDef, card: DungeonCardDto, itemId: string) {
   const sources = lootSources(def, itemId);
+  if (card.legendary?.item !== itemId) return sources;
+  return sources.map((s) => (s.label === def.bossName ? { ...s, label: `${s.label} (your next kill)`, chance: card.legendary!.chance } : s));
+}
+
+function Sources({ def, card, itemId, count, owned }: { def: DungeonDef; card: DungeonCardDto; itemId: string; count: number; owned: number }) {
+  const sources = sourcesFor(def, card, itemId);
   return (
     <View style={styles.sources}>
       <Text style={styles.sourcesTitle}>Drops in {def.name}</Text>
@@ -402,10 +409,10 @@ function Sources({ def, itemId, count, owned }: { def: DungeonDef; itemId: strin
 }
 
 /** An item not found yet: its rarity, slot and where it drops, but not what it is. */
-function Undiscovered({ def, itemId, onClose }: { def: DungeonDef; itemId: string; onClose: () => void }) {
+function Undiscovered({ def, card, itemId, onClose }: { def: DungeonDef; card: DungeonCardDto; itemId: string; onClose: () => void }) {
   const item = ITEMS[itemId]!;
   const rarity = RARITY_INFO[item.rarity];
-  const sources = lootSources(def, itemId);
+  const sources = sourcesFor(def, card, itemId);
   const best = sources[0];
   return (
     <Pressable style={styles.dim} onPress={onClose} accessibilityLabel="Close">

@@ -5,7 +5,14 @@ import { svgPath } from './paths';
 type Scene = { width: number; height: number; clock: SharedValue<number> };
 
 /** The painted scene behind a fight: the mine, or a Tavern adventure's arrival scene (same format). */
-export function CaveBackground({ width, height, clock, mine, lanterns = true }: Scene & { groundY: number; mine: SkImage | null; lanterns?: boolean }) {
+export function CaveBackground({
+  width,
+  height,
+  clock,
+  mine,
+  lanterns = true,
+  fireflies = false,
+}: Scene & { groundY: number; mine: SkImage | null; lanterns?: boolean; fireflies?: boolean }) {
   // Preserve the painted floor line on wide screens. Centre-crop the side galleries on phones.
   const h = height + 12;
   const w = Math.max(width + 24, Math.min(h * 1.65, width * 1.57));
@@ -27,6 +34,26 @@ export function CaveBackground({ width, height, clock, mine, lanterns = true }: 
         [0.288, 0.716].map((u) => (
           <Lantern key={u} x={x + w * u} y={h * 0.318 - 6} radius={h * 0.16} clock={clock} />
         ))}
+      {fireflies && Array.from({ length: 14 }, (_, i) => <Firefly key={i} i={i} width={width} height={height} clock={clock} />)}
+    </Group>
+  );
+}
+
+/** A firefly: wanders slowly through the upper two-thirds and pulses on and off. */
+function Firefly({ i, width, height, clock }: Scene & { i: number }) {
+  const x = width * (0.06 + ((i * 0.377) % 0.88));
+  const y = height * (0.12 + ((i * 0.291) % 0.55));
+  const transform = useDerivedValue(() => [
+    { translateX: 26 * Math.sin(clock.value / (2600 + i * 170) + i) },
+    { translateY: 16 * Math.cos(clock.value / (2100 + i * 130) + i * 2) },
+  ]);
+  const glow = useDerivedValue(() => Math.max(0, Math.sin(clock.value / (700 + i * 60) + i * 1.7)) ** 2);
+  return (
+    <Group transform={transform} opacity={glow} blendMode="plus">
+      <Circle cx={x} cy={y} r={7}>
+        <RadialGradient c={vec(x, y)} r={7} colors={['#e9ff8acc', '#b8f04a44', '#8fd02a00']} />
+      </Circle>
+      <Circle cx={x} cy={y} r={1.4} color="#f7ffd0" />
     </Group>
   );
 }

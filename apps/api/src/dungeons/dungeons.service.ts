@@ -8,6 +8,7 @@ import {
   DUNGEON_RUN,
   buffRef,
   keepsRef,
+  legendaryChance,
   buffSummary,
   buffTemporary,
   canUse,
@@ -289,6 +290,12 @@ export class DungeonsService {
 
   // ─── Internals ─────────────────────────────────────────────────────────────
 
+  /** Boss kills without each dungeon's legendary. */
+  private async pityOf(tx: Tx, characterId: string): Promise<Record<string, number>> {
+    const c = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { legendaryPity: true } });
+    return pityRecord(c.legendaryPity);
+  }
+
   /** Pay a cleared room, record new finds, and move the run on (or finish it). */
   private async clearRoom(
     tx: Tx,
@@ -303,7 +310,12 @@ export class DungeonsService {
     const today = tavernDay(this.now());
     const isBoss = dungeonRoom(def, roomId)!.kind === 'boss';
     const chestOpened = isBoss && (await tx.dungeonRun.count({ where: { characterId: run.characterId, dungeon: def.key, chestDay: today } })) > 0;
-    const rewards = roomRewards(def, roomId, run.intro, seed, hero, isBoss && !chestOpened, extra);
+    const pity = isBoss ? await this.pityOf(tx, run.characterId) : {};
+    const rewards = roomRewards(def, roomId, run.intro, seed, { ...hero, legendaryMissed: pity[def.key] ?? 0 }, isBoss && !chestOpened, extra);
+    if (rewards.legendary !== undefined) {
+      const legendaryPity = { ...pity, [def.key]: rewards.legendary ? 0 : (pity[def.key] ?? 0) + 1 };
+      await tx.character.update({ where: { id: run.characterId }, data: { legendaryPity } });
+    }
     const items = await grantRewards(tx, run.characterId, rewards, source, this.now());
 
     // Every find is recorded (repeats too): the collection counts how often each item turned up.
@@ -472,6 +484,13 @@ export class DungeonsService {
         total: collection.length,
         counts: Object.fromEntries(collection.map((id) => [id, hero.dungeonLoot.filter((x) => x === id).length]).filter(([, n]) => (n as number) > 0)),
       },
+      legendary: d.loot?.legendary ? { item: d.loot.legendary, chance: legendaryChance(pityRecord(hero.legendaryPity)[d.key] ?? 0) } : null,
     };
   }
+}
+
+/** A stored pity record, whatever shape the JSON is in. */
+function pityRecord(v: unknown): Record<string, number> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number'));
 }

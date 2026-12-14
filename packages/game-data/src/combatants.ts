@@ -861,6 +861,39 @@ export const ENEMIES = {
       status: { id: 'burn', durationMs: 4000, tickPercent: 0.25 },
     },
   },
+  // The Darkwood Forest (docs/darkwood-spec.md §2). Four-legged rigs, prototyped in plain shapes.
+  darkwood_wolf: {
+    key: 'darkwood_wolf',
+    rig: 'darkwood_wolf',
+    name: 'Darkwood Wolf',
+    maxHp: 120,
+    damageMin: 5,
+    damageMax: 8,
+    attackIntervalMs: 1400,
+    critChance: 0.12,
+    dodgeChance: 0.08,
+    // Go for the Ankles: its critical bites leave you bleeding.
+    passives: [{ id: 'go_for_the_ankles', name: 'Go for the Ankles', onCritApply: { id: 'bleed', durationMs: 4000, tickPercent: 0.3 } }],
+  },
+  wild_boar: {
+    key: 'wild_boar',
+    rig: 'wild_boar',
+    name: 'Wild Boar',
+    maxHp: 250,
+    damageMin: 9,
+    damageMax: 13,
+    attackIntervalMs: 2700,
+    damageReduction: 0.1,
+    special: {
+      id: 'boar_charge',
+      name: 'Charge',
+      chargeMs: 2600,
+      cooldownMs: 10000,
+      firstAtMs: 4000,
+      damageMultiplier: 2.2,
+      stunMs: 1000,
+    },
+  },
   // Tavern adventures (sewers and farms).
   giant_rat: {
     key: 'giant_rat',
@@ -957,6 +990,15 @@ export const SCENARIOS: Scenario[] = [
       { key: 'goblin_brute', id: 'guard_1' },
       { key: 'goblin_archer', id: 'archer_1' },
       { key: 'goblin_archer', id: 'archer_2' },
+    ],
+  },
+  {
+    key: 'forest',
+    label: 'Forest',
+    description: 'Something in the Bushes: a Wild Boar and a Darkwood Wolf (the four-legged prototype).',
+    enemies: [
+      { key: 'wild_boar', id: 'boar_1' },
+      { key: 'darkwood_wolf', id: 'wolf_1' },
     ],
   },
   {

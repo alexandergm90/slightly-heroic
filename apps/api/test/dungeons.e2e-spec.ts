@@ -223,4 +223,18 @@ describe('Dungeons (e2e)', () => {
     expect(d.dungeons[0]!.chestReady).toBe(true);
     expect(d.keys.value).toBe(3);
   });
+
+  it('the legendary: bad-luck protection makes the 100th kill certain, then starts again', async () => {
+    expect(d.dungeons[0]!.legendary).toEqual({ item: 'grubbert_crown', chance: 0.02 });
+    await prisma.character.update({ where: { id: heroId }, data: { legendaryPity: { [MINE]: 99 } } });
+    d = await dungeons.view(accountId, heroId);
+    expect(d.dungeons[0]!.legendary!.chance).toBe(1);
+    await dungeons.enter(accountId, heroId, { dungeon: MINE });
+    await setRoom(0, 'grubbert');
+    const { result } = await fight('win');
+    expect(result.rewards!.items.map((i) => i.itemId)).toEqual(expect.arrayContaining(['grubbert_crown']));
+    const hero = await prisma.character.findUniqueOrThrow({ where: { id: heroId } });
+    expect(hero.legendaryPity).toEqual({ [MINE]: 0 });
+    expect(result.dungeons.dungeons[0]!.legendary!.chance).toBe(0.02);
+  });
 });

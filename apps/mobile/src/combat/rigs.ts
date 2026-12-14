@@ -116,7 +116,23 @@ export interface PuppetRig {
   rearGrip?: { x: number; y: number };
   /** Charges specials as a stomping royal tantrum; the crown slips over the eyes when stunned. */
   tantrums?: boolean;
+  /** Thrown off (in place of the headgear) when its fight changes phase: Grubbert's crown. */
+  phaseProp?: PartId;
+  /** Its own lines, in place of the generic enemy barks. */
+  barks?: Barks;
 }
+
+/** What an enemy says: when hurt, beaten, low, winning, charging a special, and stunned mid-charge. */
+export interface Barks {
+  ouch?: string[];
+  death?: string[];
+  low?: string[];
+  win?: string[];
+  charging?: string[];
+  stunned?: string[];
+}
+
+const withBarks = (barks: Barks, rig: PuppetRig): PuppetRig => ({ ...rig, barks });
 
 const OUTLINE = '#2b1d14';
 export const OUTLINE_COLOR = OUTLINE;
@@ -467,11 +483,15 @@ export const GOBLIN_ARCHER_RIG = illustrated(ARCHER_BASE, 'goblin', {
   outfit: 'characters/goblin_archer/outfit',
   skin: [0.8, 1, 1.15],
 });
-export const GOBLIN_INTERN_RIG = illustrated(INTERN_BASE, 'goblin', {
+const INTERN_BARKS: Barks = {
+  ouch: ['Is this in my contract?!', "I'm just the intern!"],
+  death: ['My internship!', 'Do I still get the reference letter?'],
+};
+export const GOBLIN_INTERN_RIG: PuppetRig = withBarks(INTERN_BARKS, illustrated(INTERN_BASE, 'goblin', {
   weapon: 'items/coffee_mug',
   outfit: 'characters/goblin_intern/outfit',
   skin: [1, 1.09, 1.2],
-});
+}));
 // The rear fist is centred on (32, -48), the front grip on (-6, -41).
 function carried(part: PartId): Shape[] {
   return [
@@ -511,7 +531,127 @@ const crownedKing = illustrated(KING_BASE, 'goblin', {
 export const KING_GRUBBERT_RIG: PuppetRig = {
   ...crownedKing,
   head: { ...crownedKing.head, shapes: [{ kind: 'image', part: 'characters/king_grubbert/head_bald' }] },
+  phaseProp: 'characters/king_grubbert/crown_toss',
+  barks: {
+    low: ['My royal knees!', 'Guards! GUARDS?!', 'This is treason!'],
+    death: ['This is... inconvenient.'],
+    win: ['Long live ME!'],
+    charging: ['I AM THE KING!', 'BOW, PEASANT!', 'ROYAL DECREE: OW!', 'MY CAVE! MY RULES!'],
+    stunned: ['Who turned off the lights?!'],
+  },
 };
+
+// ─── Four-legged rigs (prototype) ───────────────────────────────────────────
+//
+// docs/darkwood-spec.md §8.3: wolves and boars on the shared skeleton, in plain shapes, to settle
+// the joints before art is ordered. The body is the torso, level; the hind legs are the legs and
+// the front legs are the arms (so a melee swing is a paw strike and a lunge); the tail is the cape
+// layer; the head hangs forward off the shoulders. The animation contract is the humanoids'.
+
+interface QuadrupedOptions {
+  fur: string;
+  dark: string;
+  belly: string;
+  /** Body length and height. */
+  length: number;
+  depth: number;
+  /** Hip-to-ground. */
+  leg: number;
+  idlePhase: number;
+  scale?: number;
+  head: Shape[];
+  tail: Shape[];
+  /** Over the body: a ruff, bristles, a saddle of fur. */
+  extra?: Shape[];
+  eye: { x: number; y: number };
+}
+
+function quadruped(o: QuadrupedOptions): PuppetRig {
+  const hip = -o.leg;
+  const back = hip - o.depth * 0.55;
+  const rear = -o.length * 0.42;
+  const front = o.length * 0.36;
+  const limb = (x: number, color: string, w: number): Shape[] => [
+    { kind: 'rect', x: x - w / 2, y: hip - 4, w, h: o.leg + 1, r: w / 2.5, color },
+    { kind: 'oval', x: x - w / 2 - 1, y: -6, w: w + 6, h: 7, color },
+  ];
+  return {
+    scale: o.scale ?? 1,
+    height: -back + o.depth * 0.9,
+    idlePhase: o.idlePhase,
+    cape: o.tail,
+    legBack: { pivot: { x: rear - 5, y: hip }, shapes: limb(rear - 5, o.dark, 8) },
+    legFront: { pivot: { x: rear + 3, y: hip }, shapes: limb(rear + 3, o.fur, 9) },
+    torso: {
+      pivot: { x: 0, y: hip },
+      shapes: [
+        { kind: 'oval', x: -o.length / 2, y: back, w: o.length, h: o.depth, color: o.fur },
+        { kind: 'oval', x: -o.length * 0.3, y: back + o.depth * 0.55, w: o.length * 0.6, h: o.depth * 0.45, color: o.belly, outline: false },
+        ...(o.extra ?? []),
+      ],
+    },
+    armBack: { pivot: { x: front - 4, y: hip - 2 }, shapes: limb(front - 4, o.dark, 8) },
+    armFront: { pivot: { x: front + 4, y: hip - 2 }, shapes: limb(front + 4, o.fur, 9) },
+    head: { pivot: { x: o.length * 0.42, y: back + o.depth * 0.3 }, shapes: o.head },
+    eyes: [
+      { kind: 'oval', x: o.eye.x - 3.5, y: o.eye.y - 2.5, w: 7, h: 5, color: '#fff2b0' },
+      { kind: 'circle', cx: o.eye.x + 1, cy: o.eye.y, r: 1.6, color: '#1a1a1a', outline: false },
+    ],
+    deadEyes: deadX(o.eye.x, o.eye.y, 3),
+    eyeCenter: o.eye,
+  };
+}
+
+/** Darkwood Wolf: lean, grey, ears up, a tail that has opinions. */
+export const DARKWOOD_WOLF_RIG: PuppetRig = quadruped({
+  fur: '#6d7380',
+  dark: '#4a4f5a',
+  belly: '#a3a9b4',
+  length: 64,
+  depth: 24,
+  leg: 24,
+  idlePhase: 0.9,
+  eye: { x: 40, y: -55 },
+  tail: [{ kind: 'path', d: 'M-28 -40 Q-48 -46 -54 -62 Q-44 -52 -26 -48 Z', color: '#5b606b' }],
+  extra: [{ kind: 'path', d: 'M12 -38 Q24 -42 30 -30 Q24 -20 10 -22 Z', color: '#868c98', outline: false }], // the ruff
+  head: [
+    { kind: 'path', d: 'M28 -62 L31 -76 L37 -63 Z', color: '#4a4f5a' }, // far ear
+    { kind: 'oval', x: 24, y: -66, w: 24, h: 20, color: '#6d7380' },
+    { kind: 'path', d: 'M34 -66 L38 -80 L43 -64 Z', color: '#6d7380' }, // near ear
+    { kind: 'path', d: 'M44 -58 L62 -53 Q64 -48 58 -47 L44 -47 Z', color: '#6d7380' }, // snout
+    { kind: 'circle', cx: 61, cy: -52, r: 2.6, color: '#1e1e24' }, // nose
+    { kind: 'path', d: 'M46 -47 L58 -47', color: OUTLINE, stroke: 1.6 },
+    { kind: 'path', d: 'M50 -47 L51.5 -43.5 L53 -47 Z', color: '#f5f0dc', outline: false }, // fang
+    { kind: 'path', d: 'M35 -61 L45 -59', color: OUTLINE, stroke: 2 }, // the scowl
+  ],
+});
+
+/** Wild Boar: a barrel with legs, bristles and tusks, and no reverse gear. */
+export const WILD_BOAR_RIG: PuppetRig = quadruped({
+  fur: '#7a5236',
+  dark: '#583a25',
+  belly: '#9a6f4f',
+  length: 74,
+  depth: 34,
+  leg: 18,
+  idlePhase: 2.3,
+  scale: 1.05,
+  eye: { x: 42, y: -41 },
+  tail: [{ kind: 'path', d: 'M-36 -34 Q-46 -36 -44 -28 Q-40 -32 -36 -30 Z', color: '#583a25' }],
+  extra: [
+    // Bristles down the spine.
+    { kind: 'path', d: 'M-22 -34 L-18 -43 L-13 -35 L-9 -45 L-4 -36 L0 -46 L4 -36 L9 -45 L13 -35 L18 -43 L22 -33 Z', color: '#3e2818' },
+  ],
+  head: [
+    { kind: 'path', d: 'M30 -49 L33 -59 L39 -49 Z', color: '#583a25' }, // ear
+    { kind: 'path', d: 'M24 -51 Q46 -55 56 -41 L60 -33 Q50 -25 28 -24 Z', color: '#7a5236' }, // head
+    { kind: 'oval', x: 54, y: -39, w: 10, h: 11, color: '#c48a72' }, // snout
+    { kind: 'circle', cx: 58, cy: -34, r: 1.3, color: '#3a1a1a', outline: false },
+    { kind: 'circle', cx: 61, cy: -34, r: 1.3, color: '#3a1a1a', outline: false },
+    { kind: 'path', d: 'M50 -29 Q58 -33 57 -43 Q55 -33 49 -31 Z', color: '#f5efd8' }, // tusk
+    { kind: 'path', d: 'M37 -46 L47 -43', color: OUTLINE, stroke: 2.2 }, // the glare
+  ],
+});
 
 /** Rats: goblin joints, their own art, a tail behind (as the cape layer). The prop is painted into armBack. */
 const ratBase = (skin: string, dark: string, idlePhase: number, tail: PartId): PuppetRig => ({
@@ -564,6 +704,8 @@ export const RIGS: Record<string, PuppetRig> = {
   goblin_archer: GOBLIN_ARCHER_RIG,
   goblin_intern: GOBLIN_INTERN_RIG,
   king_grubbert: KING_GRUBBERT_RIG,
+  darkwood_wolf: DARKWOOD_WOLF_RIG,
+  wild_boar: WILD_BOAR_RIG,
   giant_rat: GIANT_RAT_RIG,
   sewer_rat: SEWER_RAT_RIG,
 };

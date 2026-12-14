@@ -375,6 +375,8 @@ export interface DungeonCardDto {
   chestReady: boolean;
   /** The loot collection: items found here at least once, of all it can drop, and how often each was found. */
   loot: { found: string[]; total: number; counts: Record<string, number> };
+  /** The boss's legendary and its chance on this hero's next boss kill (bad-luck protection), if it has one. */
+  legendary: { item: string; chance: number } | null;
 }
 
 export interface DungeonRoomDto {
