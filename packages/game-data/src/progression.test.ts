@@ -314,8 +314,7 @@ describe('the Abandoned Mine', () => {
   /**
    * dungeon-spec §3, measured on the player population (balance.ts: poor, average and optimised gear
    * on auto): about 10% at level 4, half at 6, 90% at 8. Classes are compared in levels: the level
-   * each reaches half and 90% clear chance, within 1.5 levels of the others. Held where it is: 84%
-   * at 8 (target 90%).
+   * each reaches half and 90% clear chance, within 1.5 levels of the others.
    */
   it('full-run clear chance climbs with level along the target curve, fairly between classes', () => {
     const levels = [4, 6, 8, 10];
@@ -323,7 +322,8 @@ describe('the Abandoned Mine', () => {
     expect(avg(rates[0]!)).toBeLessThanOrEqual(0.1);
     expect(avg(rates[1]!)).toBeGreaterThan(0.4);
     expect(avg(rates[1]!)).toBeLessThan(0.6);
-    expect(avg(rates[2]!)).toBeGreaterThanOrEqual(0.8);
+    expect(avg(rates[2]!)).toBeGreaterThanOrEqual(0.85);
+    expect(avg(rates[2]!)).toBeLessThanOrEqual(0.95);
     expect(avg(rates[3]!)).toBeGreaterThanOrEqual(0.98);
     expect(levelRange(levels, rates, 0.5)).toBeLessThanOrEqual(1.5);
     expect(levelRange(levels, rates, 0.9)).toBeLessThanOrEqual(1.5);

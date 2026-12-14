@@ -181,6 +181,8 @@ export const DRAWN_SLOTS: readonly EquipSlot[] = ['head', 'chest', 'feet', 'main
  * "Worn art"). Remove an id when its art lands and its `visual` points at it.
  */
 export const WORN_STAND_INS: ReadonlySet<string> = new Set([
+  // The Mine's level-5 weapons (darkwood-spec §11), until they're painted.
+  'shovel_of_reasonable_force', 'lockpick_mostly_a_knife', 'candle_on_a_stick', 'rat_gut_shortbow',
   // The Darkwood's gear, until its worn art is painted (docs/darkwood-spec.md §10).
   'bandits_bandana', 'moth_eaten_wolf_pelt', 'muddy_hunting_boots', 'foragers_hatchet', 'boar_tusk_buckler', 'spare_dagger_not_yours',
   'leather_brigandine', 'mushroom_cap_hood', 'woodcutters_axe', 'bandits_shiv', 'staff_of_overgrowth', 'crossbow_of_making_a_point',
@@ -522,6 +524,24 @@ export const ITEM_LIST: Def[] = [
   {
     id: 'unlit_dynamite_wand', name: 'Unlit Dynamite (as a Wand)', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: Z, visual: 'unlit_dynamite_wand',
     description: 'Please do not light the wand.', weapon: { min: 17, max: 23 }, attributes: { int: 1 },
+  },
+  // Level 5: one weapon per class between the level-3 and level-6 ones, so a hero who falls behind on
+  // gear isn't left holding a level-3 weapon at the boss (darkwood-spec §11).
+  {
+    id: 'shovel_of_reasonable_force', name: 'Shovel of Reasonable Force', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: W, visual: 'pickaxe_of_mild_industry',
+    description: 'Digs holes. Also fills them, with goblins.', weapon: { min: 16, max: 22 }, attributes: { str: 1 },
+  },
+  {
+    id: 'lockpick_mostly_a_knife', name: 'Lockpick (Mostly a Knife)', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: R, visual: 'rusty_dagger',
+    description: 'Opens locks. And goblins. Mostly goblins.', weapon: { min: 10, max: 14 }, stats: { critChance: 0.02 },
+  },
+  {
+    id: 'candle_on_a_stick', name: 'Candle on a Stick', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: Z, visual: 'unlit_dynamite_wand',
+    description: 'Technically a light source. Technically a staff.', weapon: { min: 15, max: 21 }, attributes: { int: 1 },
+  },
+  {
+    id: 'rat_gut_shortbow', name: 'Rat-Gut Shortbow', slot: 'mainHand', rarity: 'uncommon', level: 5, classes: G, visual: 'worn_bow',
+    description: 'The string is a rat. Was a rat. Do not ask the rat.', weapon: { min: 14, max: 20 }, attributes: { dex: 1 },
   },
   // Rares, levels 7–9
   {

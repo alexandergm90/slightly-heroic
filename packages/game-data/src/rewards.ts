@@ -66,6 +66,10 @@ const SHIFT_UNCOMMON = pool(
   ['fuse_snipper', 4],
   ['sling_of_questionable_aim', 4],
   ['unlit_dynamite_wand', 4],
+  ['shovel_of_reasonable_force', 4],
+  ['lockpick_mostly_a_knife', 4],
+  ['candle_on_a_stick', 4],
+  ['rat_gut_shortbow', 4],
 );
 const RARES = pool(
   ['goblin_supervisor_helmet', 5],

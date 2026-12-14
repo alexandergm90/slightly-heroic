@@ -399,7 +399,11 @@ Growing with level is what lets new gear replace old: a rarity step is now worth
 | half clear | 15.9 | 15.5 | 16.5 | 15.1 | 1.4 |
 | 90% clear | 17.9 | 18.9 | 17.7 | 17.5 | 1.5 |
 
-**Met: every average, and every class within 1.5 levels of the others.** The Mine on the same measure: 0% at 4, 48% at 6, 84% at 8 (target 90%), 100% at 10; half clear within 1.4 levels between classes, 90% within 1.3. `progression.test.ts` holds both.
+**Met: every average, and every class within 1.5 levels of the others.** `progression.test.ts` holds both dungeons to their targets.
+
+**The Mine's level-5 weapons.** The Mine cleared 84% at its recommended level 8 (target 90%), and the losses were almost all poorly geared heroes at Grubbert (Warrior 20%, Rogue 48%, Wizard 0%, Ranger 57%; average gear 95–100%). Weakening Grubbert or his guards moved level 6 with level 8, so it couldn't fix the curve. The cause was the weapon ladder: the Mine's weapons came at levels 1, 3, 6 and 8, and weapon damage grows with level, so a weapon three levels behind costs about 40% of the damage at level 8 but 13% at 18. One uncommon weapon per class at level 5 fills the gap: the Shovel of Reasonable Force, the Lockpick (Mostly a Knife), the Candle on a Stick and the Rat-Gut Shortbow, in the Mine's uncommon pool, on borrowed drawings until painted. The Mine now: 0% at 4, 48% at 6, 93% at 8, 100% at 10; half clear within 1.3 levels between classes, 90% within 1.4. The Warrior in poor gear is still the weakest at Grubbert (35%).
+
+When planning a dungeon's collection, give each class a weapon at least every two or three levels, or poorly geared heroes fall off the curve at the boss.
 
 **Findings from the profiles:**
 - **Gear profile matters far more than class.** At a given level the spread between players is mostly gear, which is what makes the population curve gradual.
