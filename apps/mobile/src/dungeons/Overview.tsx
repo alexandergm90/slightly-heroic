@@ -194,19 +194,20 @@ const RANK_FRAME: Record<string, object> = {
   boss: { borderWidth: 4, borderColor: '#e9b949', boxShadow: 'inset 0px 0px 0px 1px #fff2b8, 0px 0px 14px 2px #ffd45c99' },
 };
 
+/** One stat as a small icon and value; the label is for screen readers. */
 function Stat({ icon, label, value }: { icon: number; label: string; value: string }) {
   return (
-    <View style={styles.stat}>
+    <View style={styles.stat} accessibilityLabel={`${label} ${value}`}>
       <Image source={icon} style={styles.statIcon} />
       <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
 export function EncountersTab({ def }: { def: DungeonDef }) {
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 8 }}>
+      <Text style={[styles.small, { textAlign: 'center' }]}>Tap an enemy for its rooms and what its specials do.</Text>
       {enemyVariants(def).map((v) => (
         <EnemyCard key={`${v.key}${v.rank}${v.name}`} v={v} />
       ))}
@@ -214,7 +215,9 @@ export function EncountersTab({ def }: { def: DungeonDef }) {
   );
 }
 
+/** Compact by default (name, level, stats, the names of its specials); tap for rooms and the details. */
 function EnemyCard({ v }: { v: Variant }) {
+  const [open, setOpen] = useState(false);
   const base = ENEMIES[v.key];
   const levels = v.rooms.map((r) => r.level);
   const lo = Math.min(...levels);
@@ -223,68 +226,89 @@ function EnemyCard({ v }: { v: Variant }) {
   const tag = v.rank ? RANK_TAG[v.rank] : undefined;
   const portrait = enemyPortrait(v.key);
   const frame = v.rank ? RANK_FRAME[v.rank] : undefined;
+  const specials = specialsOf(spec);
+  const rages = (spec.passives ?? []).flatMap((p) => (p.onLowHp?.name ? [p.onLowHp] : []));
+  const where = v.rooms.length === 1 ? v.rooms[0]!.name : `${v.rooms.length} rooms`;
   return (
-    <Panel style={styles.enemyCard} frame={frame}>
-      <View style={styles.enemyHead}>
-        {portrait ? <Portrait source={portrait} size={v.rank === 'boss' ? 74 : 56} ring={tag?.ring} /> : null}
-        <View style={{ flex: 1, gap: 1 }}>
-          <Text style={styles.enemyName}>
-            {v.name}
-            {tag ? <Text style={[styles.rankTag, { color: tag.color }]}>{`  ${tag.label}`}</Text> : null}
-          </Text>
-          {v.name !== base.name && <Text style={styles.small}>{base.name}</Text>}
-          <Text style={styles.small}>
-            Lv {lo === hi ? lo : `${lo}–${hi}`} · {v.rooms.map((r) => r.name).join(', ')}
-          </Text>
-        </View>
-      </View>
-      <View style={styles.statStrip}>
-        <Stat icon={STAT_ICON.hp} label="HP" value={`${spec.maxHp}`} />
-        <Stat icon={STAT_ICON.dmg} label="Damage" value={`${spec.damageMin}–${spec.damageMax}`} />
-        {spec.blockChance ? <Stat icon={STAT_ICON.block} label="Block" value={`${Math.round(spec.blockChance * 100)}%`} /> : null}
-        {spec.dodgeChance ? <Stat icon={STAT_ICON.dodge} label="Dodge" value={`${Math.round(spec.dodgeChance * 100)}%`} /> : null}
-        <Stat icon={STAT_ICON.speed} label="Attack" value={spec.style === 'ranged' ? 'Ranged' : 'Melee'} />
-      </View>
-      {(lo !== hi || spec.stunResist) && (
-        <Text style={styles.small}>
-          {lo !== hi ? `Stats at Lv ${hi}.` : ''}
-          {spec.stunResist ? `${lo !== hi ? ' ' : ''}Stuns last ${Math.round(spec.stunResist * 100)}% shorter on this one.` : ''}
-        </Text>
-      )}
-      {specialsOf(spec).map((sp) => (
-        <View key={sp.id} style={styles.special}>
-          <Text style={styles.specialName}>
-            ⚡ {sp.name} <Text style={styles.small}>{`(${specialTiming(sp)})`}</Text>
-          </Text>
-          {sp.summon ? (
-            <View style={styles.chestRow}>
-              {sp.summon.rig && enemyPortrait(sp.summon.rig) && <Portrait source={enemyPortrait(sp.summon.rig)!} size={38} />}
-              <Text style={[styles.small, { flex: 1 }]}>
-                {`Calls ${sp.summon.count && sp.summon.count > 1 ? `${sp.summon.count} ${sp.summon.name}s` : `a ${sp.summon.name}`} (${sp.summon.maxHp} HP, ${sp.summon.damageMin}–${sp.summon.damageMax} damage). They leave when he falls.`}
-              </Text>
-            </View>
-          ) : (
-            <AbilityText a={sp as unknown as AbilitySpec} />
-          )}
-        </View>
-      ))}
-      {(spec.passives ?? []).map((p, i) =>
-        p.onLowHp?.name ? (
-          <View key={`p${i}`} style={styles.special}>
-            <Text style={styles.specialName}>
-              🔥 {p.onLowHp.name} <Text style={styles.small}>{`(below ${Math.round(p.onLowHp.belowHp * 100)}% HP)`}</Text>
+    <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+      <Panel style={styles.enemyCard} frame={frame}>
+        <View style={styles.enemyHead}>
+          {portrait ? <Portrait source={portrait} size={v.rank === 'boss' ? 52 : 42} ring={tag?.ring} /> : null}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.enemyName} numberOfLines={1}>
+              {v.name}
+              {tag ? <Text style={[styles.rankTag, { color: tag.color }]}>{`  ${tag.label}`}</Text> : null}
             </Text>
-            <Text style={styles.small}>
-              {p.onLowHp.statuses
-                .map((st) => `${st.id === 'empowered' ? '+' : st.id === 'hasted' ? '+' : ''}${Math.round((st.percent ?? 0) * 100)}% ${st.id === 'empowered' ? 'damage' : st.id === 'hasted' ? 'attack speed' : st.id}`)
-                .join(', ')}{' '}
-              for the rest of the fight.
+            <Text style={styles.small} numberOfLines={1}>
+              Lv {lo === hi ? lo : `${lo}–${hi}`} · {where}
             </Text>
           </View>
-        ) : null,
-      )}
-      {specialsOf(spec).some((sp) => !sp.targetSelf) && <Text style={styles.tip}>A stun during a wind-up cancels it.</Text>}
-    </Panel>
+          <Text style={styles.chevron}>{open ? '▴' : '▾'}</Text>
+        </View>
+        <View style={styles.statStrip}>
+          <Stat icon={STAT_ICON.hp} label="HP" value={`${spec.maxHp}`} />
+          <Stat icon={STAT_ICON.dmg} label="Damage" value={`${spec.damageMin}–${spec.damageMax}`} />
+          {spec.blockChance ? <Stat icon={STAT_ICON.block} label="Block" value={`${Math.round(spec.blockChance * 100)}%`} /> : null}
+          {spec.dodgeChance ? <Stat icon={STAT_ICON.dodge} label="Dodge" value={`${Math.round(spec.dodgeChance * 100)}%`} /> : null}
+          <Stat icon={STAT_ICON.speed} label="Attack" value={spec.style === 'ranged' ? 'Ranged' : 'Melee'} />
+        </View>
+        {!open && (specials.length > 0 || rages.length > 0) && (
+          <View style={styles.chips}>
+            {specials.map((sp) => (
+              <Text key={sp.id} style={styles.chip}>⚡ {sp.name}</Text>
+            ))}
+            {rages.map((r) => (
+              <Text key={r.name} style={styles.chip}>🔥 {r.name}</Text>
+            ))}
+          </View>
+        )}
+        {open && (
+          <View style={{ gap: 6 }}>
+            {v.name !== base.name && <Text style={styles.small}>{base.name}</Text>}
+            {(v.rooms.length > 1 || spec.stunResist) && (
+              <Text style={styles.small}>
+                {[
+                  v.rooms.length > 1 ? `${v.rooms.map((r) => r.name).join(', ')}.` : '',
+                  lo !== hi ? `Stats at Lv ${hi}.` : '',
+                  spec.stunResist ? `Stuns last ${Math.round(spec.stunResist * 100)}% shorter on this one.` : '',
+                ].filter(Boolean).join(' ')}
+              </Text>
+            )}
+            {specials.map((sp) => (
+              <View key={sp.id} style={styles.special}>
+                <Text style={styles.specialName}>
+                  ⚡ {sp.name} <Text style={styles.small}>{`(${specialTiming(sp)})`}</Text>
+                </Text>
+                {sp.summon ? (
+                  <View style={styles.summonRow}>
+                    {sp.summon.rig && enemyPortrait(sp.summon.rig) && <Portrait source={enemyPortrait(sp.summon.rig)!} size={32} />}
+                    <Text style={[styles.small, { flex: 1 }]}>
+                      {`Calls ${sp.summon.count && sp.summon.count > 1 ? `${sp.summon.count} ${sp.summon.name}s` : `a ${sp.summon.name}`} (${sp.summon.maxHp} HP, ${sp.summon.damageMin}–${sp.summon.damageMax} damage). They leave when he falls.`}
+                    </Text>
+                  </View>
+                ) : (
+                  <AbilityText a={sp as unknown as AbilitySpec} />
+                )}
+              </View>
+            ))}
+            {rages.map((r) => (
+              <View key={r.name} style={styles.special}>
+                <Text style={styles.specialName}>
+                  🔥 {r.name} <Text style={styles.small}>{`(below ${Math.round(r.belowHp * 100)}% HP)`}</Text>
+                </Text>
+                <Text style={styles.small}>
+                  {r.statuses
+                    .map((st) => `${st.id === 'empowered' || st.id === 'hasted' ? '+' : ''}${Math.round((st.percent ?? 0) * 100)}% ${st.id === 'empowered' ? 'damage' : st.id === 'hasted' ? 'attack speed' : st.id}`)
+                    .join(', ')}{' '}
+                  for the rest of the fight.
+                </Text>
+              </View>
+            ))}
+            {specials.some((sp) => !sp.targetSelf) && <Text style={styles.tip}>A stun during a wind-up cancels it.</Text>}
+          </View>
+        )}
+      </Panel>
+    </Pressable>
   );
 }
 
@@ -468,15 +492,18 @@ const styles = StyleSheet.create({
   chestTitle: { fontFamily: BREE, fontSize: 15, color: C.ink },
   small: { fontFamily: BREE, fontSize: 12.5, color: C.muted },
   tip: { fontFamily: BREE, fontSize: 12.5, color: '#6b5a2e', fontStyle: 'italic' },
-  enemyCard: { borderWidth: 0, borderRadius: 12 },
+  enemyCard: { borderWidth: 0, borderRadius: 12, paddingTop: 11, paddingBottom: 15, paddingHorizontal: 14, gap: 6 },
   enemyHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  enemyName: { fontFamily: BREE, fontSize: 17, color: C.ink },
+  enemyName: { fontFamily: BREE, fontSize: 16, color: C.ink },
   rankTag: { fontFamily: BREE, fontSize: 12.5 },
-  statStrip: { flexDirection: 'row', gap: 6 },
-  stat: { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 8, backgroundColor: '#5a3a2214' },
-  statIcon: { width: 22, height: 22 },
-  statValue: { fontFamily: BREE, fontSize: 14.5, color: C.ink },
-  statLabel: { fontFamily: BREE, fontSize: 10.5, color: C.muted, textTransform: 'uppercase' },
+  chevron: { fontFamily: BREE, fontSize: 20, color: C.inkSoft, paddingHorizontal: 4 },
+  statStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 3, paddingHorizontal: 8, borderRadius: 8, backgroundColor: '#5a3a2214' },
+  statIcon: { width: 16, height: 16 },
+  statValue: { fontFamily: BREE, fontSize: 13.5, color: C.ink },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  chip: { fontFamily: BREE, fontSize: 12, color: '#8a3b12', paddingVertical: 2, paddingHorizontal: 7, borderRadius: 8, backgroundColor: '#8a3b1214' },
+  summonRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 2 },
   chestIconWrap: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   glow: { position: 'absolute', width: 52, height: 52, borderRadius: 26, backgroundColor: '#ffd45c', boxShadow: '0px 0px 14px 6px #ffd45c' },
   special: { gap: 2, padding: 8, borderRadius: 8, backgroundColor: '#5a3a2214' },
