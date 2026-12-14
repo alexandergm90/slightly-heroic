@@ -190,7 +190,10 @@ const LINES = {
 } as const;
 type LineKey = keyof typeof LINES;
 /** Which of a rig's own lines stand in for a generic bark. */
-const BARK_OF: Partial<Record<LineKey, keyof Barks>> = { enemyOuch: 'ouch', enemyDeath: 'death', enemyLow: 'low', enemyWin: 'win' };
+const BARK_OF: Partial<Record<LineKey, keyof Barks>> = {
+  enemyOuch: 'ouch', enemyDeath: 'death', enemyLow: 'low', enemyWin: 'win',
+  enemyDodge: 'dodge', enemyBlind: 'blind', enemyChicken: 'chicken',
+};
 const pick = (lines: readonly string[]) => lines[Math.floor(Math.random() * lines.length)]!;
 const TIERS: AbilityRarity[] = ['common', 'rare', 'epic'];
 

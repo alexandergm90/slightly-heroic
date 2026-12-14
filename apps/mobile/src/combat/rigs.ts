@@ -136,6 +136,10 @@ export interface Barks {
   win?: string[];
   charging?: string[];
   stunned?: string[];
+  /** On a dodge, when blinded, and when the hero's chicken turns up. */
+  dodge?: string[];
+  blind?: string[];
+  chicken?: string[];
 }
 
 const withBarks = (barks: Barks, rig: PuppetRig): PuppetRig => ({ ...rig, barks });
@@ -699,11 +703,46 @@ function paintedBeast(
   };
 }
 
-export const DARKWOOD_WOLF_RIG = paintedBeast(quadruped(WOLF), 'wolf', 76);
-export const WILD_BOAR_RIG = paintedBeast(quadruped(BOAR), 'boar', 60);
+// Animals don't talk: every line they have is a noise, so none of them falls back to the generic (spoken) barks.
+const WOLF_NOISES: Barks = {
+  ouch: ['Yelp!', 'Arf?!', 'Grrr...'],
+  death: ['*whimper*', 'Awoo... oo...'],
+  low: ['*whine*', 'Grrrrr!'],
+  win: ['Awooooo!', '*happy panting*'],
+  dodge: ['Grr!', '*snaps*'],
+  blind: ['*sneeze*', 'Arf?!'],
+  chicken: ['*drools*', 'Woof?!'],
+  stunned: ['*dizzy whine*'],
+};
+const ALPHA_NOISES: Barks = { ...WOLF_NOISES, low: ['GRRRRR!'], win: ['AWOOOOOO!'], charging: ['Awoooooo...'] };
+const PUP_NOISES: Barks = { ...WOLF_NOISES, ouch: ['Yip!', 'Eep!'], death: ['*tiny whimper*'], win: ['Yip yip!', '*tail wag*'] };
+const BOAR_NOISES: Barks = {
+  ouch: ['SQUEE!', 'Oink?!', '*snort*'],
+  death: ['*sad oink*', 'Hrnnk...'],
+  low: ['*furious snorting*'],
+  win: ['*victory snort*', 'OINK!'],
+  dodge: ['Hrmph!', '*snort*'],
+  blind: ['*sneezing snort*'],
+  chicken: ['*suspicious sniff*', 'Oink?'],
+  charging: ['*snort snort*', '*paws the ground*'],
+  stunned: ['*dazed oink*'],
+};
+const OLD_TUSK_NOISES: Barks = { ...BOAR_NOISES, low: ['HRRRNK!'], win: ['*old, tired snort*'], charging: ['HRRRRNK!', '*rolls in the mud*'] };
+const RAT_NOISES: Barks = {
+  ouch: ['Squeak!', 'Eek!'],
+  death: ['*squeak*...', '*faint squeak*'],
+  low: ['*angry chittering*'],
+  win: ['*triumphant squeak*'],
+  dodge: ['*chitter*', 'Squeak!'],
+  blind: ['*sneeze*'],
+  chicken: ['EEK!', '*terrified squeak*'],
+};
+
+export const DARKWOOD_WOLF_RIG = withBarks(WOLF_NOISES, paintedBeast(quadruped(WOLF), 'wolf', 76));
+export const WILD_BOAR_RIG = withBarks(BOAR_NOISES, paintedBeast(quadruped(BOAR), 'boar', 60));
 
 /** The Alpha: bigger, darker, a scar and a ruff with ambitions. */
-export const ALPHA_RIG = paintedBeast(quadruped({
+export const ALPHA_RIG = withBarks(ALPHA_NOISES, paintedBeast(quadruped({
   ...WOLF,
   fur: '#4f5562',
   dark: '#363a44',
@@ -715,14 +754,14 @@ export const ALPHA_RIG = paintedBeast(quadruped({
   head: 'characters/wolf/alpha_head',
   extra: 'characters/wolf/ruff',
   tint: [0.78, 0.79, 0.85],
-});
+}));
 /** Wolf pups: half a wolf, twice the enthusiasm. */
-export const WOLF_PUP_RIG = paintedBeast(quadruped({ ...WOLF, fur: '#8a909b', belly: '#c3c8d0', scale: 0.6, idlePhase: 1.9 }), 'wolf', 80, {
+export const WOLF_PUP_RIG = withBarks(PUP_NOISES, paintedBeast(quadruped({ ...WOLF, fur: '#8a909b', belly: '#c3c8d0', scale: 0.6, idlePhase: 1.9 }), 'wolf', 80, {
   head: 'characters/wolf/pup_head',
   tint: [1.24, 1.21, 1.17],
-});
+}));
 /** The Razorback: armoured bristles, all the way down. */
-export const RAZORBACK_RIG = paintedBeast(quadruped({
+export const RAZORBACK_RIG = withBarks(BOAR_NOISES, paintedBeast(quadruped({
   ...BOAR,
   fur: '#5e4636',
   idlePhase: 1.2,
@@ -730,9 +769,9 @@ export const RAZORBACK_RIG = paintedBeast(quadruped({
 }), 'boar', 70, {
   extra: 'characters/boar/bristles',
   tint: [0.82, 0.87, 0.94],
-});
+}));
 /** Old Tusk: grey, enormous, one tusk broken off in something he won't talk about. */
-export const OLD_TUSK_RIG = paintedBeast(quadruped({
+export const OLD_TUSK_RIG = withBarks(OLD_TUSK_NOISES, paintedBeast(quadruped({
   ...BOAR,
   fur: '#7d7870',
   dark: '#5a564f',
@@ -743,15 +782,15 @@ export const OLD_TUSK_RIG = paintedBeast(quadruped({
   head: 'characters/boar/old_head',
   extra: 'characters/boar/mud',
   tint: [0.94, 1.32, 1.71],
-});
+}));
 
 /** Rats: goblin joints, their own art, a tail behind (as the cape layer). The prop is painted into armBack. */
 const ratBase = (skin: string, dark: string, idlePhase: number, tail: PartId): PuppetRig => ({
   ...goblin({ skin, dark, idlePhase }),
   cape: [{ kind: 'image', part: tail }],
 });
-export const GIANT_RAT_RIG = illustrated(ratBase('#8a7f78', '#6b625c', 0.9, 'characters/giant_rat/tail'), 'giant_rat', {});
-export const SEWER_RAT_RIG = illustrated(ratBase('#6f6a5a', '#54503f', 3.4, 'characters/sewer_rat/tail'), 'sewer_rat', {});
+export const GIANT_RAT_RIG = withBarks(RAT_NOISES, illustrated(ratBase('#8a7f78', '#6b625c', 0.9, 'characters/giant_rat/tail'), 'giant_rat', {}));
+export const SEWER_RAT_RIG = withBarks(RAT_NOISES, illustrated(ratBase('#6f6a5a', '#54503f', 3.4, 'characters/sewer_rat/tail'), 'sewer_rat', {}));
 
 // Named encounters keep their base skeleton and layer one accessory over it.
 // The accessory is one registered sprite. Split its two regions at an empty
