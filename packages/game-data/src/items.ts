@@ -93,6 +93,88 @@ export interface ItemPassive {
   ability?: AbilityTweak;
 }
 
+/**
+ * The worn drawings the client has, by id, with the slot each is drawn for (apps/mobile/src/combat/
+ * equipment.ts ITEMS must list exactly these; its legs layer is the feet slot). An item's `visual`
+ * names one; gloves, rings and amulets are never drawn.
+ */
+export const WORN_ART = {
+  starter_tunic: 'chest',
+  starter_boots: 'feet',
+  cooking_pot_helmet: 'head',
+  rusty_work_sword: 'mainHand',
+  plank_shield: 'offHand',
+  goblin_supervisor_helmet: 'head',
+  patched_leather_jerkin: 'chest',
+  patched_leather_trousers: 'feet',
+  tin_can_cuirass: 'chest',
+  tin_greaves: 'feet',
+  saucepan_helmet: 'head',
+  chicken_shield: 'offHand',
+  kitchen_knife: 'mainHand',
+  kitchen_knife_small: 'offHand',
+  bent_bow: 'mainHand',
+  apprentice_robe: 'chest',
+  robe_hem: 'feet',
+  scoundrel_leathers: 'chest',
+  soft_boots: 'feet',
+  woodland_jerkin: 'chest',
+  trail_breeches: 'feet',
+  rusty_dagger: 'mainHand',
+  rusty_dagger_off: 'offHand',
+  crooked_staff: 'mainHand',
+  wizard_hat: 'head',
+  rogue_bandana: 'head',
+  ranger_hood: 'head',
+  hunters_bow: 'mainHand',
+  worn_bow: 'mainHand',
+  green_hood: 'head',
+  bucket_helmet: 'head',
+  goblin_club: 'mainHand',
+  pot_lid_shield: 'offHand',
+  management_stick: 'mainHand',
+  grubbert_crown: 'head',
+  rusty_shortsword: 'mainHand',
+  pickaxe_of_mild_industry: 'mainHand',
+  union_approved_pickaxe: 'mainHand',
+  fuse_snipper: 'mainHand',
+  rat_monarchs_toothpick: 'mainHand',
+  sling_of_questionable_aim: 'mainHand',
+  dynamite_tipped_longbow: 'mainHand',
+  unlit_dynamite_wand: 'mainHand',
+  divining_rod: 'mainHand',
+  backup_backup_dagger: 'offHand',
+  mine_cart_lid: 'offHand',
+  dog_eared_spellbook: 'offHand',
+  lantern_of_mild_illumination: 'offHand',
+  foremans_clipboard: 'offHand',
+  quiver_of_mostly_arrows: 'offHand',
+  quiver_of_mostly_dynamite: 'offHand',
+  grubberts_lunchbox: 'offHand',
+  cracked_mining_helmet: 'head',
+  candle_hard_hat: 'head',
+  lamp_helmet_of_foresight: 'head',
+  reinforced_overalls: 'chest',
+  hi_vis_vest: 'chest',
+  grubberts_ermine_cloak: 'chest',
+  dusty_work_boots: 'feet',
+  rat_hide_boots: 'feet',
+  steel_toe_boots: 'feet',
+} as const satisfies Record<string, EquipSlot>;
+export type WornArtId = keyof typeof WORN_ART;
+
+/** Slots the hero's body draws. */
+export const DRAWN_SLOTS: readonly EquipSlot[] = ['head', 'chest', 'feet', 'mainHand', 'offHand'];
+
+/**
+ * Items wearing another item's drawing until their own is painted (docs/dungeon-art-prompt.md,
+ * "Worn art"). Remove an id when its art lands and its `visual` points at it.
+ */
+export const WORN_STAND_INS: ReadonlySet<string> = new Set();
+
+/** Items with a visible equipment slot still waiting for a drawing. */
+export const AWAITING_WORN_ART: ReadonlySet<string> = new Set();
+
 export interface ItemDef {
   id: string;
   name: string;
@@ -106,8 +188,11 @@ export interface ItemDef {
   flavor?: string;
   /** Icon key; the client maps it to art. */
   icon: string;
-  /** Cosmetic item id in the client's equipment layers (apps/mobile/src/combat/equipment.ts). */
-  visual?: string;
+  /**
+   * Its worn drawing: one of the client's equipment layers (apps/mobile/src/combat/equipment.ts).
+   * Items without art of their own borrow a stand-in (marked in WORN_STAND_INS).
+   */
+  visual?: WornArtId;
   /** Main-hand weapons: the base damage range. */
   weapon?: { min: number; max: number };
   attributes?: Partial<Attributes>;
@@ -330,7 +415,7 @@ const ITEM_LIST: Def[] = [
 
   // ─── Wizard weapons ──────────────────────────────────────────────────────
   {
-    id: 'dog_eared_spellbook', name: 'Dog-Eared Spellbook', slot: 'offHand', rarity: 'uncommon', level: 3, classes: Z,
+    id: 'dog_eared_spellbook', name: 'Dog-Eared Spellbook', slot: 'offHand', rarity: 'uncommon', level: 3, classes: Z, visual: 'dog_eared_spellbook',
     description: 'Several important pages are bookmarked with toast.', stats: { hp: 5 }, attributes: { int: 2 },
   },
   {
@@ -350,7 +435,7 @@ const ITEM_LIST: Def[] = [
     description: 'Small, but surprisingly bitter.', weapon: { min: 12, max: 17 }, attributes: { dex: 1 },
   },
   {
-    id: 'quiver_of_mostly_arrows', name: 'Quiver of Mostly Arrows', slot: 'offHand', rarity: 'uncommon', level: 4, classes: G,
+    id: 'quiver_of_mostly_arrows', name: 'Quiver of Mostly Arrows', slot: 'offHand', rarity: 'uncommon', level: 4, classes: G, visual: 'quiver_of_mostly_arrows',
     description: 'Some of them are sticks.', stats: { damage: 1, attackSpeed: 0.04 }, attributes: { dex: 1 },
   },
   {
@@ -365,28 +450,28 @@ const ITEM_LIST: Def[] = [
   // ─── The Abandoned Mine's own (phase 6): every one tied to who drops it (dungeons.ts loot.enemies) ───
   // Commons
   {
-    id: 'rusty_shortsword', name: 'Rusty Shortsword', slot: 'mainHand', rarity: 'common', level: 2, classes: W,
+    id: 'rusty_shortsword', name: 'Rusty Shortsword', slot: 'mainHand', rarity: 'common', level: 2, classes: W, visual: 'rusty_shortsword',
     description: 'Short, rusty, and technically a sword.', weapon: { min: 12, max: 17 }, attributes: { str: 1 },
   },
   {
-    id: 'cracked_mining_helmet', name: 'Cracked Mining Helmet', slot: 'head', rarity: 'common', level: 3,
+    id: 'cracked_mining_helmet', name: 'Cracked Mining Helmet', slot: 'head', rarity: 'common', level: 3, visual: 'cracked_mining_helmet',
     description: 'The crack lets the ideas in.', stats: { armor: 4, hp: 6 },
   },
   {
-    id: 'dusty_work_boots', name: 'Dusty Work Boots', slot: 'feet', rarity: 'common', level: 2,
+    id: 'dusty_work_boots', name: 'Dusty Work Boots', slot: 'feet', rarity: 'common', level: 2, visual: 'dusty_work_boots',
     description: 'Previously worn by an intern. Previously worn out by an intern.', stats: { armor: 3 }, attributes: { vit: 1 },
   },
   {
-    id: 'lantern_of_mild_illumination', name: 'Lantern of Mild Illumination', slot: 'offHand', rarity: 'common', level: 2, classes: Z,
+    id: 'lantern_of_mild_illumination', name: 'Lantern of Mild Illumination', slot: 'offHand', rarity: 'common', level: 2, classes: Z, visual: 'lantern_of_mild_illumination',
     description: 'Lights up the room. Some of it.', stats: { hp: 5 }, attributes: { int: 1 },
   },
   // Uncommons, levels 5–7
   {
-    id: 'rat_hide_boots', name: 'Rat-Hide Boots', slot: 'feet', rarity: 'uncommon', level: 5,
+    id: 'rat_hide_boots', name: 'Rat-Hide Boots', slot: 'feet', rarity: 'uncommon', level: 5, visual: 'rat_hide_boots',
     description: 'Still faintly squeaky.', stats: { armor: 5, dodge: 0.02 }, attributes: { dex: 2 },
   },
   {
-    id: 'reinforced_overalls', name: 'Reinforced Overalls', slot: 'chest', rarity: 'uncommon', level: 5,
+    id: 'reinforced_overalls', name: 'Reinforced Overalls', slot: 'chest', rarity: 'uncommon', level: 5, visual: 'reinforced_overalls',
     description: 'The reinforcement is mostly patches of other overalls.', stats: { armor: 9, hp: 15 }, attributes: { vit: 1 },
   },
   {
@@ -394,7 +479,7 @@ const ITEM_LIST: Def[] = [
     description: 'The rats wanted it back. You can tell.', stats: { hp: 10 }, attributes: { luk: 2 },
   },
   {
-    id: 'candle_hard_hat', name: 'Candle Hard Hat', slot: 'head', rarity: 'uncommon', level: 6,
+    id: 'candle_hard_hat', name: 'Candle Hard Hat', slot: 'head', rarity: 'uncommon', level: 6, visual: 'candle_hard_hat',
     description: 'Safety first. Fire second.', stats: { armor: 6, hp: 12 }, attributes: { int: 1 },
   },
   {
@@ -406,32 +491,32 @@ const ITEM_LIST: Def[] = [
     description: 'Local 404: Goblins Not Found.', stats: { hp: 15, armor: 2 }, attributes: { vit: 1 },
   },
   {
-    id: 'pickaxe_of_mild_industry', name: 'Pickaxe of Mild Industry', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: W,
+    id: 'pickaxe_of_mild_industry', name: 'Pickaxe of Mild Industry', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: W, visual: 'pickaxe_of_mild_industry',
     description: 'Works hard. Hardly works.', weapon: { min: 17, max: 24 }, attributes: { str: 2 },
   },
   {
-    id: 'fuse_snipper', name: 'Fuse Snipper', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: R,
+    id: 'fuse_snipper', name: 'Fuse Snipper', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: R, visual: 'fuse_snipper',
     description: 'Cuts fuses. Usually in time.', weapon: { min: 11, max: 15 }, stats: { critChance: 0.02 }, attributes: { dex: 1 },
   },
   {
-    id: 'sling_of_questionable_aim', name: 'Sling of Questionable Aim', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: G,
+    id: 'sling_of_questionable_aim', name: 'Sling of Questionable Aim', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: G, visual: 'sling_of_questionable_aim',
     description: 'It hits something every time. Not always the something you meant.', weapon: { min: 15, max: 21 }, attributes: { dex: 1 },
   },
   {
-    id: 'unlit_dynamite_wand', name: 'Unlit Dynamite (as a Wand)', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: Z,
+    id: 'unlit_dynamite_wand', name: 'Unlit Dynamite (as a Wand)', slot: 'mainHand', rarity: 'uncommon', level: 6, classes: Z, visual: 'unlit_dynamite_wand',
     description: 'Please do not light the wand.', weapon: { min: 17, max: 23 }, attributes: { int: 1 },
   },
   // Rares, levels 7–9
   {
-    id: 'backup_backup_dagger', name: 'Backup Backup Dagger', slot: 'offHand', rarity: 'rare', level: 7, classes: R,
+    id: 'backup_backup_dagger', name: 'Backup Backup Dagger', slot: 'offHand', rarity: 'rare', level: 7, classes: R, visual: 'backup_backup_dagger',
     description: 'For when the backup dagger needs a backup.', stats: { damage: 3, critChance: 0.03 }, attributes: { dex: 2 },
   },
   {
-    id: 'quiver_of_mostly_dynamite', name: 'Quiver of Mostly Dynamite', slot: 'offHand', rarity: 'rare', level: 7, classes: G,
+    id: 'quiver_of_mostly_dynamite', name: 'Quiver of Mostly Dynamite', slot: 'offHand', rarity: 'rare', level: 7, classes: G, visual: 'quiver_of_mostly_dynamite',
     description: 'Some of them are arrows.', stats: { damage: 2, attackSpeed: 0.06 }, attributes: { dex: 2 },
   },
   {
-    id: 'foremans_clipboard', name: "Foreman's Clipboard", slot: 'offHand', rarity: 'rare', level: 7, classes: Z,
+    id: 'foremans_clipboard', name: "Foreman's Clipboard", slot: 'offHand', rarity: 'rare', level: 7, classes: Z, visual: 'foremans_clipboard',
     description: 'Every spell needs a form. This one has all the forms.', stats: { hp: 15, critChance: 0.03 }, attributes: { int: 2, vit: 1 },
   },
   {
@@ -439,31 +524,31 @@ const ITEM_LIST: Def[] = [
     description: 'Awarded for showing up. At night.', stats: { critChance: 0.03, attackSpeed: 0.03 }, attributes: { str: 1, dex: 1, int: 1 },
   },
   {
-    id: 'union_approved_pickaxe', name: 'Union-Approved Pickaxe', slot: 'mainHand', rarity: 'rare', level: 8, classes: W,
+    id: 'union_approved_pickaxe', name: 'Union-Approved Pickaxe', slot: 'mainHand', rarity: 'rare', level: 8, classes: W, visual: 'union_approved_pickaxe',
     description: 'Certified for up to eight hours of swinging, with breaks.', weapon: { min: 21, max: 29 }, stats: { critChance: 0.02 }, attributes: { str: 2, vit: 1 },
   },
   {
-    id: 'rat_monarchs_toothpick', name: "Rat Monarch's Toothpick", slot: 'mainHand', rarity: 'rare', level: 8, classes: R,
+    id: 'rat_monarchs_toothpick', name: "Rat Monarch's Toothpick", slot: 'mainHand', rarity: 'rare', level: 8, classes: R, visual: 'rat_monarchs_toothpick',
     description: 'Royal hygiene, sharpened.', weapon: { min: 14, max: 19 }, stats: { critDamage: 0.15 }, attributes: { dex: 2 },
   },
   {
-    id: 'divining_rod', name: 'Divining Rod (Points at Gold)', slot: 'mainHand', rarity: 'rare', level: 8, classes: Z,
+    id: 'divining_rod', name: 'Divining Rod (Points at Gold)', slot: 'mainHand', rarity: 'rare', level: 8, classes: Z, visual: 'divining_rod',
     description: 'Mostly points at your purse.', weapon: { min: 21, max: 28 }, stats: { critChance: 0.02 }, attributes: { int: 2, luk: 1 },
   },
   {
-    id: 'dynamite_tipped_longbow', name: 'Dynamite-Tipped Longbow', slot: 'mainHand', rarity: 'rare', level: 8, classes: G,
+    id: 'dynamite_tipped_longbow', name: 'Dynamite-Tipped Longbow', slot: 'mainHand', rarity: 'rare', level: 8, classes: G, visual: 'dynamite_tipped_longbow',
     description: 'Ranged combat, with extra range.', weapon: { min: 19, max: 26 }, stats: { damage: 1 }, attributes: { dex: 2 },
   },
   {
-    id: 'mine_cart_lid', name: 'Mine Cart Lid', slot: 'offHand', rarity: 'rare', level: 8, classes: W,
+    id: 'mine_cart_lid', name: 'Mine Cart Lid', slot: 'offHand', rarity: 'rare', level: 8, classes: W, visual: 'mine_cart_lid',
     description: 'The cart is still looking for it.', stats: { armor: 10, block: 0.16, hp: 15 },
   },
   {
-    id: 'hi_vis_vest', name: 'Hi-Vis Vest of Safety', slot: 'chest', rarity: 'rare', level: 8,
+    id: 'hi_vis_vest', name: 'Hi-Vis Vest of Safety', slot: 'chest', rarity: 'rare', level: 8, visual: 'hi_vis_vest',
     description: 'Every enemy can see you now. That was the idea?', stats: { armor: 14, hp: 30, dodge: 0.02 }, attributes: { vit: 2 },
   },
   {
-    id: 'lamp_helmet_of_foresight', name: 'Lamp Helmet of Foresight', slot: 'head', rarity: 'rare', level: 9,
+    id: 'lamp_helmet_of_foresight', name: 'Lamp Helmet of Foresight', slot: 'head', rarity: 'rare', level: 9, visual: 'lamp_helmet_of_foresight',
     description: 'Sees about four feet into the future.', stats: { armor: 9, hp: 20, dodge: 0.02 }, attributes: { dex: 2 },
   },
   {
@@ -471,12 +556,12 @@ const ITEM_LIST: Def[] = [
     description: 'Tested extensively by an intern.', stats: { armor: 8, hp: 20 }, attributes: { vit: 2, int: 1 },
   },
   {
-    id: 'steel_toe_boots', name: 'Steel-Toe Boots', slot: 'feet', rarity: 'rare', level: 9,
+    id: 'steel_toe_boots', name: 'Steel-Toe Boots', slot: 'feet', rarity: 'rare', level: 9, visual: 'steel_toe_boots',
     description: 'Drop a rock on them. Go on.', stats: { armor: 10, hp: 20 }, attributes: { vit: 2, str: 1 },
   },
   // Grubbert's own
   {
-    id: 'grubberts_lunchbox', name: "Grubbert's Lunchbox", slot: 'offHand', rarity: 'rare', level: 8, tag: 'boss',
+    id: 'grubberts_lunchbox', name: "Grubbert's Lunchbox", slot: 'offHand', rarity: 'rare', level: 8, tag: 'boss', visual: 'grubberts_lunchbox',
     description: 'Labelled "THE KING\'S. DO NOT EAT." Somebody did.', stats: { hp: 25 }, attributes: { vit: 2, luk: 1 },
   },
   {
@@ -485,7 +570,7 @@ const ITEM_LIST: Def[] = [
     passive: { name: 'Dental Plan', text: '+6% max HP.', percents: { hpPct: 0.06 } },
   },
   {
-    id: 'grubberts_ermine_cloak', name: "Grubbert's Ermine Cloak", slot: 'chest', rarity: 'epic', level: 9, tag: 'boss',
+    id: 'grubberts_ermine_cloak', name: "Grubbert's Ermine Cloak", slot: 'chest', rarity: 'epic', level: 9, tag: 'boss', visual: 'grubberts_ermine_cloak',
     description: 'Real ermine. Probably. Smells like rat.', stats: { armor: 14, hp: 35 }, attributes: { vit: 2, luk: 2 },
     passive: { name: 'Royal Allowance', text: '+10% gold.', percents: { goldPct: 0.1 } },
   },

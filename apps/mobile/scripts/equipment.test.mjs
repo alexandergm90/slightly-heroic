@@ -1,7 +1,7 @@
 // Run with node --experimental-strip-types --test scripts/equipment.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CLASS_KITS, classLoadout, dress, HERO_LOADOUTS, ITEMS } from '../src/combat/equipment.ts';
+import { CLASS_KITS, classLoadout, dress, HERO_LOADOUTS, ITEMS, VISUAL_LAYER, wornLoadout } from '../src/combat/equipment.ts';
 import { HERO_RIG } from '../src/combat/rigs.ts';
 
 const limbs = ['torso', 'armFront', 'armBack', 'legFront', 'legBack'];
@@ -78,18 +78,35 @@ test('each class has complete starter clothing and shares the two alternate outf
 
 test('every gameplay item with a look points at a drawn item for the right layer', async () => {
   const { ITEMS: GEAR, STARTER_KITS } = await import('@slightly-heroic/game-data');
-  const { VISUAL_LAYER, wornLoadout } = await import('../src/combat/equipment.ts');
   for (const item of Object.values(GEAR)) {
     if (!item.visual) continue;
     const layer = VISUAL_LAYER[item.slot];
     assert.ok(layer, `${item.id}: ${item.slot} has no visual layer`);
     assert.ok(ITEMS[item.visual], `${item.id}: unknown look ${item.visual}`);
-    assert.equal(ITEMS[item.visual].slot, layer, `${item.id}: ${item.visual} is drawn for ${ITEMS[item.visual].slot}`);
+    const target = ITEMS[item.visual].slot;
+    assert.equal(target === 'back' ? 'offHand' : target, layer, item.id);
+    const worn = wornLoadout({ [item.slot]: item.id }, (id) => GEAR[id]?.visual);
+    assert.equal(worn[target], item.visual, item.id);
   }
   // A class's starter kit looks exactly like the old class starter outfit.
   for (const cls of Object.keys(CLASS_KITS)) {
     const worn = wornLoadout(STARTER_KITS[cls], (id) => GEAR[id]?.visual);
     const old = classLoadout(cls, 0);
     for (const slot of ['head', 'chest', 'legs', 'mainHand', 'offHand']) assert.equal(worn[slot] ?? null, old[slot] ?? null, `${cls} ${slot}`);
+  }
+});
+
+test('back-mounted off-hands leave the fist free and clear when swapped or unequipped', async () => {
+  const { ITEMS: gear } = await import('@slightly-heroic/game-data');
+  const loadout = (offHand) => wornLoadout({ offHand, mainHand: 'hunters_bow' }, (id) => gear[id]?.visual);
+  for (const id of ['quiver_of_mostly_arrows', 'quiver_of_mostly_dynamite', 'grubberts_lunchbox']) {
+    const rig = dress(HERO_RIG, 'hero', loadout(id));
+    assert.equal(rig.cape[0].part, 'items/' + id);
+    assert.equal(rig.mainHand[0].part, 'items/hunters_bow');
+    assert.equal(rig.offHand, undefined);
+    assert.equal(dress(rig, 'hero', loadout(undefined)).cape, undefined);
+    const swapped = dress(rig, 'hero', loadout('mine_cart_lid'));
+    assert.equal(swapped.cape, undefined);
+    assert.equal(swapped.offHand[0].part, 'items/mine_cart_lid');
   }
 });

@@ -1,3 +1,4 @@
+import type { WornArtId } from '@slightly-heroic/game-data';
 import type { PartId } from './art/manifest';
 import type { PuppetRig, Shape } from './rigs';
 
@@ -42,6 +43,8 @@ const ANCHORS: Record<Body, { mainHand: number; offHand: number; head: number; b
   goblin: { mainHand: -41, offHand: -41, head: -108, back: -30 },
 };
 
+// game-data's WORN_ART names exactly these drawings (items point at them by id): the
+// `satisfies` below fails the typecheck when the two lists drift apart.
 export const ITEMS: Record<string, ItemArt> = {
   // Sir Placeholder's starter kit
   starter_tunic: {
@@ -212,6 +215,79 @@ export const ITEMS: Record<string, ItemArt> = {
   ranger_hood: { id: 'ranger_hood', name: 'Ranger Hood', slot: 'head', drawnFor: 'hero', art: 'items/ranger_hood' },
   hunters_bow: { id: 'hunters_bow', name: "Hunter's Bow", slot: 'mainHand', drawnFor: 'hero', art: 'items/hunters_bow' },
 
+  // Mine gear and class off-hands
+  rusty_shortsword: { id: 'rusty_shortsword', name: 'Rusty Shortsword', slot: 'mainHand', drawnFor: 'hero', art: 'items/rusty_shortsword' },
+  pickaxe_of_mild_industry: { id: 'pickaxe_of_mild_industry', name: 'Pickaxe of Mild Industry', slot: 'mainHand', drawnFor: 'hero', art: 'items/pickaxe_of_mild_industry' },
+  union_approved_pickaxe: { id: 'union_approved_pickaxe', name: 'Union-Approved Pickaxe', slot: 'mainHand', drawnFor: 'hero', art: 'items/union_approved_pickaxe' },
+  fuse_snipper: { id: 'fuse_snipper', name: 'Fuse Snipper', slot: 'mainHand', drawnFor: 'hero', art: 'items/fuse_snipper' },
+  rat_monarchs_toothpick: { id: 'rat_monarchs_toothpick', name: "Rat Monarch's Toothpick", slot: 'mainHand', drawnFor: 'hero', art: 'items/rat_monarchs_toothpick' },
+  sling_of_questionable_aim: { id: 'sling_of_questionable_aim', name: 'Sling of Questionable Aim', slot: 'mainHand', drawnFor: 'hero', art: 'items/sling_of_questionable_aim' },
+  dynamite_tipped_longbow: { id: 'dynamite_tipped_longbow', name: 'Dynamite-Tipped Longbow', slot: 'mainHand', drawnFor: 'hero', art: 'items/dynamite_tipped_longbow' },
+  unlit_dynamite_wand: { id: 'unlit_dynamite_wand', name: 'Unlit Dynamite (as a Wand)', slot: 'mainHand', drawnFor: 'hero', art: 'items/unlit_dynamite_wand' },
+  divining_rod: { id: 'divining_rod', name: 'Divining Rod (Points at Gold)', slot: 'mainHand', drawnFor: 'hero', art: 'items/divining_rod' },
+  backup_backup_dagger: { id: 'backup_backup_dagger', name: 'Backup Backup Dagger', slot: 'offHand', drawnFor: 'hero', art: 'items/backup_backup_dagger' },
+  mine_cart_lid: { id: 'mine_cart_lid', name: 'Mine Cart Lid', slot: 'offHand', drawnFor: 'hero', art: 'items/mine_cart_lid' },
+  dog_eared_spellbook: { id: 'dog_eared_spellbook', name: 'Dog-Eared Spellbook', slot: 'offHand', drawnFor: 'hero', art: 'items/dog_eared_spellbook' },
+  lantern_of_mild_illumination: { id: 'lantern_of_mild_illumination', name: 'Lantern of Mild Illumination', slot: 'offHand', drawnFor: 'hero', art: 'items/lantern_of_mild_illumination' },
+  foremans_clipboard: { id: 'foremans_clipboard', name: "Foreman's Clipboard", slot: 'offHand', drawnFor: 'hero', art: 'items/foremans_clipboard' },
+  quiver_of_mostly_arrows: { id: 'quiver_of_mostly_arrows', name: 'Quiver of Mostly Arrows', slot: 'back', drawnFor: 'hero', art: 'items/quiver_of_mostly_arrows' },
+  quiver_of_mostly_dynamite: { id: 'quiver_of_mostly_dynamite', name: 'Quiver of Mostly Dynamite', slot: 'back', drawnFor: 'hero', art: 'items/quiver_of_mostly_dynamite' },
+  grubberts_lunchbox: { id: 'grubberts_lunchbox', name: "Grubbert's Lunchbox", slot: 'back', drawnFor: 'hero', art: 'items/grubberts_lunchbox' },
+  cracked_mining_helmet: { id: 'cracked_mining_helmet', name: 'Cracked Mining Helmet', slot: 'head', drawnFor: 'hero', art: 'items/cracked_mining_helmet' },
+  candle_hard_hat: { id: 'candle_hard_hat', name: 'Candle Hard Hat', slot: 'head', drawnFor: 'hero', art: 'items/candle_hard_hat' },
+  lamp_helmet_of_foresight: { id: 'lamp_helmet_of_foresight', name: 'Lamp Helmet of Foresight', slot: 'head', drawnFor: 'hero', art: 'items/lamp_helmet_of_foresight' },
+  reinforced_overalls: {
+    id: 'reinforced_overalls', name: 'Reinforced Overalls', slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/reinforced_overalls/torso',
+      armFront: 'items/reinforced_overalls/armFront',
+      armBack: 'items/reinforced_overalls/armBack',
+    },
+  },
+  hi_vis_vest: {
+    id: 'hi_vis_vest', name: 'Hi-Vis Vest of Safety', slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/hi_vis_vest/torso',
+      armFront: 'items/hi_vis_vest/armFront',
+      armBack: 'items/hi_vis_vest/armBack',
+    },
+  },
+  grubberts_ermine_cloak: {
+    id: 'grubberts_ermine_cloak', name: "Grubbert's Ermine Cloak", slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/grubberts_ermine_cloak/torso',
+      armFront: 'items/grubberts_ermine_cloak/armFront',
+      armBack: 'items/grubberts_ermine_cloak/armBack',
+    },
+  },
+  dusty_work_boots: {
+    id: 'dusty_work_boots', name: 'Dusty Work Boots', slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/dusty_work_boots/legFront',
+      legBack: 'items/dusty_work_boots/legBack',
+    },
+  },
+  rat_hide_boots: {
+    id: 'rat_hide_boots', name: 'Rat-Hide Boots', slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/rat_hide_boots/legFront',
+      legBack: 'items/rat_hide_boots/legBack',
+    },
+  },
+  steel_toe_boots: {
+    id: 'steel_toe_boots', name: 'Steel-Toe Boots', slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/steel_toe_boots/legFront',
+      legBack: 'items/steel_toe_boots/legBack',
+    },
+  },
+
   // Goblin equipment
   worn_bow: { id: 'worn_bow', name: 'Worn Bow', slot: 'mainHand', drawnFor: 'goblin', art: 'items/worn_bow' },
   green_hood: { id: 'green_hood', name: 'Green Hood', slot: 'head', drawnFor: 'goblin', art: 'items/green_hood' },
@@ -227,7 +303,7 @@ export const ITEMS: Record<string, ItemArt> = {
     art: 'items/management_stick',
   },
   grubbert_crown: { id: 'grubbert_crown', name: "Grubbert's Royal Crown", slot: 'head', drawnFor: 'goblin', art: 'items/grubbert_crown' },
-};
+} satisfies Record<WornArtId, ItemArt>;
 
 /** Item id per slot. Omitted = keep the rig's default; `null` = nothing in that slot. */
 export type Loadout = Partial<Record<EquipSlot, string | null>>;
@@ -341,12 +417,14 @@ export function wornLoadout(
   visual: (itemId: string) => string | undefined,
   showHelmet = true,
 ): Loadout {
-  const out: Loadout = { head: null, chest: null, legs: null, mainHand: null, offHand: null };
+  const out: Loadout = { head: null, chest: null, legs: null, mainHand: null, offHand: null, back: null };
   for (const [slot, layer] of Object.entries(VISUAL_LAYER) as [keyof typeof VISUAL_LAYER, EquipSlot | null][]) {
     const id = equipped[slot];
     const look = id ? visual(id) : undefined;
-    if (!layer || !look || !ITEMS[look] || ITEMS[look].slot !== layer) continue;
-    out[layer] = look;
+    if (!layer || !look) continue;
+    // Quivers and the lunchbox occupy the off-hand slot but follow the torso.
+    const target = ITEMS[look]?.slot;
+    if (target === layer || (slot === 'offHand' && target === 'back')) out[target] = look;
   }
   if (!showHelmet) out.head = null;
   return out;

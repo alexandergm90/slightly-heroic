@@ -123,3 +123,71 @@ Item icons: 192 × 192 PNG, transparent, same lighting and outline as `assets/ar
 ## Phase banner (optional)
 
 The enrage banner uses the boss panel's nine-slice today. A dedicated plate would help: 720 × 160 PNG nine-slice, a red-and-gold torn banner with a crack through it.
+
+## Worn art (the Mine's gear on the hero)
+
+The inventory icons above show an item in the bag. This section is the item **on the hero**. Until it is drawn, 20 of these items borrow a stand-in drawing (the `visual` in `packages/game-data/src/items.ts`, listed in `WORN_STAND_INS`). Six show nothing at all (`AWAITING_WORN_ART`). The game-data test `items.test.ts` fails if a new head, chest, feet or hand item has neither.
+
+**How it is built** (same as `docs/class-art-prompt.md`):
+- SVG in `apps/mobile/art-src/items/`, drawn in **rig units**: the hero is about 118 units tall, feet at y = 0, facing right. Export to `apps/mobile/assets/art/items/` as PNG at 8× and register the part in `src/combat/art/manifest.ts` (the export script does both).
+- **Main hand**: drawn in front-arm space, grip at the front fist, about **(-6, -49)**. Copy the framing of `rusty_work_sword.svg` (blades) or `crooked_staff.svg` (staffs). Make it slightly oversized so it reads on a phone.
+- **Off hand**: drawn in back-arm space, grip at the back fist, about **(31, -55)**. See `chicken_shield.svg` and `rusty_dagger_off.svg`. It must still read when the arm swings by about ±1.7 rad.
+- **Head**: one image sitting on the head, top of head about y = -113. See `goblin_supervisor_helmet.svg` (about 57×36 units).
+- **Chest**: three overlays, `torso`, `armFront` and `armBack`, each in its body part's own space. See `starter_tunic/`.
+- **Feet**: the legs layer draws trousers and boots together: `legFront` and `legBack` overlays. See `starter_boots/`.
+- **Wiring each finished item**: add its id and slot to `WORN_ART` in game-data, add the matching entry to `ITEMS` in `apps/mobile/src/combat/equipment.ts` (the typecheck fails until both lists agree), point the item's `visual` at it, and take it out of `WORN_STAND_INS` or `AWAITING_WORN_ART`.
+
+### Main hand (9)
+
+| File | Item | Look | Stand-in today |
+|---|---|---|---|
+| `rusty_shortsword.svg` | Rusty Shortsword (Warrior) | Short pitted blade, bandaged grip, shorter than the work sword | rusty_work_sword |
+| `pickaxe_of_mild_industry.svg` | Pickaxe of Mild Industry (Warrior) | Sturdy pickaxe, a coffee mug tied to the haft with string. Held near the end of the haft, head forward | goblin_club |
+| `union_approved_pickaxe.svg` | Union-Approved Pickaxe (Warrior) | Polished pickaxe, gold APPROVED stamp on the head, safety-yellow grip | management_stick |
+| `fuse_snipper.svg` | Fuse Snipper (Rogue) | Shears held like a dagger, one blade blackened by fuse | rusty_dagger |
+| `rat_monarchs_toothpick.svg` | Rat Monarch's Toothpick (Rogue) | Thin rapier with a jewel tip and a tiny crown on the guard | kitchen_knife |
+| `sling_of_questionable_aim.svg` | Sling of Questionable Aim (Ranger) | Leather sling, strap knotted twice, a rock in the pouch. It uses the bow pose: hang the pouch where the string would be drawn | bent_bow |
+| `dynamite_tipped_longbow.svg` | Dynamite-Tipped Longbow (Ranger) | Tall longbow, upright like `hunters_bow.svg`, a lit dynamite arrow nocked | hunters_bow |
+| `unlit_dynamite_wand.svg` | Unlit Dynamite Wand (Wizard) | A dynamite stick with a wizard's star on the wrapper, held upright like the staff but half its length | crooked_staff |
+| `divining_rod.svg` | Divining Rod (Wizard) | Forked hazel rod with gold tips, held upright by the single end | crooked_staff |
+
+### Off hand (8)
+
+| File | Item | Look | Stand-in today |
+|---|---|---|---|
+| `backup_backup_dagger.svg` | Backup Backup Dagger (Rogue) | A dagger in its sheath tied to a second dagger, gripped like `rusty_dagger_off` | rusty_dagger_off |
+| `mine_cart_lid.svg` | Mine Cart Lid (Warrior) | Round riveted iron lid with a handle, used as a shield. Bigger than the pot lid | pot_lid_shield |
+| `dog_eared_spellbook.svg` | Dog-Eared Spellbook (Wizard) | Fat book held open in the back fist, pages bookmarked with toast | none |
+| `lantern_of_mild_illumination.svg` | Lantern of Mild Illumination (Wizard) | Small tin lantern hanging from the back fist, weak warm glow | none |
+| `foremans_clipboard.svg` | Foreman's Clipboard (Wizard) | Overflowing clipboard, pencil swinging on a string | none |
+| `quiver_of_mostly_arrows.svg` | Quiver of Mostly Arrows (Ranger) | Quiver worn **on the back**, some arrows clearly sticks. Rangers pull the bowstring with the back hand, so quivers can't be held | none |
+| `quiver_of_mostly_dynamite.svg` | Quiver of Mostly Dynamite (Ranger) | Same quiver on the back, labelled ARROWS, full of dynamite | none |
+| `grubberts_lunchbox.svg` | Grubbert's Lunchbox (any class) | Dented crown-decorated tin lunchbox labelled THE KING'S. DO NOT EAT. Strapped **on the back** so it works with bows and staffs | none |
+
+The two quivers and the lunchbox go on the back. The hero rig already has a `back` layer (anchor about y = -40), but the game maps off-hand items to the hand. A developer needs to map these three to `back` when they land.
+
+### Head (3)
+
+| File | Item | Look | Stand-in today |
+|---|---|---|---|
+| `cracked_mining_helmet.svg` | Cracked Mining Helmet | Dented miner's helmet, crack across the dome, dead candle stub on the front | cooking_pot_helmet |
+| `candle_hard_hat.svg` | Candle Hard Hat | Yellow hard hat with three dripping lit candles | bucket_helmet |
+| `lamp_helmet_of_foresight.svg` | Lamp Helmet of Foresight | Hard hat with a bright brass lamp, a small crystal ball set in the lamp | goblin_supervisor_helmet |
+
+### Chest (3): torso, armFront, armBack
+
+| Folder | Item | Look | Stand-in today |
+|---|---|---|---|
+| `reinforced_overalls/` | Reinforced Overalls | Denim overall bib with mismatched patches. Sleeves are a rolled-up work shirt | patched_leather_jerkin |
+| `hi_vis_vest/` | Hi-Vis Vest | Orange reflective vest over chainmail. Chainmail sleeves | tin_can_cuirass |
+| `grubberts_ermine_cloak/` | Grubbert's Ermine Cloak | Short white ermine royal cloak with black spots, slightly grubby, clasped at the chest. Put the cloak's back on the torso overlay. Plain purple sleeves | apprentice_robe |
+
+### Feet (3): legFront, legBack
+
+| Folder | Item | Look | Stand-in today |
+|---|---|---|---|
+| `dusty_work_boots/` | Dusty Work Boots | Scuffed brown boots, one lace replaced by string, grey work trousers | starter_boots |
+| `rat_hide_boots/` | Rat-Hide Boots | Furry grey boots with a little tail on each heel, dark trousers | soft_boots |
+| `steel_toe_boots/` | Steel-Toe Boots | Heavy boots with shiny steel toecaps, thick canvas trousers | tin_greaves |
+
+Gloves, rings and amulets are not drawn on the hero, and that is by design for now: Foreman's Gloves, Blast-Proof Mittens, the Night Shift Signet, the Union Pin, the Ring of Cheese Rind and Grubbert's Golden Tooth need only their icons.
