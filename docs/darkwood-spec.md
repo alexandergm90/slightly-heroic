@@ -353,3 +353,26 @@ Run the full 1–N simulation after every new dungeon, so stat budgets and class
 | Event pictures | 6 | one per event, 512×512 |
 | Item icons | 30 | 192×192 |
 | Worn art | 22 | as for the Mine's gear (`dungeon-art-prompt.md`, "Worn art") |
+
+## 11. Build notes (2026-12-14)
+
+**Built:** every enemy, elite, Old Tusk and the Tax Collector; the ten rooms and six events; the `tax_exempt` flag; the thirty items with their sources and the legendary; the bandits, the Assessor, the Debt Collectors and the Tax Collector as humanoids on the hero body (`apps/mobile/src/combat/humanoidLooks.ts`), dressed from the existing wardrobe; the wolves and boars on the plain-shape quadruped rig. Stand-ins until the art in §10 lands: the Tavern's woods as the fight scene, borrowed worn art (`WORN_STAND_INS`), and enemy faces drawn from their puppets in place of portraits.
+
+**A room with no source for a kind** rolls the general pool for commons and uncommons. Rare rolls are strict (`LootRoll.strict`): rares drop only at their sources, as the book says.
+
+**Tuning from the simulations** (mechanics first, numbers last, §9):
+- The Debt Collectors decided almost every loss (without them, every class won every time). Now 60 HP, 4–6 every 2.4 s, from 110 HP, 7–10 every 2 s.
+- Writes Off Losses was the Rogue's wall (no stun or burst at these levels): a 3.5 s wind-up healing 10%, from 3 s and 15%.
+- The Razorback's reflect was the Rogue's other wall (its damage-over-time abilities unlock at level 50): 8%, from 12%.
+- The Tax Collector last: 850 HP, 13–17.
+
+**Clear chance now** (whole runs, best common and uncommon gear, auto):
+
+| Level | Warrior | Rogue | Wizard | Ranger | Average | Target |
+|---|---|---|---|---|---|---|
+| 14 | 8% | 21% | 20% | 50% | 25% | 10–25%, spread ≤ 25 |
+| 16 | 98% | 50% | 100% | 100% | 87% | 40–60%, spread ≤ 20 |
+| 18 | 100% | 94% | 100% | 100% | 99% | 85–95%, spread ≤ 10 |
+| 20 | 100% | 100% | 100% | 100% | 100% | 98%+ |
+
+**Not met: level 16, and the spread at 14 and 16.** Each class's clear chance goes from near 0 to near 100% within about two levels, at a different level per class. Fights are close to deterministic for a given class and gear, and hero power per level outgrows enemy scaling, so the boss's numbers only move the step, never soften it. Making the boss harder widens the gap further: longer fights favour the classes with crowd control (Frost Nova's chill, the chicken's taunt). Meeting §7's curve needs a decision above the Forest: gentler per-level hero growth or steeper enemy scaling, more variance in fights, or targets that fit step-shaped curves. The Mine shows the same shape (Lv 6: Warrior 10%, Rogue 90%) and hasn't been rebalanced yet for the same reason.

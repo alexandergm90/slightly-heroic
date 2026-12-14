@@ -118,6 +118,8 @@ export interface PuppetRig {
   tantrums?: boolean;
   /** Thrown off (in place of the headgear) when its fight changes phase: Grubbert's crown. */
   phaseProp?: PartId;
+  /** How far in front of it a melee attacker stands, in puppet units (default: from its size). */
+  reach?: number;
   /** Its own lines, in place of the generic enemy barks. */
   barks?: Barks;
 }
@@ -603,7 +605,7 @@ function quadruped(o: QuadrupedOptions): PuppetRig {
 }
 
 /** Darkwood Wolf: lean, grey, ears up, a tail that has opinions. */
-export const DARKWOOD_WOLF_RIG: PuppetRig = quadruped({
+const WOLF: QuadrupedOptions = {
   fur: '#6d7380',
   dark: '#4a4f5a',
   belly: '#a3a9b4',
@@ -624,10 +626,10 @@ export const DARKWOOD_WOLF_RIG: PuppetRig = quadruped({
     { kind: 'path', d: 'M50 -47 L51.5 -43.5 L53 -47 Z', color: '#f5f0dc', outline: false }, // fang
     { kind: 'path', d: 'M35 -61 L45 -59', color: OUTLINE, stroke: 2 }, // the scowl
   ],
-});
+};
 
 /** Wild Boar: a barrel with legs, bristles and tusks, and no reverse gear. */
-export const WILD_BOAR_RIG: PuppetRig = quadruped({
+const BOAR: QuadrupedOptions = {
   fur: '#7a5236',
   dark: '#583a25',
   belly: '#9a6f4f',
@@ -651,6 +653,38 @@ export const WILD_BOAR_RIG: PuppetRig = quadruped({
     { kind: 'path', d: 'M50 -29 Q58 -33 57 -43 Q55 -33 49 -31 Z', color: '#f5efd8' }, // tusk
     { kind: 'path', d: 'M37 -46 L47 -43', color: OUTLINE, stroke: 2.2 }, // the glare
   ],
+};
+
+export const DARKWOOD_WOLF_RIG = quadruped(WOLF);
+export const WILD_BOAR_RIG = quadruped(BOAR);
+
+/** The Alpha: bigger, darker, a scar and a ruff with ambitions. */
+export const ALPHA_RIG = quadruped({
+  ...WOLF,
+  fur: '#4f5562',
+  dark: '#363a44',
+  scale: 1.15,
+  idlePhase: 0.4,
+  extra: [{ kind: 'path', d: 'M8 -40 Q24 -48 32 -30 Q26 -16 6 -20 Z', color: '#6a707c', outline: false }],
+  head: [...WOLF.head, { kind: 'path', d: 'M33 -66 L41 -54', color: '#c0392b', stroke: 1.8 }],
+});
+/** Wolf pups: half a wolf, twice the enthusiasm. */
+export const WOLF_PUP_RIG = quadruped({ ...WOLF, fur: '#8a909b', belly: '#c3c8d0', scale: 0.6, idlePhase: 1.9 });
+/** The Razorback: armoured bristles, all the way down. */
+export const RAZORBACK_RIG = quadruped({
+  ...BOAR,
+  fur: '#5e4636',
+  idlePhase: 1.2,
+  extra: [{ kind: 'path', d: 'M-30 -31 L-26 -46 L-20 -33 L-15 -50 L-9 -35 L-3 -53 L3 -36 L9 -52 L15 -35 L21 -48 L27 -32 Z', color: '#8b8f96' }],
+});
+/** Old Tusk: grey, enormous, one tusk broken off in something he won't talk about. */
+export const OLD_TUSK_RIG = quadruped({
+  ...BOAR,
+  fur: '#7d7870',
+  dark: '#5a564f',
+  belly: '#9d978d',
+  idlePhase: 0.7,
+  head: BOAR.head.map((sh) => (sh.kind === 'path' && sh.color === '#f5efd8' ? { ...sh, d: 'M50 -29 Q55 -31 55 -36 Q53 -32 49 -31 Z' } : sh)),
 });
 
 /** Rats: goblin joints, their own art, a tail behind (as the cape layer). The prop is painted into armBack. */
@@ -706,6 +740,10 @@ export const RIGS: Record<string, PuppetRig> = {
   king_grubbert: KING_GRUBBERT_RIG,
   darkwood_wolf: DARKWOOD_WOLF_RIG,
   wild_boar: WILD_BOAR_RIG,
+  the_alpha: ALPHA_RIG,
+  wolf_pup: WOLF_PUP_RIG,
+  razorback: RAZORBACK_RIG,
+  old_tusk: OLD_TUSK_RIG,
   giant_rat: GIANT_RAT_RIG,
   sewer_rat: SEWER_RAT_RIG,
 };

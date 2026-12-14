@@ -18,6 +18,12 @@ export interface LootDrop {
 export interface LootRoll {
   chance: number;
   pool: LootDrop[];
+  /**
+   * Dungeons with drop sources: a room where none of the pool can drop rolls the whole pool instead
+   * (docs/darkwood-spec.md §6). A strict roll gives nothing there, so its items only ever drop at
+   * their sources (rares).
+   */
+  strict?: boolean;
 }
 
 const pool = (...entries: [string, number][]): LootDrop[] => entries.map(([item, weight]) => ({ item, weight }));
@@ -95,6 +101,38 @@ const GRUBBERT = pool(
   ['grubberts_golden_tooth', 4],
   ['grubberts_ermine_cloak', 3],
 );
+
+/** The Darkwood Forest's collection, levels 11–19 (docs/darkwood-spec.md §6). Almost every item has a source (dungeons.ts). */
+export const FOREST_POOLS = {
+  common: pool(['bandits_bandana', 10], ['moth_eaten_wolf_pelt', 10], ['muddy_hunting_boots', 10], ['foragers_hatchet', 8]),
+  uncommon: pool(
+    ['boar_tusk_buckler', 6],
+    ['cutpurses_gloves', 6],
+    ['spare_dagger_not_yours', 6],
+    ['ring_of_questionable_ownership', 5],
+    ['leather_brigandine', 5],
+    ['mushroom_cap_hood', 5],
+    ['woodcutters_axe', 5],
+    ['bandits_shiv', 5],
+    ['staff_of_overgrowth', 5],
+    ['crossbow_of_making_a_point', 5],
+  ),
+  rares: pool(
+    ['alphas_fang_necklace', 4],
+    ['old_tusks_tusk', 3],
+    ['razorback_greaves', 4],
+    ['staff_of_eminent_domain', 3],
+    ['poachers_longbow', 3],
+    ['dagger_of_plausible_deniability', 3],
+    ['druids_moss_robe', 3],
+    ['tome_of_forest_law', 3],
+    ['quiver_of_borrowed_arrows', 3],
+    ['gauntlets_of_firm_repossession', 3],
+    ['helm_of_the_unpaid_hedge_knight', 2],
+  ),
+  /** The Tax Collector's own: only he drops these (his ring is the legendary, rolled on its own). */
+  collector: pool(['ink_stained_gloves', 10], ['pendant_of_compound_interest', 4], ['collectors_feathered_hat', 4], ['coat_of_many_pockets', 3]),
+};
 
 /** The Abandoned Mine's pools (dungeons.ts): its own collection, levels 1–9 (docs/dungeon-spec.md §6). */
 export const MINE_POOLS = { common: MINE_COMMON, uncommon: MINE_UNCOMMON, shiftUncommon: SHIFT_UNCOMMON, rares: RARES, grubbert: GRUBBERT };

@@ -113,11 +113,30 @@ test('back-mounted off-hands leave the fist free and clear when swapped or unequ
 
 test('every enemy, and everything an enemy summons, has a rig to draw it with', async () => {
   const { RIGS } = await import('../src/combat/rigs.ts');
+  const { HUMANOIDS } = await import('../src/combat/humanoidLooks.ts');
   const { ENEMIES } = await import('@slightly-heroic/game-data');
+  const hasEnemyRig = (k) => !!RIGS[k] || !!HUMANOIDS[k];
   const missing = [];
   for (const [key, t] of Object.entries(ENEMIES)) {
-    if (!RIGS[t.rig]) missing.push(`${key} → ${t.rig}`);
-    for (const s of t.specials ?? (t.special ? [t.special] : [])) if (s.summon && !RIGS[s.summon.rig]) missing.push(`${key}.${s.id} → ${s.summon.rig}`);
+    if (!hasEnemyRig(t.rig)) missing.push(`${key} → ${t.rig}`);
+    for (const s of t.specials ?? (t.special ? [t.special] : [])) if (s.summon && !hasEnemyRig(s.summon.rig)) missing.push(`${key}.${s.id} → ${s.summon.rig}`);
   }
   assert.deepEqual(missing, []);
+});
+
+test('humanoid enemies dress on the hero body with hero-drawn gear', async () => {
+  const { HUMANOIDS } = await import('../src/combat/humanoidLooks.ts');
+  const wrong = [];
+  for (const [key, h] of Object.entries(HUMANOIDS)) {
+    for (const [slot, id] of Object.entries(h.loadout)) {
+      if (id === null) continue;
+      const art = ITEMS[id];
+      // Quivers sit in the back slot but are worn from the off hand.
+      if (!art || art.drawnFor !== 'hero' || (art.slot !== slot && !(slot === 'offHand' && art.slot === 'back'))) wrong.push(`${key}.${slot} → ${id}`);
+    }
+    // dress() is what the app runs: it must accept every look.
+    dress(HERO_RIG, 'hero', h.loadout);
+  }
+  assert.deepEqual(wrong, []);
+  assert.equal(HUMANOIDS.bandit_crossbowman.ranged, true);
 });

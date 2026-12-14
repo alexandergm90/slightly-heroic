@@ -67,7 +67,9 @@ import { dungeonIcons } from '../dungeons/icons';
 import { BattleLog, BossPanel, CastPanel, EnemyBar, EnemyIntroSheet, FramedButton, PauseMenu, PhaseBanner, PlayerPanel, RoomIntro, RoomTrack, STATUS_ICONS, TargetArrow } from './CombatHud';
 import { camera, EffectsLayer, fx, useCamera, useFxPool, type Camera, type FxPool } from './Effects';
 import { CLASS_KITS, classLoadout, dress, HERO_LOADOUTS } from './equipment';
-import { HERO_RIG, RIGS, type Barks, type PuppetRig } from './rigs';
+import { EnemyFace } from '../dungeons/Figure';
+import { enemyRig } from './humanoids';
+import { HERO_RIG, type Barks, type PuppetRig } from './rigs';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
 import { Arrow } from './Projectile';
 import { ArtContext, HeroPortrait, Puppet } from './Puppet';
@@ -502,7 +504,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
     const sc = layout.sceneScale;
     const front = first.x - first.reach;
     return addRigs.map((rig, i) => {
-      const r = RIGS[rig] ?? RIGS.goblin!;
+      const r = enemyRig(rig);
       // Same height as a hero would see them in an ordinary fight, whatever the boss framing did to the scale.
       const size = layout.framing === 'boss' ? 1.25 : 1;
       return {
@@ -1242,7 +1244,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
                   name={boss.name}
                   hp={boss.hp}
                   maxHp={boss.maxHp}
-                  portrait={ENEMY_PORTRAITS[boss.rig] ?? ui.king_grubbert}
+                  portrait={ENEMY_PORTRAITS[boss.rig] ?? <EnemyFace rig={boss.rig} size={66} art={images} />}
                   width={Math.min(scene.w - 20, 480)}
                   title={dungeon ? 'Dungeon boss' : undefined}
                 />
@@ -1330,7 +1332,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
           enemies={meet.map((k) => ({
             key: k,
             name: ENEMIES[k].name.split(' the ')[0]!,
-            portrait: ENEMY_PORTRAITS[ENEMIES[k].rig],
+            portrait: ENEMY_PORTRAITS[ENEMIES[k].rig] ?? <EnemyFace rig={ENEMIES[k].rig} size={52} art={images} />,
             ...ENEMY_INTROS[k],
           }))}
           onDone={doneMeeting}

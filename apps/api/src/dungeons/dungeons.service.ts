@@ -115,7 +115,8 @@ export class DungeonsService {
       if (await this.active(tx, hero.id)) throw new ConflictException(fail(409, 'run_active', 'Finish or abandon the dungeon you are in first.'));
 
       const now = this.now();
-      const intro = (await tx.dungeonRun.count({ where: { characterId: hero.id } })) === 0;
+      // A hero's first-ever run is the Mine's intro; dungeons without an intro boss have none (darkwood-spec §4).
+      const intro = !!def.introBoss && (await tx.dungeonRun.count({ where: { characterId: hero.id } })) === 0;
       if (!intro) {
         const spent = spendKey({ value: char.dungeonKeys, at: char.dungeonKeysAt }, now);
         if (!spent) throw new ConflictException(fail(409, 'no_keys', 'No keys left. One comes back every two hours.'));

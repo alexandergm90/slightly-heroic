@@ -9,7 +9,7 @@ import { resetPuppet, usePuppetAnim, type PuppetAnim } from '../combat/animation
 import { NineSlice } from '../combat/NineSlice';
 import { compactBalance } from '../game/hudValues';
 import { ArtContext, Bust, Puppet } from '../combat/Puppet';
-import { RIGS } from '../combat/rigs';
+import { enemyRig } from '../combat/humanoids';
 import { heroRig } from '../character/heroRig';
 import { useSharedPartImages } from '../game/partImages';
 import { BREE, C, onGoldShadow } from '../intro/palette';
@@ -172,7 +172,7 @@ function ArrivalFoes({ templateId, w, feetY, scale }: { templateId: string; w: n
   // Where each foe's head is, for the odd quip.
   const heads = foes.map((key, i) => {
     const spot = FOE_SPOTS[i]!;
-    const rig = RIGS[ENEMIES[key].rig] ?? RIGS.goblin!;
+    const rig = enemyRig(ENEMIES[key].rig);
     const size = (ENEMIES[key] as { size?: number }).size ?? 1;
     return { x: w * spot[0], y: feetY + feetY * spot[1] - rig.height * rig.scale * size * scale };
   });
@@ -232,7 +232,7 @@ function Foe({ rigKey, size, x, y, from, delay, scale, clock: clk }: { rigKey: s
   useEffect(() => {
     walkIn(anim, from, x, y, delay);
   }, [anim, from, x, y, delay]);
-  return <Puppet rig={RIGS[rigKey] ?? RIGS.goblin!} anim={anim} clock={clk} facing={-1} sceneScale={scale} size={size} />;
+  return <Puppet rig={enemyRig(rigKey)} anim={anim} clock={clk} facing={-1} sceneScale={scale} size={size} />;
 }
 
 function walkIn(a: PuppetAnim, from: number, to: number, y: number, delay: number) {

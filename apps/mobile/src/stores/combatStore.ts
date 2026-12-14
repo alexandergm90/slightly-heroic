@@ -287,8 +287,12 @@ function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | 
       const by = e.kind === 'counter' ? `${name(e.sourceId)} strikes back and` : what ? `${name(e.sourceId)}'s ${what}` : name(e.sourceId);
       const crit = e.critical ? ' Critical hit!' : '';
       const blocked = e.blocked ? ' (blocked)' : '';
+      // A damage-free special (Audit) lands rather than hits; its effects get their own lines.
+      if (e.kind === 'special' && e.damage === 0 && !e.absorbed) return { text: `${by} lands on ${name(e.targetId)}.`, tone: 'warn' };
+      // One hit of a many-hit special, by its line ("Road tax: The Tax Collector hits you for 8.").
+      const line = e.label ? `${e.label}: ` : '';
       return {
-        text: `${by} hits ${name(e.targetId)} for ${e.damage}${blocked}.${crit}`,
+        text: `${line}${by} hits ${name(e.targetId)} for ${e.damage}${blocked}.${crit}`,
         tone: e.kind === 'special' ? 'warn' : hero ? 'good' : 'bad',
       };
     }
@@ -523,7 +527,7 @@ function applyState(e: CombatEvent) {
           } else {
             const kind: FloaterKind = e.kind === 'special' ? 'warn' : e.critical ? 'crit' : e.kind === 'ability' ? 'big' : 'damage';
             // Damage-free abilities (Battle Cry) show their stun/status instead of a "-0".
-            if (e.damage > 0 || (!e.absorbed && e.kind !== 'ability')) out.push(floater(e.targetId, `-${e.damage}${e.critical ? '!' : ''}`, kind));
+            if (e.damage > 0 || (!e.absorbed && e.kind === 'basic')) out.push(floater(e.targetId, `-${e.damage}${e.critical ? '!' : ''}`, kind));
           }
           if (e.absorbed) out.push(floater(e.targetId, `(${e.absorbed})`, 'status'));
           // A many-hit special names each hit ("Road tax", "Processing fee"…).

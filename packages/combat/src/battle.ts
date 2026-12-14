@@ -965,6 +965,7 @@ export class Battle {
       damageMax: summon.damageMax,
       attackIntervalMs: summon.attackIntervalMs,
       windupMs: summon.windupMs,
+      ...(summon.blockChance ? { blockChance: summon.blockChance } : {}),
       summon: true,
     };
     const f: Fighter = {

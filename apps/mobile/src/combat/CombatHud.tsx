@@ -200,10 +200,11 @@ function PortraitFrame({ children, size, ring = colors.gold }: { children: React
   );
 }
 
-export function Portrait({ source, size, ring = colors.gold }: { source: ImageSourcePropType; size: number; ring?: string }) {
+/** A framed portrait: painted art, or an element drawn in its place (a puppet's face, until the art exists). */
+export function Portrait({ source, size, ring = colors.gold }: { source: ImageSourcePropType | ReactElement; size: number; ring?: string }) {
   return (
     <PortraitFrame size={size} ring={ring}>
-      <Image source={source} style={{ width: size - 6, height: size - 6 }} />
+      {isValidElement(source) ? source : <Image source={source as ImageSourcePropType} style={{ width: size - 6, height: size - 6 }} />}
     </PortraitFrame>
   );
 }
@@ -220,7 +221,7 @@ export function BossPanel({
   name: string;
   hp: number;
   maxHp: number;
-  portrait: ImageSourcePropType;
+  portrait: ImageSourcePropType | ReactElement;
   width: number;
   /** A ribbon over the plate, e.g. "Dungeon boss". */
   title?: string;
@@ -384,7 +385,7 @@ export function EnemyIntroSheet({
   enemies,
   onDone,
 }: {
-  enemies: { key: string; name: string; portrait?: ImageSourcePropType; line: string; tip: string }[];
+  enemies: { key: string; name: string; portrait?: ImageSourcePropType | ReactElement; line: string; tip: string }[];
   onDone: () => void;
 }) {
   return (

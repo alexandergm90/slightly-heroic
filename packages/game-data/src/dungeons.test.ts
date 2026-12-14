@@ -12,6 +12,8 @@ import {
   legendaryChance,
   keepsRef,
   dungeonRoom,
+  dropsIn,
+  roomRolls,
   lootSources,
   eventChoices,
   eventFinds,
@@ -97,8 +99,63 @@ describe('the roadmap', () => {
     }
   });
 
-  it('only the Mine is playable for now', () => {
-    expect(DUNGEON_ROADMAP.filter(isDungeonPlayable).map((d) => d.key)).toEqual(['abandoned_mine']);
+  it('the Mine and the Forest are playable', () => {
+    expect(DUNGEON_ROADMAP.filter(isDungeonPlayable).map((d) => d.key)).toEqual(['abandoned_mine', 'darkwood_forest']);
+  });
+});
+
+describe('the Darkwood Forest', () => {
+  const FOREST = DUNGEON_BY_KEY.darkwood_forest!;
+  const classCount = (cls: 'warrior' | 'rogue' | 'wizard' | 'ranger') =>
+    dungeonCollection(FOREST).filter((id) => !ITEMS[id]!.classes || ITEMS[id]!.classes!.includes(cls)).length;
+
+  it('has thirty items: Warrior 21, the others 20 (darkwood-spec §6)', () => {
+    expect(dungeonCollection(FOREST)).toHaveLength(30);
+    expect([classCount('warrior'), classCount('rogue'), classCount('wizard'), classCount('ranger')]).toEqual([21, 20, 20, 20]);
+    for (const id of dungeonCollection(FOREST)) expect(ITEMS[id]!.level, id).toBeGreaterThanOrEqual(11);
+  });
+
+  it('every class has an uncommon and a rare weapon', () => {
+    for (const cls of ['warrior', 'rogue', 'wizard', 'ranger'] as const) {
+      for (const rarity of ['uncommon', 'rare'] as const) {
+        const weapon = dungeonCollection(FOREST).some((id) => ITEMS[id]!.slot === 'mainHand' && ITEMS[id]!.rarity === rarity && ITEMS[id]!.classes?.includes(cls));
+        expect(weapon, `${cls} ${rarity}`).toBe(true);
+      }
+    }
+  });
+
+  it('rares only drop at their sources, and every one of them can drop', () => {
+    const rooms = FOREST.rooms!.flat();
+    for (const x of FOREST.loot!.rooms.elite.at(-1)!.pool) {
+      const where = rooms.filter((r) => roomRolls(FOREST, r, FOREST.loot!.rooms[r.kind]).some((roll) => roll.strict && roll.pool.some((y) => y.item === x.item)));
+      expect(where.length, x.item).toBeGreaterThan(0);
+      for (const r of where) expect(dropsIn(FOREST, r, x.item), `${x.item} in ${r.id}`).toBe(true);
+    }
+    // The Druid's Moss Robe really comes from the Fairy Ring, and only there.
+    expect(lootSources(FOREST, 'druids_moss_robe').map((s) => s.label)).toEqual(['The Fairy Ring']);
+  });
+
+  it('a room with no source for a kind rolls the general pool (commons and uncommons)', () => {
+    const tusk = dungeonRoom(FOREST, 'the_wallow')!;
+    expect(roomRolls(FOREST, tusk, FOREST.loot!.rooms.miniboss)[0]!.pool).toEqual(FOREST.loot!.rooms.miniboss[0]!.pool);
+  });
+
+  it("Tax Exempt: the Tax Collector's first Audit fizzles", () => {
+    const hero = heroStats({ cls: 'warrior', level: 20, equipped: STARTER_KITS.warrior }).spec;
+    const run = (flags: string[]) => simulateBattle(encounterSetup(dungeonEncounter(FOREST, 'counting_house', false, 0, flags), hero, 7, { autoAbilities: true })).events;
+    const audits = (events: ReturnType<typeof run>) => events.filter((e) => e.type === 'ATTACK' && e.actionId === 'audit').length;
+    const exempt = run(['tax_exempt']);
+    expect(exempt.some((e) => e.type === 'FIZZLED')).toBe(true);
+    expect(run([]).some((e) => e.type === 'FIZZLED')).toBe(false);
+    expect(audits(exempt)).toBeLessThanOrEqual(audits(run([])));
+  });
+
+  it("the Lost Tax Inspector's help sets the flag, and Gerald's haggling can go either way", () => {
+    const inspector = dungeonRoom(FOREST, 'lost_inspector')!;
+    expect(eventResult(inspector, { moment: 'lost', choice: 'help', success: true })?.flag).toBe('tax_exempt');
+    const gerald = dungeonRoom(FOREST, 'forest_outlet')!;
+    expect(eventResult(gerald, { moment: 'pitch', choice: 'haggle', success: false })?.next).toBe('hurt');
+    expect(eventResult(gerald, { moment: 'pitch', choice: 'haggle', success: true })?.next).toBe('bargain');
   });
 });
 

@@ -80,12 +80,16 @@ describe('Dungeons (e2e)', () => {
     const mine = dungeonCollection(DUNGEON_BY_KEY[MINE]!);
     expect(d.dungeons[0]!.loot.total).toBe(mine.filter((id) => canUse(id, 'warrior')).length);
     expect(d.dungeons[0]!.loot.total).toBeLessThan(mine.length);
-    expect(d.dungeons[1]).toMatchObject({ playable: false, locked: true });
+    // The Forest is built, but opens at level 11; the Crypt is still only on the roadmap.
+    expect(d.dungeons[1]).toMatchObject({ key: 'darkwood_forest', playable: true, locked: true });
+    expect(d.dungeons[2]).toMatchObject({ playable: false, locked: true });
     expect(d.run).toBeNull();
   });
 
   it("won't enter a planned or unknown dungeon, or fight outside a run", async () => {
-    await expect(dungeons.enter(accountId, heroId, { dungeon: 'darkwood_forest' })).rejects.toMatchObject({ response: { code: 'bad_dungeon' } });
+    await expect(dungeons.enter(accountId, heroId, { dungeon: 'forgotten_crypt' })).rejects.toMatchObject({ response: { code: 'bad_dungeon' } });
+    // Built, but a level 1 hero can't go in yet.
+    await expect(dungeons.enter(accountId, heroId, { dungeon: 'darkwood_forest' })).rejects.toMatchObject({ response: { code: 'locked' } });
     await expect(dungeons.enter(accountId, heroId, { dungeon: { evil: true } })).rejects.toMatchObject({ status: 400 });
     await expect(dungeons.fight(accountId, heroId)).rejects.toMatchObject({ response: { code: 'no_run' } });
   });
@@ -236,5 +240,18 @@ describe('Dungeons (e2e)', () => {
     const hero = await prisma.character.findUniqueOrThrow({ where: { id: heroId } });
     expect(hero.legendaryPity).toEqual({ [MINE]: 0 });
     expect(result.dungeons.dungeons[0]!.legendary!.chance).toBe(0.02);
+  });
+
+  it("the Forest has no intro run: a hero's first run there costs a key and has all ten rooms", async () => {
+    const tag = Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 8);
+    const ranger = await prisma.character.create({
+      data: { accountId, name: `Sylva${tag}`, nameKey: `sylva${tag}`, heroClass: 'ranger', level: 11, dungeonKeysAt: clock },
+    });
+    const before = await dungeons.view(accountId, ranger.id);
+    expect(before.introFree).toBe(true);
+    const after = await dungeons.enter(accountId, ranger.id, { dungeon: 'darkwood_forest' });
+    expect(after.run).toMatchObject({ dungeon: 'darkwood_forest', intro: false });
+    expect(after.run!.rooms).toHaveLength(10);
+    expect(after.keys.value).toBe(before.keys.value - 1);
   });
 });

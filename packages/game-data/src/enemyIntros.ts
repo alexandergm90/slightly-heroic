@@ -38,6 +38,38 @@ export const ENEMY_INTROS: Record<EnemyKey, EnemyIntro> = {
     line: 'Two wolves, one path, and you.',
     tip: 'Kill them fast. Area attacks love a pack, and their critical bites make you bleed.',
   },
+  bandit_cutpurse: {
+    line: 'Light fingers, lighter morals.',
+    tip: 'Hard to hit. Every swing counts. Stun or block the Pocket Flurry.',
+  },
+  bandit_crossbowman: {
+    line: 'Up a tree, with a crossbow, and opinions.',
+    tip: 'Kill the crossbow first. Its Pinning Bolt slows your attacks.',
+  },
+  the_alpha: {
+    line: 'Top of the pecking order. Pecks hard.',
+    tip: 'At half health he howls for his pups. Area attacks, or burst him and they leave with him.',
+  },
+  bandit_lieutenant: {
+    line: 'Middle management, bandit edition.',
+    tip: 'Every dodge makes him hit harder. Area attacks never miss him, or wait out the buff.',
+  },
+  razorback: {
+    line: 'All bristles, no manners.',
+    tip: 'Hits on him hurt you too. Damage over time, armour and lifesteal get round it.',
+  },
+  old_tusk: {
+    line: 'One tusk. One grudge. Both enormous.',
+    tip: 'Stun the Mud Wallow and it is gone for good. Below 30% he speeds up: burst him first.',
+  },
+  junior_tax_assessor: {
+    line: 'First day in the field. Has a lanyard.',
+    tip: 'His Preliminary Audit strips your buffs. Cast them after it lands.',
+  },
+  tax_collector: {
+    line: "He doesn't fight. He invoices.",
+    tip: 'Save something for when he is almost dead. Audit strips your buffs: use them just after it.',
+  },
   wild_boar: {
     line: "Somebody else found the truffles first. It hasn't forgiven anyone.",
     tip: 'Winds up a Charge that stuns you. Stun it, dodge it, or brace for it.',

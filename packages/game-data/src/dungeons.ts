@@ -2,7 +2,7 @@ import { createRng } from '@slightly-heroic/combat';
 import type { EnemyKey, HeroClass } from './combatants.js';
 import type { Attributes, StatBonuses } from './items.js';
 import { momentChoices, type SceneBuff, type SceneChoice, type SceneEnd, type SceneFind, type SceneLogEntry, type SceneMoment, type SceneResult, type SceneScript } from './scenes.js';
-import { canUse, MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type LootDrop, type LootRoll } from './rewards.js';
+import { canUse, FOREST_POOLS, MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type LootDrop, type LootRoll } from './rewards.js';
 import { goldPerFatigue, xpPerFatigue } from './tavern.js';
 
 /**
@@ -538,6 +538,350 @@ const ABANDONED_MINE: DungeonDef = {
   },
 };
 
+const F = FOREST_POOLS;
+const FOREST_LOOT: DungeonLoot = {
+  rooms: {
+    normal: [{ chance: 0.25, pool: F.common }, { chance: 0.08, pool: F.uncommon }, { chance: 0.04, pool: F.rares, strict: true }],
+    random: [{ chance: 0.3, pool: F.common }, { chance: 0.1, pool: F.uncommon }, { chance: 0.05, pool: F.rares, strict: true }],
+    elite: [{ chance: 0.3, pool: F.common }, { chance: 0.2, pool: F.uncommon }, { chance: 0.08, pool: F.rares, strict: true }],
+    miniboss: [{ chance: 0.6, pool: F.uncommon }, { chance: 0.15, pool: F.rares, strict: true }],
+    event: [{ chance: 0.6, pool: [...F.common, ...F.uncommon] }, { chance: 0.12, pool: F.rares, strict: true }],
+    boss: [{ chance: 0.5, pool: F.uncommon }, { chance: 0.15, pool: F.rares, strict: true }, { chance: 0.15, pool: F.collector }],
+  },
+  chest: [{ chance: 1, pool: F.collector }, { chance: 0.25, pool: F.rares, strict: true }],
+  legendary: 'ring_of_absolute_exemption',
+  // The source is the rule (docs/darkwood-spec.md §6): the book says where, and that's where.
+  sources: {
+    bandits_bandana: ['enemy:bandit_cutpurse'],
+    moth_eaten_wolf_pelt: ['enemy:darkwood_wolf'],
+    muddy_hunting_boots: ['enemy:bandit_crossbowman'],
+    foragers_hatchet: ['enemy:wild_boar'],
+    boar_tusk_buckler: ['enemy:wild_boar'],
+    cutpurses_gloves: ['enemy:bandit_cutpurse'],
+    spare_dagger_not_yours: ['enemy:bandit_cutpurse'],
+    ring_of_questionable_ownership: ['room:bandit_camp'],
+    leather_brigandine: ['enemy:bandit_lieutenant'],
+    mushroom_cap_hood: ['room:fairy_ring'],
+    woodcutters_axe: ['room:something_in_the_bushes'],
+    bandits_shiv: ['enemy:bandit_cutpurse'],
+    staff_of_overgrowth: ['room:witch_cottage'],
+    crossbow_of_making_a_point: ['enemy:bandit_crossbowman'],
+    alphas_fang_necklace: ['enemy:the_alpha'],
+    old_tusks_tusk: ['enemy:old_tusk'],
+    razorback_greaves: ['enemy:razorback'],
+    staff_of_eminent_domain: ['enemy:junior_tax_assessor'],
+    poachers_longbow: ['room:lookout_tree'],
+    dagger_of_plausible_deniability: ['enemy:bandit_lieutenant'],
+    druids_moss_robe: ['room:fairy_ring'],
+    tome_of_forest_law: ['room:lost_inspector'],
+    quiver_of_borrowed_arrows: ['room:bandit_camp'],
+    // The Debt Collectors are summoned in the boss room, so it's theirs whether or not they show up.
+    gauntlets_of_firm_repossession: ['room:counting_house'],
+    helm_of_the_unpaid_hedge_knight: ['room:muddy_hollow'],
+  },
+};
+
+/** Room 8 of the Darkwood: one of these per run (docs/darkwood-spec.md §5). Every check has an explicit failure. */
+const FOREST_EVENTS: DungeonRoom[] = [
+  {
+    id: 'toll_bridge',
+    kind: 'event',
+    name: 'The Toll Bridge',
+    description: 'A bandit with a cashbox and a sign: TOLL. There is no bridge.',
+    enemies: [en('bandit_cutpurse', 'toll_1', undefined, 'The Toll Keeper'), en('bandit_crossbowman', 'toll_2', undefined, 'Toll Enforcement')],
+    event: {
+      speaker: 'bandit_cutpurse',
+      script: {
+        start: 'toll',
+        moments: {
+          toll: {
+            id: 'toll',
+            speaker: 'foe',
+            text: '"Toll\'s a silver. Bridge maintenance." You look at the river. There is no bridge. "Maintenance," he says again, firmly.',
+            choices: [
+              { id: 'pay', label: 'Pay the toll', price: 0.4, success: { text: 'He gives you a receipt. It says BRIDGE. You walk through the river anyway.', end: peace(1) } },
+              {
+                id: 'no_bridge',
+                label: "Point out there's no bridge",
+                check: { stat: 'int', difficulty: 'normal' },
+                success: { text: 'He looks. He looks again. He quietly refunds somebody else\'s toll to you and asks you not to tell anyone.', find: { gold: 0.3 }, end: peace(1) },
+                failure: { text: '"Are you calling me a fraud?" He is a fraud. He takes it badly.', end: fight(0) },
+              },
+              {
+                id: 'wade',
+                label: 'Wade across',
+                check: { stat: 'vit', difficulty: 'easy' },
+                success: { text: 'Cold, fast and refreshing. You climb out the far side feeling unreasonably alive.', buff: buff('Bracing Swim', { vit: 2 }, { hp: 30 }), end: peace(0.8) },
+                failure: { text: 'The current has other plans. You climb out on the same side, wet. He charges you for that too.', end: peace(0.6) },
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'witch_cottage',
+    kind: 'event',
+    name: "Definitely Not a Witch's Cottage",
+    description: 'Gingerbread walls, and a sign: DEFINITELY NOT A WITCH.',
+    enemies: [en('darkwood_wolf', 'pet_1', undefined, 'Her Pet'), en('darkwood_wolf', 'pet_2', undefined, 'Her Other Pet')],
+    event: {
+      script: {
+        start: 'cottage',
+        weapon: false,
+        moments: {
+          cottage: {
+            id: 'cottage',
+            speaker: 'narrator',
+            text: 'A kind old lady waves from a gingerbread door. "Soup, dearie? It\'s just soup. Normal soup. For normal people."',
+            choices: [
+              {
+                id: 'soup',
+                label: 'Eat the soup',
+                check: { stat: 'vit', difficulty: 'hard' },
+                success: { text: 'It is, against all odds, excellent soup. You feel hearty.', buff: buff('Hearty', { vit: 3 }, { hp: 40 }), end: peace(0.7) },
+                failure: { text: 'You feel gingerbread-adjacent. She looks at you the way a baker looks at dough.', end: peace(0.5) },
+              },
+              {
+                id: 'wall',
+                label: 'Break off a bit of wall',
+                check: { stat: 'luk', difficulty: 'normal' },
+                success: { text: 'A biscuit brick comes away, and behind it a stash someone hid in the walls.', find: { gear: 0.5 }, end: peace(0.8) },
+                failure: { text: '"Oh, my pets will want to say hello." Her pets are wolves.', end: fight(0) },
+              },
+              { id: 'leave', label: 'Thank her and leave', success: { text: 'You thank her very politely and walk away very quickly. She waves until you are out of sight.', end: peace(1) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'fairy_ring',
+    kind: 'event',
+    name: 'The Fairy Ring',
+    description: 'Mushrooms in a perfect circle, and tiny voices that sound like they are judging you.',
+    enemies: [],
+    event: {
+      script: {
+        start: 'ring',
+        weapon: false,
+        moments: {
+          ring: {
+            id: 'ring',
+            speaker: 'narrator',
+            text: 'A perfect ring of mushrooms. Tiny voices whisper. You catch the words "his boots" and a lot of giggling.',
+            choices: [
+              {
+                id: 'dance',
+                label: 'Step in and dance',
+                check: { stat: 'dex', difficulty: 'normal' },
+                success: { text: 'You dance. The voices fall silent, then politely applaud. Your feet feel lighter.', buff: buff('Fae-Footed', { dex: 3 }, { dodge: 0.05 }), end: peace(0.6) },
+                failure: { text: 'You tread on a mushroom. The ring is deeply offended and says so, at length.', end: peace(0.5) },
+              },
+              {
+                id: 'eat',
+                label: 'Eat one mushroom',
+                check: { stat: 'vit', difficulty: 'hard' },
+                success: { text: 'Everything makes sense for a moment. Some of it keeps making sense.', buff: buff('Enlightened', { int: 4 }, { critChance: 0.05 }), end: peace(0.6) },
+                failure: { text: 'The trees are talking. They are boring.', end: peace(0.4) },
+              },
+              { id: 'coin', label: 'Leave a coin', price: 0.2, success: { text: 'The coin vanishes before it lands. Somewhere, something small says "ta".', buff: buff("Fair Folk's Favour", { luk: 4 }), end: peace(0.8) } },
+              { id: 'around', label: 'Walk round it', success: { text: 'You walk the long way round. The giggling follows you for a while.', end: peace(1) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'bandit_camp',
+    kind: 'event',
+    name: 'The Bandit Camp, After Dark',
+    description: 'Snoring bandits, and a pile of very clearly stolen goods.',
+    enemies: [en('bandit_cutpurse', 'sleeper_1', undefined, 'Sleepy Bandit'), en('bandit_cutpurse', 'sleeper_2', undefined, 'Sleepier Bandit'), en('bandit_crossbowman', 'sleeper_3', undefined, 'The Night Watch')],
+    event: {
+      script: {
+        start: 'camp',
+        weapon: false,
+        moments: {
+          camp: {
+            id: 'camp',
+            speaker: 'narrator',
+            text: 'Three bandits snore round a dying fire. The night watch is asleep too. Next to them is a pile labelled STOLEN.',
+            choices: [
+              {
+                id: 'sneak',
+                label: 'Sneak in and help yourself',
+                check: { stat: 'dex', difficulty: 'hard' },
+                success: { text: 'You tiptoe out with an armful of other people\'s things, which is, technically, what they did.', find: { gear: 0.8, gold: 0.5 }, end: peace(1.2) },
+                failure: { text: 'You step on the one stick in the forest that matters. They wake up angry.', end: fight(1) },
+              },
+              {
+                id: 'supper',
+                label: 'Join them for supper',
+                check: { stat: 'luk', difficulty: 'normal' },
+                success: { text: 'They wake up, shrug, and pass you a bowl. Best meal you\'ve had in weeks.', buff: buff('Well Fed', undefined, { hp: 20, damage: 2 }), end: peace(1) },
+                failure: { text: 'The stew is mostly boot. You eat it anyway, to be polite.', end: peace(0.6) },
+              },
+              { id: 'wake', label: 'Wake them up', success: { text: '"Morning!" They are not ready. At all.', end: fight(-1) } },
+              { id: 'quietly', label: 'Leave quietly', success: { text: 'You back away into the dark. Nobody stirs.', end: peace(0.7) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'forest_outlet',
+    kind: 'event',
+    name: "Honest Gerald's Forest Outlet",
+    description: 'Gerald from the Mine, with a handcart of "gently pre-owned" wolf pelts.',
+    enemies: [en('goblin', 'gerald', undefined, 'Honest Gerald'), en('darkwood_wolf', 'stock', undefined, 'Unsold Stock')],
+    event: {
+      speaker: 'goblin',
+      script: {
+        start: 'pitch',
+        moments: {
+          pitch: {
+            id: 'pitch',
+            speaker: 'foe',
+            text: '"You again! Small world. Wolf pelt? Gently pre-owned. The previous owner was a wolf, so, very gently."',
+            choices: [
+              { id: 'buy', label: 'Buy the mystery sack', price: 0.6, success: { text: 'You open it later. It is genuinely good stuff. You check twice.', find: { gear: 0.6 }, end: peace(1) } },
+              {
+                id: 'haggle',
+                label: 'Haggle',
+                check: { stat: 'int', difficulty: 'normal' },
+                success: { text: 'You make a very good point about depreciation. He sells you the sack for half.', next: 'bargain' },
+                failure: { text: 'He clutches his chest. "After everything we\'ve been through?" The price goes up.', next: 'hurt' },
+              },
+              {
+                id: 'taxman',
+                label: 'Mention the Tax Collector is nearby',
+                success: { text: 'Gerald is gone before you finish the sentence. So is the cart. His cashbox is not.', find: { gold: 0.6 }, end: peace(0.8) },
+              },
+              { id: 'browse', label: 'Browse and leave', success: { text: '"Come back any time! I\'ll be in the next dungeon!" You believe him.', end: peace(1) } },
+            ],
+          },
+          bargain: {
+            id: 'bargain',
+            speaker: 'foe',
+            text: '"Fine. FINE. Half price. You\'re robbing me. In a forest full of robbers."',
+            choices: [
+              { id: 'buy_cheap', label: 'Buy it at half price', price: 0.3, success: { text: 'He weeps a little as he hands it over. It is a good sack.', find: { gear: 0.6 }, end: peace(1) } },
+              { id: 'leave', label: 'Decide you don\'t need it', success: { text: 'He stares at you with real hurt as you leave.', end: peace(1) } },
+            ],
+          },
+          hurt: {
+            id: 'hurt',
+            speaker: 'foe',
+            text: '"Now it\'s the friends-and-family price. That\'s higher. Because it hurts."',
+            choices: [
+              { id: 'buy_dear', label: 'Buy it anyway', price: 0.8, success: { text: 'He perks up immediately. The sack is good. You feel had.', find: { gear: 0.6 }, end: peace(1) } },
+              { id: 'leave', label: 'Walk away', success: { text: '"Your loss!" he calls. "Emotionally AND financially!"', end: peace(1) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'lost_inspector',
+    kind: 'event',
+    name: 'The Lost Tax Inspector',
+    description: 'A junior inspector with a clipboard, and a compass he is holding upside down.',
+    enemies: [en('junior_tax_assessor', 'inspector', undefined, 'The Lost Inspector'), en('bandit_cutpurse', 'consultant_1', undefined, 'Consultant'), en('bandit_cutpurse', 'consultant_2', undefined, 'Senior Consultant')],
+    event: {
+      speaker: 'junior_tax_assessor',
+      script: {
+        start: 'lost',
+        moments: {
+          lost: {
+            id: 'lost',
+            speaker: 'foe',
+            text: '"Excuse me. I\'m meant to audit you. But first, do you know which way the Counting House is? The compass keeps pointing at me."',
+            choices: [
+              {
+                id: 'help',
+                label: 'Help him find the way',
+                check: { stat: 'int', difficulty: 'normal' },
+                success: {
+                  text: 'You turn his compass the right way up. Overjoyed, he stamps your papers EXEMPT. "Don\'t tell my boss."',
+                  buff: buff('Tax Exempt', { luk: 4 }, { critChance: 0.05 }),
+                  flag: 'tax_exempt',
+                  end: peace(1.2),
+                },
+                failure: { text: 'Twenty minutes later you are both lost. He blames you on a form.', end: peace(0.6) },
+              },
+              { id: 'bribe', label: 'Slip him something', price: 0.3, success: { text: 'He pockets it and writes "nothing to see" in very small letters.', end: peace(1) } },
+              {
+                id: 'wolves',
+                label: 'Send him towards the wolves',
+                check: { stat: 'luk', difficulty: 'normal' },
+                success: { text: 'He thanks you and marches off into wolf country. He drops his expenses on the way.', find: { gold: 0.4 }, end: peace(1) },
+                failure: { text: 'He comes back. With "consultants".', end: fight(0) },
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
+];
+
+const DARKWOOD_FOREST: DungeonDef = {
+  key: 'darkwood_forest',
+  name: 'The Darkwood Forest',
+  emoji: '🌲',
+  levels: [11, 20],
+  blurb: 'The trees are dark. The bandits are darker. The paperwork is darkest.',
+  enemyFamily: 'Wolves, boars, bandits',
+  bossName: 'The Tax Collector',
+  verdicts: {
+    deadly: 'The Tax Collector will see you now. Please don\'t.',
+    hard: 'Your affairs are not in order. Yet.',
+    fair: 'Bring receipts.',
+    easy: 'The wolves have started avoiding you.',
+    trivial: 'The bandits pay YOU a toll now.',
+  },
+  loading: 'Into the Darkwood…',
+  flags: {
+    // The Lost Tax Inspector: help him and he stamps your papers.
+    tax_exempt: {
+      label: 'Your papers are in order',
+      tweaks: [{ enemy: 'tax_collector', fizzleFirst: { special: 'audit', text: 'Your paperwork appears to be… in order? Disgusting.' } }],
+    },
+  },
+  status: 'playable',
+  rooms: [
+    { id: 'into_the_woods', kind: 'normal', name: 'Into the Woods', description: 'Two wolves, one path, and you.', enemies: [en('darkwood_wolf', 'wolf_1'), en('darkwood_wolf', 'wolf_2')] },
+    [
+      { id: 'toll_road', kind: 'normal', name: 'The Toll Road', description: 'A cutpurse and a crossbowman, running a business.', enemies: [en('bandit_cutpurse', 'cutpurse_1'), en('bandit_crossbowman', 'crossbow_1')] },
+      { id: 'truffle_season', kind: 'normal', name: 'Truffle Season', description: 'Somebody else found the truffles first.', enemies: [en('wild_boar', 'boar_1')] },
+    ],
+    { id: 'the_pack', kind: 'elite', name: 'The Pack', description: 'The Alpha and a wolf who would like to be.', enemies: [en('the_alpha', 'alpha', 'elite'), en('darkwood_wolf', 'wolf_1')] },
+    [
+      { id: 'boar_crossing', kind: 'random', name: 'Boar Crossing', description: 'Two boars, and right of way is not a concept they know.', enemies: [en('wild_boar', 'boar_1'), en('wild_boar', 'boar_2')] },
+      { id: 'roadside_robbery', kind: 'random', name: 'Roadside Robbery', description: 'Two cutpurses and a crossbowman. Your money or your money.', enemies: [en('bandit_cutpurse', 'cutpurse_1'), en('bandit_cutpurse', 'cutpurse_2'), en('bandit_crossbowman', 'crossbow_1')] },
+      { id: 'something_in_the_bushes', kind: 'random', name: 'Something in the Bushes', description: 'Two somethings. One with tusks.', enemies: [en('wild_boar', 'boar_1'), en('darkwood_wolf', 'wolf_1')] },
+      { id: 'hunting_party', kind: 'random', name: 'Hunting Party', description: 'Two crossbowmen and their wolf. You are the quarry.', enemies: [en('bandit_crossbowman', 'crossbow_1'), en('bandit_crossbowman', 'crossbow_2'), en('darkwood_wolf', 'wolf_1')] },
+      { id: 'preliminary_assessment', kind: 'random', name: 'A Preliminary Assessment', description: 'A nervous trainee with a clipboard, and his muscle.', enemies: [en('junior_tax_assessor', 'assessor'), en('bandit_cutpurse', 'cutpurse_1')] },
+    ],
+    { id: 'the_wallow', kind: 'miniboss', name: 'The Wallow', description: 'Old Tusk. One tusk, one grudge.', enemies: [en('old_tusk', 'old_tusk', 'miniboss')] },
+    [
+      { id: 'lookout_tree', kind: 'normal', name: 'The Lookout Tree', description: 'Two crossbowmen up a tree, and a very good view of you.', enemies: [en('bandit_crossbowman', 'crossbow_1'), en('bandit_crossbowman', 'crossbow_2')] },
+      { id: 'the_den', kind: 'normal', name: 'The Den', description: 'Three wolves who were having a nap.', enemies: [en('darkwood_wolf', 'wolf_1'), en('darkwood_wolf', 'wolf_2'), en('darkwood_wolf', 'wolf_3')] },
+    ],
+    { id: 'bandit_checkpoint', kind: 'elite', name: 'Bandit Checkpoint', description: 'Papers, please. Also your purse.', enemies: [en('bandit_lieutenant', 'lieutenant', 'elite'), en('bandit_crossbowman', 'crossbow_1')] },
+    FOREST_EVENTS,
+    { id: 'muddy_hollow', kind: 'elite', name: 'Muddy Hollow', description: 'The Razorback, and a wolf that keeps its distance from it.', enemies: [en('razorback', 'razorback', 'elite'), en('darkwood_wolf', 'wolf_1')] },
+    { id: 'counting_house', kind: 'boss', name: 'The Counting House', description: "He doesn't fight. He invoices.", enemies: [en('tax_collector', 'tax_collector')] },
+  ],
+  loot: FOREST_LOOT,
+};
+
 const planned = (key: string, emoji: string, lo: number, name: string, enemyFamily: string, bossName: string, blurb: string): DungeonDef => ({
   key,
   name,
@@ -552,7 +896,7 @@ const planned = (key: string, emoji: string, lo: number, name: string, enemyFami
 /** All ten launch dungeons, in bracket order (docs/dungeon-spec.md §2). Working names. */
 export const DUNGEON_ROADMAP: DungeonDef[] = [
   ABANDONED_MINE,
-  planned('darkwood_forest', '🌲', 11, 'The Darkwood Forest', 'Wolves, boars, bandits', 'The Tax Collector', 'The trees are dark. The bandits are darker. The paperwork is darkest.'),
+  DARKWOOD_FOREST,
   planned('forgotten_crypt', '🪦', 21, 'The Forgotten Crypt', 'Skeletons, zombies, ghosts', 'Sir Restin Pieces', 'Everyone here is resting in peace. Mostly in pieces.'),
   planned('murky_marshes', '🐊', 31, 'The Murky Marshes', 'Slimes, frogs, swamp creatures', 'King Croak the Moist', 'Bring spare socks. Bring spare everything.'),
   planned('ruined_keep', '🏰', 41, 'The Ruined Keep', 'Deserters, knights, gargoyles', 'Baron von Bonk', 'The garrison left. The Baron did not notice.'),
@@ -669,7 +1013,11 @@ export function dropsIn(d: DungeonDef, room: DungeonRoom, itemId: string): boole
 
 /** A room's rolls with only the items that can drop there. */
 export function roomRolls(d: DungeonDef, room: DungeonRoom, rolls: readonly LootRoll[]): LootRoll[] {
-  return rolls.map((r) => ({ ...r, pool: r.pool.filter((x) => dropsIn(d, room, x.item)) }));
+  return rolls.map((r) => {
+    const pool = r.pool.filter((x) => dropsIn(d, room, x.item));
+    // Nothing of this kind has its source here: the general pool, unless the roll is strict.
+    return { ...r, pool: pool.length || r.strict ? pool : r.pool };
+  });
 }
 
 /** What an event added to a room's pay: its ending's share, and finds along the way. */

@@ -78,7 +78,9 @@ export default function DungeonScreen() {
   const roomDef = room ? dungeonRoom(def, room.id) : undefined;
   const elsewhere = run && !here ? d.dungeons.find((c) => c.key === run.dungeon) : null;
   const keys = liveKeys(d.keys);
-  const canEnter = card.playable && !card.locked && !run && (d.introFree || keys.value > 0);
+  // The free intro run is the Mine's (dungeons with an intro boss): elsewhere a key is needed.
+  const free = d.introFree && !!def.introBoss;
+  const canEnter = card.playable && !card.locked && !run && (free || keys.value > 0);
   const fight = () => router.push({ pathname: '/combat', params: { dungeon: def.key } });
   // The room a result is about (the run has moved on by then), and an event's last words.
   const doneRoom = result?.dungeons.run ? result.dungeons.run.rooms[result.dungeons.run.room - 1] : undefined;
@@ -104,7 +106,7 @@ export default function DungeonScreen() {
         <Text style={styles.enterText}>{card.locked ? `Opens at level ${card.unlockLevel}` : 'Enter dungeon'}</Text>
         {!card.locked && (
           <View style={styles.cost}>
-            {d.introFree ? (
+            {free ? (
               <Text style={styles.costText}>free first run</Text>
             ) : (
               <>
@@ -117,9 +119,9 @@ export default function DungeonScreen() {
       </Pressable>
       {elsewhere ? (
         <Text style={styles.enterNote}>You are still in {elsewhere.name}. Finish or abandon that run first.</Text>
-      ) : !run && !d.introFree && keys.value === 0 ? (
+      ) : !run && !free && keys.value === 0 ? (
         <Text style={styles.enterNote}>Out of keys. One comes back every two hours.</Text>
-      ) : d.introFree && !card.locked ? (
+      ) : free && !card.locked ? (
         <Text style={styles.enterNote}>Your first run is short and easy: five rooms, no key.</Text>
       ) : null}
     </View>
@@ -164,7 +166,7 @@ export default function DungeonScreen() {
         <Page title={title} onBack={back} bare footer={card.playable ? enterBar : undefined} sticky={card.playable ? [2] : undefined}>
           {/* Children by position: the tab bar (index 2) sticks to the top once the banner scrolls away. */}
           <Banner def={def} />
-          <KeyBar keys={d.keys} introFree={d.introFree} />
+          <KeyBar keys={d.keys} introFree={free} />
           {card.playable ? <Tabs tab={tab} onTab={setTab} /> : <View />}
           {errorLine}
           {card.playable ? (

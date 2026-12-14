@@ -72,6 +72,8 @@ export interface SummonSpec {
   taunt?: boolean;
   /** How many arrive at once (defaults to 1). */
   count?: number;
+  /** 0..1 chance to block, halving the damage. */
+  blockChance?: number;
   /** Which puppet renders it (the engine only passes it on). */
   rig?: string;
 }

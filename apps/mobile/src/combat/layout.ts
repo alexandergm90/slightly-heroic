@@ -1,4 +1,5 @@
-import { HERO_RIG, RIGS, type PuppetRig } from './rigs';
+import { enemyRig } from './humanoids';
+import { HERO_RIG, type PuppetRig } from './rigs';
 
 export interface Slot {
   id: string;
@@ -98,7 +99,7 @@ export function layoutScene(w: number, h: number, enemies: { id: string; rig: st
   let byHeight: number;
   if (framing === 'boss') {
     const bossEntry = enemies.find((e) => (e.size ?? 1) === biggest)!;
-    const rig = RIGS[bossEntry.rig] ?? RIGS.goblin!;
+    const rig = enemyRig(bossEntry.rig);
     byHeight = (h * 0.72) / (rig.height * rig.scale * biggest);
   } else {
     byHeight = (h * f.heroFrac) / HERO_RIG.height;
@@ -122,13 +123,14 @@ export function layoutScene(w: number, h: number, enemies: { id: string; rig: st
     enemies: enemies.map((e, i) => {
       const [fx, fy] = f.spots[i] ?? f.spots[f.spots.length - 1]!;
       const size = e.size ?? 1;
+      const rig = enemyRig(e.rig);
       return {
         id: e.id,
-        rig: RIGS[e.rig] ?? RIGS.goblin!,
+        rig,
         size,
         x: w * fx,
         y: groundY + h * fy,
-        reach: (50 + 28 * size) * sceneScale,
+        reach: (rig.reach ?? 50 + 28 * size) * sceneScale,
       };
     }),
   };
