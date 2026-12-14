@@ -93,8 +93,8 @@ This gives, for example:
 |---|---|---|---|---|
 | 1 | 100 | 4 | 9 | 14 |
 | 5 | 400 | 11 | 27 | 41 |
-| 10 | 1200 | 23 | 54 | 83 |
-| 20 | 7430 | 70 | 168 | 256 |
+| 10 | 1340 | 25 | 61 | 92 |
+| 20 | 8990 | 85 | 203 | 310 |
 
 **Why not the original level-1 table (22/63/100 XP):** with the current curve (100 XP for level 1→2), that table pays about 12 levels for one day at level 1. It reappears almost exactly at level 10, which shows the shape was right and only the anchor was off.
 

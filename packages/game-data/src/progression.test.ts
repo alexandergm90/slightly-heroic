@@ -219,6 +219,22 @@ describe('experience', () => {
     expect(xpToNext(11)).toBeGreaterThan(xpToNext(10));
   });
 
+  it('grows every level and stays readable all the way to 100', () => {
+    let total = 0;
+    for (let lv = 1; lv < 100; lv++) {
+      expect(xpToNext(lv + 1)).toBeGreaterThan(xpToNext(lv));
+      total += xpToNext(lv);
+    }
+    expect(xpToNext(99)).toBeLessThan(1_000_000);
+    // The whole climb fits the database's 32-bit xp column many times over.
+    expect(total).toBeLessThan(2 ** 31 / 50);
+  });
+
+  // Through Lv 20 (all the content there is), so no hero playing it is left holding more XP than their level costs.
+  it('never costs less than the old 1.2× curve did, up to Lv 20', () => {
+    for (let lv = 10; lv <= 20; lv++) expect(xpToNext(lv)).toBeGreaterThanOrEqual(Math.round(1000 * 1.2 ** (lv - 9)) - 10);
+  });
+
   it('levels up once', () => {
     expect(addXp(1, 90, 25)).toEqual({ level: 2, xp: 15, levelsGained: 1 });
   });

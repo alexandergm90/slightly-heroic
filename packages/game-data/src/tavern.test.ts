@@ -39,8 +39,8 @@ describe('adventure rewards', () => {
     const at = (lv: number) => TIERS.map((t) => adventureRewards(lv, t).xp);
     expect(at(1)).toEqual([4, 9, 14]);
     expect(at(5)).toEqual([11, 27, 41]);
-    expect(at(10)).toEqual([23, 54, 83]);
-    expect(at(20)).toEqual([70, 168, 256]);
+    expect(at(10)).toEqual([25, 61, 92]);
+    expect(at(20)).toEqual([85, 203, 310]);
     expect(TIERS.map((t) => adventureRewards(1, t).gold)).toEqual([7, 17, 26]);
     expect(TIERS.map((t) => adventureRewards(1, t).gearChance)).toEqual([0.05, 0.12, 0.182]);
   });
@@ -61,10 +61,10 @@ describe('adventure rewards', () => {
 
   it('specializations and bonuses apply', () => {
     const base = adventureRewards(10, 'long');
-    expect(adventureRewards(10, 'long', 'experience').xp).toBe(Math.round(((1200 * 8) / FATIGUE.dailyBudget) * 1.25));
+    expect(adventureRewards(10, 'long', 'experience').xp).toBe(Math.round(((xpToNext(10) * 8) / FATIGUE.dailyBudget) * 1.25));
     expect(adventureRewards(10, 'long', 'treasure').gold).toBe(Math.round(base.gold * 1.3));
     expect(adventureRewards(10, 'long', 'equipment').gearChance).toBeCloseTo(base.gearChance * 1.75, 2);
-    expect(adventureRewards(10, 'long', 'standard', { xpBonus: 0.1 }).xp).toBe(Math.round(((1200 * 8) / FATIGUE.dailyBudget) * 1.1));
+    expect(adventureRewards(10, 'long', 'standard', { xpBonus: 0.1 }).xp).toBe(Math.round(((xpToNext(10) * 8) / FATIGUE.dailyBudget) * 1.1));
   });
 
   it('retreat keeps 30% and no gear', () => {

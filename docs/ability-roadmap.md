@@ -20,7 +20,11 @@ Four of the live abilities move later (Lv 5→6, 6→10, 8→20) to fit this rhy
 
 ### Prerequisite: the XP curve
 
-Today Lv 51 needs 1.7 million XP for a single level, and Lv 100 needs 13 billion. Unlocks spread to 100 need a curve that keeps growing but stays reachable. Fight rewards also need to scale with encounter level. That's a separate tuning task, and it should come before anything past Lv 20 matters. Nothing in this design depends on its exact numbers.
+Done (2026-12-14). The old curve grew 1.2× a level past Lv 10: 1.7 million XP for Lv 50→51, 13 billion for Lv 99→100, past the database's 32-bit limit at Lv 89. Past the Lv 1–10 table it is now a power curve, `1000 × (L / 9) ^ 2.75` (`progression.ts`): about 9,000 XP at Lv 20, 27,000 at Lv 30, 112,000 at Lv 50 and 731,000 at Lv 99, and 20 million for the whole climb. Up to Lv 20 it never costs less than the old curve, so no hero is left holding more XP than their level needs.
+
+The curve sets the size of the numbers, not the pace. Fight and adventure rewards were already paid in fractions of `xpToNext` at the encounter's level (`xpPerFatigue`), so they scale with it, and the days a level takes still come from `ALLOWANCE_LEVELS` (0.35 levels a day from Lv 30). At that pace a hero playing only the Tavern reaches Lv 100 in about 237 days.
+
+One side effect: an over-levelled hero earns more from lower rooms than before, because a gentler curve means neighbouring levels are closer in cost. A Lv 25 hero in a Lv 18 room gets 41% of a same-level room's XP (28% before); a Lv 50 hero seven levels over gets 66%. Keys limit dungeon runs, so this is left as it is unless farming shows up in testing.
 
 ## New mechanics
 
