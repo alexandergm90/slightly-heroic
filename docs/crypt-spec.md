@@ -518,7 +518,7 @@ What changed:
 
 **Still open:** the spread is 2.3 levels at half clear and 1.8 at 90% (target 1.5). The Wizard is ahead (Frost Nova clears Mort's recruits and the barrier soaks the Crypt's slow, heavy hits); the Warrior is behind (no area attack in the default kit, and the lowest damage against regeneration and timers). Lv 24 and 26 are a little above their bands.
 
-## 10. Art (summary; the full brief will be `docs/crypt-art-prompt.md`)
+## 10. Art (summary; the full brief is `docs/crypt-art-prompt.md`)
 
 | Piece | Count | Notes |
 |---|---|---|
