@@ -863,11 +863,11 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'shroud_hood', name: 'Shroud Hood', slot: 'head', rarity: 'common', level: 21, visual: 'green_hood',
-    description: "Slightly see-through. That's the point.", stats: { armor: 14, hp: 22, dodge: 0.03 },
+    description: "Slightly see-through. That's the point.", stats: { armor: 8, hp: 44, dodge: 0.03 },
   },
   {
     id: 'pensioners_slippers', name: "Pensioner's Slippers", slot: 'feet', rarity: 'common', level: 21, visual: 'soft_boots',
-    description: 'Six hundred years of shuffling.', stats: { armor: 21 }, attributes: { vit: 2 },
+    description: 'Six hundred years of shuffling.', stats: { armor: 13, hp: 26 }, attributes: { vit: 2 },
   },
   // Uncommons
   {
@@ -888,19 +888,19 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'coffin_lid', name: 'Coffin Lid', slot: 'offHand', rarity: 'uncommon', level: 24, classes: W, visual: 'mine_cart_lid',
-    description: 'Comes with a nameplate. Not yours.', stats: { armor: 23, block: 0.23, hp: 55 },
+    description: 'Comes with a nameplate. Not yours.', stats: { armor: 23, block: 0.23, hp: 29 },
   },
   {
     id: 'zombie_hide_jerkin', name: 'Zombie-Hide Jerkin', slot: 'chest', rarity: 'uncommon', level: 23, visual: 'leather_brigandine',
-    description: 'It holds together. It mostly smells.', stats: { armor: 42, hp: 64 },
+    description: 'It holds together. It mostly smells.', stats: { armor: 30, hp: 64 },
   },
   {
     id: 'mourners_gloves', name: "Mourner's Gloves", slot: 'hands', rarity: 'uncommon', level: 22,
-    description: 'Black lace, firm grip.', stats: { armor: 17, critChance: 0.07, hp: 12 }, attributes: { dex: 3 },
+    description: 'Black lace, firm grip.', stats: { armor: 10, critChance: 0.07, hp: 24 }, attributes: { dex: 3 },
   },
   {
     id: 'ring_of_eternal_rest', name: 'Ring of Eternal Rest', slot: 'ring', rarity: 'uncommon', level: 24,
-    description: 'Naps included.', stats: { hp: 40, armor: 9 }, attributes: { vit: 4 },
+    description: 'Naps included.', stats: { hp: 43, armor: 5 }, attributes: { vit: 4 },
   },
   {
     id: 'epitaph_amulet', name: 'Epitaph Amulet', slot: 'amulet', rarity: 'uncommon', level: 23,
@@ -908,7 +908,7 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'grave_dirt_boots', name: 'Grave-Dirt Boots', slot: 'feet', rarity: 'uncommon', level: 24, visual: 'dusty_work_boots',
-    description: 'Pre-buried, for convenience.', stats: { armor: 22, hp: 60 },
+    description: 'Pre-buried, for convenience.', stats: { armor: 13, hp: 65 },
   },
   // Rares
   {
@@ -933,12 +933,12 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'undertakers_frock_coat', name: "Undertaker's Frock Coat", slot: 'chest', rarity: 'rare', level: 26, visual: 'coat_of_many_pockets',
-    description: 'Fits everyone, eventually.', stats: { armor: 51, hp: 69 }, attributes: { vit: 2 },
+    description: 'Fits everyone, eventually.', stats: { armor: 28, hp: 69 }, attributes: { vit: 2 },
     passive: { name: 'Measured for It', text: 'Regenerate 1% of your max HP every 2s.', fight: { regen: { percent: 0.01, everyMs: 2000 } } },
   },
   {
     id: 'veil_of_the_wailing_tenant', name: 'Veil of the Wailing Tenant', slot: 'head', rarity: 'rare', level: 27, visual: 'green_hood',
-    description: 'Keeps out the wailing. Mostly yours.', stats: { armor: 29, hp: 70 }, attributes: { int: 3 },
+    description: 'Keeps out the wailing. Mostly yours.', stats: { armor: 15, hp: 70 }, attributes: { int: 3 },
     passive: { name: 'Muffled', text: 'Curses on you last half as long.', fight: { curseDuration: 0.5 } },
   },
   {
@@ -953,7 +953,7 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'morts_muddy_gauntlets', name: "Mort's Muddy Gauntlets", slot: 'hands', rarity: 'rare', level: 25,
-    description: 'Six hundred years of digging, and not one blister.', stats: { armor: 25, hp: 67 }, attributes: { str: 3 },
+    description: 'Six hundred years of digging, and not one blister.', stats: { armor: 14, hp: 67 }, attributes: { str: 3 },
   },
   // Sir Restin's own
   {
@@ -963,17 +963,17 @@ export const ITEM_LIST: Def[] = [
   },
   {
     id: 'spurs_of_the_final_joust', name: 'Spurs of the Final Joust', slot: 'feet', rarity: 'rare', level: 28, tag: 'boss', visual: 'steel_toe_boots',
-    description: 'They still jingle. Ominously.', stats: { armor: 26, hp: 72 }, attributes: { dex: 2 },
+    description: 'They still jingle. Ominously.', stats: { armor: 13, hp: 70 }, attributes: { dex: 2 },
     passive: { name: 'Last Charge', text: 'Your first damaging ability in each fight hits 25% harder.', fight: { firstAbilityDamage: 1.25 } },
   },
   {
     id: 'sir_restins_visor', name: "Sir Restin's Visor", slot: 'head', rarity: 'epic', level: 28, tag: 'boss', visual: 'helm_of_the_unpaid_hedge_knight',
-    description: 'It squeaks. He never oiled it. He never had to.', stats: { armor: 38, hp: 72 }, attributes: { vit: 2 },
+    description: 'It squeaks. He never oiled it. He never had to.', stats: { armor: 19, hp: 72 }, attributes: { vit: 2 },
     passive: { name: 'Rattled, Not Shaken', text: 'Stuns on you last 30% shorter.', fight: { stunResist: 0.3 } },
   },
   {
     id: 'breastplate_of_past_glory', name: 'Breastplate of Past Glory', slot: 'chest', rarity: 'epic', level: 29, tag: 'boss', visual: 'tin_can_cuirass',
-    description: 'Polished for six centuries. Dented in one afternoon.', stats: { armor: 82, hp: 73 }, attributes: { str: 3, vit: 3 },
+    description: 'Polished for six centuries. Dented in one afternoon.', stats: { armor: 36, hp: 73 }, attributes: { str: 3, vit: 3 },
     passive: { name: 'Glory Days', text: '+15% damage while below 50% HP.', fight: { lowHpDamage: { belowHp: 0.5, multiplier: 1.15 } } },
   },
   {

@@ -1182,7 +1182,7 @@ const FORGOTTEN_CRYPT: DungeonDef = {
   name: 'The Forgotten Crypt',
   emoji: '🪦',
   levels: [21, 30],
-  foeStrength: { hp: 1.25, damage: 1.75 },
+  foeStrength: { hp: 1.25, damage: 2 },
   blurb: 'Everyone here is resting in peace. Mostly in pieces.',
   enemyFamily: 'Skeletons, zombies, ghosts',
   bossName: 'Sir Restin Pieces',

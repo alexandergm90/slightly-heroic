@@ -1190,7 +1190,7 @@ export const ENEMIES = {
     stunResist: 0.3,
     size: 1.3,
     specials: [
-      { id: 'shovel_to_the_face', name: 'Shovel to the Face', chargeMs: 3000, cooldownMs: 10000, firstAtMs: 4500, damageMultiplier: 2.6, stunMs: 1500 },
+      { id: 'shovel_to_the_face', name: 'Shovel to the Face', chargeMs: 3000, cooldownMs: 10000, firstAtMs: 4500, damageMultiplier: 2.6, stunMs: 1500, dodgeable: true },
       {
         id: 'fresh_recruits',
         name: 'Fresh Recruits',
@@ -1201,7 +1201,7 @@ export const ENEMIES = {
         belowHp: 0.5,
         once: true,
         phase: true,
-        summon: { id: 'recruit', name: 'Skeleton Pensioner', rig: 'skeleton_pensioner', count: 2, maxHp: 150, damageMin: 6, damageMax: 9, attackIntervalMs: 1800, windupMs: 380, blockChance: 0.1, durationMs: 600000 },
+        summon: { id: 'recruit', name: 'Skeleton Pensioner', rig: 'skeleton_pensioner', count: 2, maxHp: 150, damageMin: 3, damageMax: 5, attackIntervalMs: 1800, windupMs: 380, blockChance: 0.1, durationMs: 600000 },
       },
     ],
     // Overtime: heals while the recruits are up.
@@ -1222,7 +1222,7 @@ export const ENEMIES = {
     stunResist: 0.5,
     specialGapMs: 3000,
     specials: [
-      { id: 'ceremonial_joust', name: 'Ceremonial Joust', chargeMs: 2600, cooldownMs: 10000, firstAtMs: 4000, damageMultiplier: 2.4, stunMs: 1000, blockable: true },
+      { id: 'ceremonial_joust', name: 'Ceremonial Joust', chargeMs: 2600, cooldownMs: 10000, firstAtMs: 4000, damageMultiplier: 2.4, stunMs: 1000, blockable: true, piercesBarrier: true },
       { id: 'grave_oath', name: 'Grave Oath', chargeMs: 2000, cooldownMs: 14000, firstAtMs: 8000, damageMultiplier: 0, status: { id: 'cursed', durationMs: 6000, percent: 0.5, linked: true } },
     ],
     // Falls to Pieces: at half health, the pieces fight on while he looks for his legs.

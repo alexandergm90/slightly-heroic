@@ -283,6 +283,8 @@ export interface SpecialSpec extends AbilityEffect {
   dodgeable?: boolean;
   /** A shield can catch it (half damage), though it can't be dodged: a charge, a lance. */
   blockable?: boolean;
+  /** Goes straight through a barrier (Sir Restin's lance): magic shields don't soak it. */
+  piercesBarrier?: boolean;
   /** A floater per hit, in order ("Road tax", "Equipment tax", …). The engine passes them on. */
   hitLabels?: string[];
   /** The first cast fizzles when it lands (nothing happens) and this is said instead. */

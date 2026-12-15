@@ -726,7 +726,7 @@ export class Battle {
     if (det && detStatus) damage += Math.round(remainingDot(detStatus) * (1 + det.bonus));
 
     if (damage > 0) damage = this.takenScale(target, damage);
-    const barrier = target.statuses.get('barrier');
+    const barrier = special?.piercesBarrier ? undefined : target.statuses.get('barrier');
     if (barrier && damage > 0) {
       absorbed = Math.min(barrier.absorb ?? 0, damage);
       damage -= absorbed;
@@ -1031,12 +1031,17 @@ export class Battle {
       amount = tick * (st.stacks ?? 1);
     }
     if (spec.id === 'barrier') {
-      st.absorb = Math.round(target.spec.maxHp * (spec.absorbPercent ?? 0.25));
+      // Cursed: shields hold as badly as healing takes (crypt-spec §2).
+      const curse = 1 - (target.statuses.get('cursed')?.percent ?? 0);
+      st.absorb = Math.round(target.spec.maxHp * (spec.absorbPercent ?? 0.25) * curse);
       amount = st.absorb;
     }
     if (PERCENT_STATUSES.includes(spec.id)) {
       st.percent = Math.min(FULL_PERCENT.includes(spec.id) ? 1 : 0.9, Math.max(0, spec.percent ?? DEFAULT_BUFF_PERCENT));
       amount = Math.round(st.percent * 100);
+      // A fresh curse also weakens a shield that's already up.
+      const shield = target.statuses.get('barrier');
+      if (spec.id === 'cursed' && !existing && shield?.absorb) shield.absorb = Math.round(shield.absorb * (1 - st.percent));
     }
     target.statuses.set(spec.id, st);
     this.emit({

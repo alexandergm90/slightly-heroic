@@ -272,3 +272,30 @@ describe('a blockable special', () => {
     expect(nimble.stunned).toBe(true);
   });
 });
+
+describe('shields against the Crypt', () => {
+  const lance = { id: 'lance', name: 'Lance', chargeMs: 500, cooldownMs: 60000, firstAtMs: 0, damageMultiplier: 2, piercesBarrier: true };
+  const shielded = (extra: Partial<CombatantSpec> = {}) =>
+    hero({ attackIntervalMs: 60000, abilities: [{ id: 'ward', name: 'Ward', cooldownMs: 60000, windupMs: 0, targetSelf: true, selfStatus: { id: 'barrier', durationMs: 60000, absorbPercent: 0.5 } }], ...extra });
+
+  it('a lance goes straight through a barrier', () => {
+    const ev = run([shielded(), enemy('knight', { maxHp: 100000, special: lance })], 3000, { autoAbilities: true });
+    const hit = of(ev, 'ATTACK').find((e) => e.actionId === 'lance')!;
+    expect(hit.absorbed ?? 0).toBe(0);
+    expect(hit.damage).toBe(20);
+  });
+
+  it('a curse halves a barrier that is already up', () => {
+    const oath = { id: 'oath', name: 'Oath', chargeMs: 200, cooldownMs: 60000, firstAtMs: 1500, damageMultiplier: 0, status: { id: 'cursed' as const, durationMs: 60000, percent: 0.5 } };
+    const b = battle([shielded(), enemy('knight', { maxHp: 100000, special: oath })], { autoAbilities: true });
+    b.advanceTo(1000);
+    const up = of([...b.events], 'STATUS_APPLIED').find((e) => e.status === 'barrier')!;
+    expect(up.amount).toBe(500);
+    b.advanceTo(3000);
+    expect(of([...b.events], 'STATUS_APPLIED').some((e) => e.status === 'cursed')).toBe(true);
+    // The rest of the shield soaks a 10-damage swing only up to its halved size.
+    const cursedBarrier = (b as unknown as { fighters: { spec: { id: string }; statuses: Map<string, { absorb?: number }> }[] }).fighters
+      .find((f) => f.spec.id === 'hero')!.statuses.get('barrier')!;
+    expect(cursedBarrier.absorb).toBe(250);
+  });
+});
