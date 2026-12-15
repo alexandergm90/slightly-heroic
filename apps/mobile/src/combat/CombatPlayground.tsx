@@ -11,6 +11,7 @@ import Animated, {
   useSharedValue,
   withSequence,
   withTiming,
+  Easing,
 } from 'react-native-reanimated';
 import { BUFF_STATUSES, specialsOf, type CombatantSpec, type CombatEvent, type StatusId } from '@slightly-heroic/combat';
 import { ABILITY_RARITY, DUNGEON_BY_KEY, loadingLine, ENEMIES, ENEMY_INTROS, HERO_CLASSES, SCENARIOS, TEMPLATE_BY_ID, type AbilityRarity, type EnemyKey, type HeroClass } from '@slightly-heroic/game-data';
@@ -71,6 +72,7 @@ import { EnemyFace } from '../dungeons/Figure';
 import { enemyRig } from './humanoids';
 import { HERO_RIG, type Barks, type PuppetRig } from './rigs';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
+import { PileTimer } from './PileTimer';
 import { Arrow } from './Projectile';
 import { ArtContext, HeroPortrait, Puppet } from './Puppet';
 import { ui } from './art/ui';
@@ -112,7 +114,7 @@ const SPEEDS: Speed[] = [1, 2, 3];
 /** Enemies this device has met in a real fight (the first-meeting card shows once each). */
 const MET_KEY = 'sh.metEnemies';
 /** Places for an enemy's adds on the field. */
-const ADD_PLACES = 2;
+const ADD_PLACES = 3;
 /** The cast panel's icon per special (a boss's own first, then its kind). */
 const SPECIAL_ICONS: Record<string, number> = {
   royal_tantrum: ui.special_royal_tantrum,
@@ -187,12 +189,15 @@ const LINES = {
   enemyDeath: ['Tell my manager...', 'I quit!', 'Worth it.', 'Ugh, Mondays.'],
   enemyWin: ['Promotion!', 'Who\'s the hero now?', 'Back to work, lads.'],
   enemyLow: ['Is that MY blood?', 'Right. Now I\'m annoyed.'],
+  enemyRise: ['Not done yet!', 'Back again!'],
+  enemySplit: ['Oh no.'],
 } as const;
 type LineKey = keyof typeof LINES;
 /** Which of a rig's own lines stand in for a generic bark. */
 const BARK_OF: Partial<Record<LineKey, keyof Barks>> = {
   enemyOuch: 'ouch', enemyDeath: 'death', enemyLow: 'low', enemyWin: 'win',
   enemyDodge: 'dodge', enemyBlind: 'blind', enemyChicken: 'chicken',
+  enemyRise: 'rise', enemySplit: 'split',
 };
 const pick = (lines: readonly string[]) => lines[Math.floor(Math.random() * lines.length)]!;
 const TIERS: AbilityRarity[] = ['common', 'rare', 'epic'];
@@ -419,10 +424,11 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
   const p2 = useProjectileAnim();
   // The summoned chicken (one at a time) and the hero's own arrows and spells.
   const chickenAnim = usePuppetAnim();
-  // An enemy's adds (King Grubbert's Royal Guards): two places, filled as they're called.
+  // An enemy's adds (King Grubbert's Royal Guards, Sir Restin's pieces): three places, filled as they're called.
   const g0 = usePuppetAnim();
   const g1 = usePuppetAnim();
-  const addAnims = useMemo(() => [g0, g1], [g0, g1]);
+  const g2 = usePuppetAnim();
+  const addAnims = useMemo(() => [g0, g1, g2], [g0, g1, g2]);
   const h0 = useProjectileAnim();
   const h1 = useProjectileAnim();
   const h2 = useProjectileAnim();
@@ -518,6 +524,8 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
       for (const sp of specialsOf(ENEMIES[e.key] as unknown as CombatantSpec)) {
         if (sp.summon) for (let i = 0; i < (sp.summon.count ?? 1); i++) out.push(sp.summon.rig ?? 'goblin');
       }
+      // A split's pieces arrive as adds, in this order.
+      for (const p of (ENEMIES[e.key] as unknown as CombatantSpec).splitPhase?.pieces ?? []) out.push(p.rig ?? 'goblin');
     }
     return out.slice(0, ADD_PLACES);
   }, [scenario]);
@@ -536,8 +544,8 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
         id: `add-${i}`,
         rig: r,
         size,
-        x: layout.hero.x + (front - layout.hero.x) * (i === 0 ? 0.5 : 0.82),
-        y: layout.groundY + (i === 0 ? 12 : -8) * sc,
+        x: layout.hero.x + (front - layout.hero.x) * ([0.5, 0.82, 0.66][i] ?? 0.82),
+        y: layout.groundY + ([12, -8, -24][i] ?? -8) * sc,
         reach: (50 + 28 * size) * sc,
       };
     });
@@ -974,6 +982,39 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
           if (engagedWith === e.targetId) engagedWith = null;
           break;
         }
+        case 'DOWNED': {
+          // Collapses like a death; the pile and its countdown are drawn from the store.
+          const a = A(e.targetId);
+          if (a) {
+            playDeath(a, sp());
+            for (const k of Object.values(STATUS_FX)) setStatusFx(a, k, false, sp());
+            a.lowHp.value = 0;
+          }
+          if (engagedWith === e.targetId) engagedWith = null;
+          break;
+        }
+        case 'REASSEMBLED': {
+          say(e.targetId, 'enemyRise', e.targetId === 'hero' ? 0 : 0.9, { force: isBoss(e.targetId) });
+          const a = A(e.targetId);
+          if (a) {
+            const at = impactPoint(e.targetId);
+            fx.element(fxPool, at.x, at.y, at.scale * 1.2, 'poof', sp());
+            a.dead.value = withSequence(withTiming(0.5, { duration: 220 / sp() }), withTiming(0, { duration: 280 / sp(), easing: Easing.out(Easing.back(2)) }));
+            a.eyes.value = 0;
+          }
+          break;
+        }
+        case 'SPLIT': {
+          say(e.targetId, 'enemySplit', 1, { force: true });
+          const a = A(e.targetId);
+          if (a) {
+            const at = impactPoint(e.targetId);
+            fx.element(fxPool, at.x, at.y, at.scale * 1.8, 'poof', sp());
+            playDeath(a, sp());
+          }
+          if (engagedWith === e.targetId) engagedWith = null;
+          break;
+        }
         case 'BATTLE_END': {
           const outcomeNow = e.outcome;
           setTimeout(() => {
@@ -1041,6 +1082,17 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
   // Pass only the active prop to the memoised scene so HUD ticks don't redraw it.
   const propOwner = layout?.enemies.find((s) => s.rig.specialProps && casts[s.id]);
   const castProp = propOwner?.rig.specialProps?.[casts[propOwner.id]!.id];
+  // Back from a split without the pieces that were destroyed (Sir Restin): only changes when that does.
+  const missingKey = layout?.enemies.map((s) => `${s.id}:${(fighters[s.id]?.missing ?? []).join(',')}`).join('|') ?? '';
+  const rigOverrides = useMemo(() => {
+    const out: Record<string, PuppetRig> = {};
+    for (const s of layout?.enemies ?? []) {
+      const missing = useCombatStore.getState().fighters[s.id]?.missing;
+      if (missing?.length && s.rig.pieces) out[s.id] = withoutPieces(s.rig, missing);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingKey, layout]);
   const anyCharging = !!chargingId;
   const fighting = !outcome;
 
@@ -1103,6 +1155,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
               heroRig={heroRig}
               propOwner={propOwner}
               castProp={castProp}
+              rigOverrides={rigOverrides}
               runId={runId}
               layout={layout}
               anims={anims}
@@ -1197,6 +1250,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
                     )}
                     {isTarget && <TargetArrow top={f.rank ? -40 : -28} />}
                     {stunned[s.id] && f.hp > 0 && <Text style={[styles.stunTag, !!boss && { top: 0 }]}>STUNNED</Text>}
+                    {(f.downed || f.split) && <PileTimer id={s.id} width={f.split ? 110 : 72} />}
                   </Follow>
                 );
               })}
@@ -1436,6 +1490,7 @@ const SceneCanvas = memo(function SceneCanvas({
   heroRig,
   propOwner,
   castProp,
+  rigOverrides,
   runId,
   layout,
   anims,
@@ -1461,6 +1516,8 @@ const SceneCanvas = memo(function SceneCanvas({
   heroRig: PuppetRig;
   propOwner?: Slot;
   castProp?: PuppetRig['mainHand'];
+  /** Rigs that changed in the fight (Sir Restin without his destroyed pieces). */
+  rigOverrides: Record<string, PuppetRig>;
   runId: number;
   layout: SceneLayout;
   anims: Record<string, PuppetAnim>;
@@ -1491,9 +1548,9 @@ const SceneCanvas = memo(function SceneCanvas({
         <Group transform={camTransform}>
           <Group transform={shakeTransform as never}>
             <CaveBackground mine={mine} lanterns={!!look.lanterns} fireflies={!!look.fireflies} width={w} height={h} groundY={layout.groundY} clock={clock} />
-            {everyone.map((s) => (
-              <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />
-            ))}
+            {everyone.map((s) =>
+              s.rig.flying ? null : <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />,
+            )}
             {/* Back-to-front by floor depth. */}
             {[...everyone]
               .sort((a, b) => a.y - b.y)
@@ -1503,8 +1560,8 @@ const SceneCanvas = memo(function SceneCanvas({
                   rig={
                     !images ? (s.rig.fallback ?? s.rig)
                       : s.id === 'hero' ? heroRig
-                      : s === propOwner && castProp ? { ...s.rig, mainHand: castProp }
-                      : s.rig
+                      : s === propOwner && castProp ? { ...(rigOverrides[s.id] ?? s.rig), mainHand: castProp }
+                      : (rigOverrides[s.id] ?? s.rig)
                   }
                   anim={anims[s.id]!}
                   clock={clock}
@@ -1543,7 +1600,7 @@ function AddPuppet({ slot, anim, clock, sceneScale, images }: { slot: Slot; anim
   const opacity = useDerivedValue(() => (anim.posX.value === 0 ? 0 : 1));
   return (
     <Group opacity={opacity}>
-      <Shadow anim={anim} scale={sceneScale * slot.size} facing={-1} />
+      {!slot.rig.flying && <Shadow anim={anim} scale={sceneScale * slot.size} facing={-1} />}
       <Puppet rig={images ? slot.rig : (slot.rig.fallback ?? slot.rig)} anim={anim} clock={clock} facing={-1} sceneScale={sceneScale} size={slot.size} />
     </Group>
   );
@@ -1627,6 +1684,19 @@ function Follow({ anim, dy, children, passThrough }: { anim: PuppetAnim; dy: num
       {children}
     </Animated.View>
   );
+}
+
+/** A rig without the parts its destroyed pieces carried away (`PuppetRig.pieces`). */
+function withoutPieces(rig: PuppetRig, missing: readonly string[]): PuppetRig {
+  const out: PuppetRig = { ...rig };
+  for (const id of missing) {
+    for (const part of rig.pieces?.[id] ?? []) {
+      if (part === 'head') Object.assign(out, { head: { ...rig.head, shapes: [] }, eyes: [], deadEyes: [], headgear: [] });
+      else if (part === 'armFront') out.armFront = { ...rig.armFront, shapes: [] };
+      else out[part] = [];
+    }
+  }
+  return out;
 }
 
 function Shadow({ anim, scale, facing }: { anim: PuppetAnim; scale: number; facing: 1 | -1 }) {

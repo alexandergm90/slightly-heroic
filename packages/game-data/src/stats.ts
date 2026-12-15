@@ -127,8 +127,18 @@ export function gearPercents(items: readonly ItemDef[]): { pct: Required<Passive
   }
   return { pct, over };
 }
-/** Defense → damage reduction: armor / (armor + ARMOR_K). */
+/** Defense → damage reduction: armor / (armor + armorK(level)). */
 export const ARMOR_K = 100;
+/** How much harder armour gets to stack per hero level past 20 (crypt-spec §10). */
+export const ARMOR_K_PER_LEVEL = 16;
+/**
+ * The armour that halves damage at a level. Flat through the Mine and the Forest; past Lv 20 it
+ * grows, so later gear's bigger armour numbers don't drive every class to the cap and erase the
+ * Warrior's edge.
+ */
+export function armorK(level: number): number {
+  return ARMOR_K + ARMOR_K_PER_LEVEL * Math.max(0, level - 20);
+}
 /** A status meant to last the whole fight. */
 const FIGHT_LONG_MS = 10 * 60 * 1000;
 /** Bare hands, if the main hand is empty. */
@@ -181,6 +191,8 @@ export interface HeroBuild {
   passive?: string | null;
   /** Short-lived buffs or debuffs (potions, curses...). None exist yet; the plumbing is here. */
   temporary?: { attributes?: Partial<Attributes>; stats?: StatBonuses };
+  /** The run's cheat-death charge (The Clerical Error) is used up. */
+  cheatDeathSpent?: boolean;
 }
 
 const zero = (): Attributes => ({ str: 0, dex: 0, int: 0, vit: 0, luk: 0 });
@@ -230,7 +242,7 @@ function combatFrom(build: HeroBuild, total: Attributes, items: ItemDef[]): Comb
 
   const maxHp = Math.round((prog.hp + prog.hpPerLevel * (build.level - 1) + total.vit * PER_POINT.vitHp + gear.hp) * (1 + pct.hpPct));
   const armor = Math.max(0, gear.armor + total.str * PER_POINT.strArmor);
-  const damageReduction = Math.min(CAPS.damageReduction, armor / (armor + ARMOR_K));
+  const damageReduction = Math.min(CAPS.damageReduction, armor / (armor + armorK(build.level)));
 
   const speed = Math.min(CAPS.attackSpeed, Math.max(-0.5, gear.attackSpeed));
   const windup = tmpl.windupMs ?? (tmpl.style === 'ranged' ? 650 : 380);
@@ -297,6 +309,8 @@ function tuned(a: AbilitySpec, combat: CombatStats, items: ItemDef[], passive: P
     if (t.stunMs) out.stunMs = (out.stunMs ?? 0) + t.stunMs;
     if (t.healPercent) out.healPercent = r3((out.healPercent ?? 0) + t.healPercent);
     if (t.summonHpPct && out.summon) out.summon = { ...out.summon, maxHp: Math.round(out.summon.maxHp * (1 + t.summonHpPct)) };
+    if (t.bonusVs) out.bonusVs = { ...t.bonusVs };
+    if (t.pierce) out.pierce = (out.pierce ?? 0) + t.pierce;
   }
   const ps = passive?.summon;
   if (ps && out.summon) {
@@ -343,9 +357,22 @@ export function heroStats(build: HeroBuild): HeroStats {
       name: item.passive!.name,
       ...(f.startBarrier ? { onStart: [{ id: 'barrier', durationMs: FIGHT_LONG_MS, absorbPercent: f.startBarrier }] } : {}),
       ...(f.statusWard ? { statusWard: f.statusWard } : {}),
+      ...(f.lifesteal ? { lifesteal: f.lifesteal } : {}),
+      ...(f.regen ? { regen: { ...f.regen } } : {}),
+      ...(f.hallowed ? { onHitApply: { id: 'hallowed' as const, durationMs: f.hallowed.durationMs, percent: f.hallowed.percent } } : {}),
+      ...(f.cheatDeath ? { cheatDeath: { ...f.cheatDeath } } : {}),
+      ...(f.stunResist ? { stunResist: f.stunResist } : {}),
+      ...(f.curseDuration ? { statusDuration: { cursed: f.curseDuration } } : {}),
+      ...(f.lowHpDamage ? { damageBonus: { multiplier: f.lowHpDamage.multiplier, selfBelowHp: f.lowHpDamage.belowHp } } : {}),
+      ...(f.firstAbilityDamage ? { damageBonus: { multiplier: f.firstAbilityDamage, firstAbilityOnly: true } } : {}),
     });
   }
+  for (const item of items) {
+    const t = item.passive?.ability;
+    if (t?.killHeal) passives.push({ id: `item:${item.id}:kill`, name: item.passive!.name, onKillHeal: { percent: t.killHeal, abilityId: t.ability } });
+  }
   if (passives.length) spec.passives = passives;
+  if (build.cheatDeathSpent && passives.some((p) => p.cheatDeath)) spec.cheatDeathSpent = true;
   return { attributes, combat, bare, spec };
 }
 

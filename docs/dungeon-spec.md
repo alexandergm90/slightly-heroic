@@ -299,5 +299,5 @@ Finish the Mine and build the Forest before mass-producing the other eight. The 
 
 **Decided 2026-12-14: all ten dungeons get built now, in three stages.**
 1. **Infrastructure, with the Forest** (`darkwood-spec.md`): per-dungeon scenes, loot by source, rig families and the quadruped, humanoid enemy outfits, casting priority, dispel, run flags, new item effects, the content validator, the economy caps, legendary protection, and the balance simulations with the stricter targets (the Mine rebalanced to match).
-2. **Prove it with the Crypt**: flying enemies, undead, resurrection and healing reduction. If it's mostly config and art, the architecture works. Spec: `crypt-spec.md` (draft).
+2. **Prove it with the Crypt**: flying enemies, undead, resurrection and healing reduction. If it's mostly config and art, the architecture works. Spec: `crypt-spec.md` (approved; built).
 3. **The other seven**, each in the same order: design document, enemies and abilities, rooms, events, items, simulations on placeholder art, art, visual integration, final balance. The full progression simulation runs after every new bracket.

@@ -14,8 +14,9 @@ import type {
   StatusSpec,
   SummonSpec,
   Team,
+  DamageTaken,
 } from './types.js';
-import { BUFF_STATUSES, DOT_STATUSES, MAX_POISON_STACKS } from './types.js';
+import { BUFF_STATUSES, BURN_HEAL_CUT, DOT_STATUSES, HEAL_CUT_CAP, MAX_POISON_STACKS } from './types.js';
 
 const DEFAULT_OPENING_DELAY_MS = 800;
 const DEFAULT_MAX_DURATION_MS = 5 * 60 * 1000;
@@ -38,11 +39,15 @@ export const ABILITY_GAP_MS = 750;
 const DEFAULT_BUFF_PERCENT = 0.2;
 /** `readyAt` of a once-per-fight ability that has been used. */
 export const SPENT_AT = 1e12;
-const PERCENT_STATUSES: readonly StatusId[] = ['empowered', 'hasted', 'fortified', 'vulnerable', 'weakened', 'focused', 'lifesteal', 'grudge'];
+const PERCENT_STATUSES: readonly StatusId[] = ['empowered', 'hasted', 'fortified', 'vulnerable', 'weakened', 'focused', 'lifesteal', 'grudge', 'cursed', 'hallowed'];
+/** After getting back up (from a pile or a split), its first swing waits this long. */
+const RISE_RECOVERY_MS = 700;
+/** …and its next special at least this long. */
+const RISE_SPECIAL_DELAY_MS = 2000;
 /** These may go up to 100%; the rest stop at 90%. */
 const FULL_PERCENT: readonly StatusId[] = ['focused', 'lifesteal', 'grudge'];
 
-type Condition = { belowHp?: number; stunned?: boolean; statuses?: StatusId[] };
+type Condition = { belowHp?: number; fullHp?: boolean; stunned?: boolean; statuses?: StatusId[] };
 
 /** `selfStatus` may be one status or several. */
 export function statusList(s: StatusSpec | StatusSpec[] | undefined): StatusSpec[] {
@@ -81,6 +86,8 @@ interface Status {
   stacks?: number;
   /** Put there by a passive (`onStart`, `onLowHp`): a dispel leaves it. */
   fromPassive?: boolean;
+  /** Ends when its source falls. */
+  linked?: boolean;
 }
 
 interface Fighter {
@@ -121,6 +128,26 @@ interface Fighter {
   openerUsed: boolean;
   /** The once-per-fight low-health passive has fired. */
   lowHpDone: boolean;
+  /**
+   * State past alive and dead (`alive` is false in all of these): a bone pile that can still be hit
+   * (`downed`, until `downedUntil`), or fallen to pieces (`split`, until `splitUntil`).
+   */
+  downed: boolean;
+  downedUntil: number;
+  /** Damage the pile has taken, and what breaks it. */
+  pileTaken: number;
+  pileNeed: number;
+  reassemblesLeft: number;
+  split: boolean;
+  splitUntil: number;
+  splitUsed: boolean;
+  /** While split: its pieces' fighter ids, and the summon ids of those destroyed. */
+  splitPieces: string[];
+  splitDestroyed: string[];
+  /** Cheat-death uses left (0 or 1). */
+  cheatsLeft: number;
+  /** When its regeneration next ticks. */
+  nextRegenAt: number;
 }
 
 interface Candidate {
@@ -189,6 +216,7 @@ export class Battle {
       basics: 0,
       openerUsed: false,
       lowHpDone: false,
+      ...this.extraState(spec, opening),
     };
     });
 
@@ -218,6 +246,25 @@ export class Battle {
     for (const f of this.fighters) for (const ps of this.passives(f)) for (const st of ps.onStart ?? []) this.applyStatus(f, f, st, true);
     // A fighter that starts past a phase threshold goes into it right away.
     for (const f of this.fighters) this.checkPhase(f);
+  }
+
+  /** The Crypt's states, for a fighter entering the battle. */
+  private extraState(spec: CombatantSpec, from: number) {
+    const regen = (spec.passives ?? []).find((ps) => ps.regen)?.regen;
+    return {
+      downed: false,
+      downedUntil: 0,
+      pileTaken: 0,
+      pileNeed: 0,
+      reassemblesLeft: spec.reassemble?.times ?? 0,
+      split: false,
+      splitUntil: 0,
+      splitUsed: false,
+      splitPieces: [] as string[],
+      splitDestroyed: [] as string[],
+      cheatsLeft: (spec.passives ?? []).some((ps) => ps.cheatDeath) && !spec.cheatDeathSpent ? 1 : 0,
+      nextRegenAt: regen ? from + regen.everyMs : Infinity,
+    };
   }
 
   // ── Public API ─────────────────────────────────────────────────────────
@@ -302,7 +349,11 @@ export class Battle {
     if (action) candidates.push({ at: action.at, prio: 0, index: -1, run: () => this.applyAction() });
 
     for (const f of this.fighters) {
-      if (!f.alive) continue;
+      if (f.split) {
+        candidates.push({ at: f.splitUntil, prio: 1, index: f.index, run: () => this.endSplit(f) });
+        continue;
+      }
+      if (!f.alive && !f.downed) continue;
       for (const [id, st] of f.statuses) {
         if (st.nextTick !== undefined && st.nextTick <= st.until) {
           candidates.push({ at: st.nextTick, prio: 1, index: f.index, run: () => this.tickStatus(f, id) });
@@ -310,7 +361,12 @@ export class Battle {
           candidates.push({ at: st.until, prio: 1, index: f.index, run: () => this.endStatus(f, id, 'expired') });
         }
       }
+      if (f.downed) {
+        candidates.push({ at: f.downedUntil, prio: 1, index: f.index, run: () => this.rise(f) });
+        continue;
+      }
       if (f.expiresAt !== Infinity) candidates.push({ at: f.expiresAt, prio: 1, index: f.index, run: () => this.despawn(f) });
+      if (f.nextRegenAt !== Infinity) candidates.push({ at: f.nextRegenAt, prio: 1, index: f.index, run: () => this.regenTick(f) });
       if (f.stunnedUntil > 0) {
         candidates.push({ at: f.stunnedUntil, prio: 1, index: f.index, run: () => this.endStun(f) });
         // A phase transition goes ahead through a stun.
@@ -391,7 +447,7 @@ export class Battle {
     switch (action.type) {
       case 'SET_TARGET': {
         const t = this.byId(action.targetId);
-        if (!t || !t.alive || t.spec.team === hero.spec.team || t.spec.id === this.heroTargetId) return;
+        if (!t || !(t.alive || t.downed) || t.spec.team === hero.spec.team || t.spec.id === this.heroTargetId) return;
         this.heroTargetId = t.spec.id;
         this.emit({ type: 'TARGET_CHANGED', timestamp: this.now, targetId: t.spec.id });
         break;
@@ -495,7 +551,13 @@ export class Battle {
 
   /** Whether a special's phase has been reached and it isn't spent. */
   private specialReady(f: Fighter, s: SpecialSpec): boolean {
+    if (s.revive && !this.fallenAlly(f)) return false;
     return (s.belowHp === undefined || f.hp <= f.spec.maxHp * s.belowHp) && !f.specialsUsed.has(s.id);
+  }
+
+  /** A teammate that's gone for good (not a summon, not a pile, not split). */
+  private fallenAlly(f: Fighter): Fighter | undefined {
+    return this.fighters.find((o) => o !== f && o.spec.team === f.spec.team && !o.spec.summon && !o.alive && !o.downed && !o.split);
   }
 
   /**
@@ -580,11 +642,12 @@ export class Battle {
     }
 
     const target = this.byId(p.targetId);
-    if (!target || !target.alive) return; // Someone else got there first; the swing whiffs.
+    if (!target || !(target.alive || target.downed)) return; // Someone else got there first; the swing whiffs.
 
     const victims = [target];
     if (effect?.area) {
-      victims.push(...this.fighters.filter((o) => o.alive && o !== target && o.spec.team === target.spec.team));
+      // Area attacks reach bone piles too.
+      victims.push(...this.fighters.filter((o) => (o.alive || o.downed) && o !== target && o.spec.team === target.spec.team));
     } else if (effect?.pierce) {
       victims.push(
         ...this.fighters.filter((o) => o.alive && o !== target && o.spec.team === target.spec.team && o.index > target.index).slice(0, effect.pierce),
@@ -600,7 +663,8 @@ export class Battle {
     // Next strike of a multi-hit ability, unless the user was stunned or died meanwhile.
     if (p.hitsLeft > 0 && f.alive && f.stunnedUntil === 0) {
       const interval = (effect && 'hitIntervalMs' in effect ? effect.hitIntervalMs : undefined) ?? DEFAULT_HIT_INTERVAL_MS;
-      const next = this.byId(p.targetId)?.alive ? p.targetId : this.pickTarget(f)?.spec.id;
+      const prev = this.byId(p.targetId);
+      const next = prev && (prev.alive || prev.downed) ? p.targetId : this.pickTarget(f)?.spec.id;
       if (next) {
         f.pending = {
           ...p,
@@ -616,6 +680,10 @@ export class Battle {
 
   /** One hit landing on one target: dodge/block/barrier, damage, death, stun and status. */
   private strike(f: Fighter, target: Fighter, p: Pending, scale: number): void {
+    if (target.downed) {
+      this.strikePile(f, target, p, scale);
+      return;
+    }
     const effect = p.ability;
     const ability = p.kind === 'ability' ? (effect as AbilitySpec | undefined) : undefined;
     const base = p.kind === 'basic' ? (p.scale ?? 1) : p.kind === 'counter' ? (p.scale ?? 0) : (effect?.damageMultiplier ?? 0);
@@ -628,7 +696,8 @@ export class Battle {
     let blocked = false;
     let absorbed = 0;
     if (multiplier > 0) {
-      const rolled = this.rng.int(f.spec.damageMin, f.spec.damageMax) * multiplier * this.damageScale(f, target, p, ability);
+      const rolled =
+        this.rng.int(f.spec.damageMin, f.spec.damageMax) * multiplier * this.damageScale(f, target, p, ability) * takenBy(target.spec.damageTaken, p.kind, f);
       damage = Math.round(p.critical ? rolled * (f.spec.critMultiplier ?? DEFAULT_CRIT_MULTIPLIER) : rolled);
       if (target.statuses.has('evasive')) {
         dodged = true;
@@ -639,6 +708,9 @@ export class Battle {
         // abilities and specials are the big moments.
         dodged = this.rng.chance(target.spec.dodgeChance ?? 0);
         blocked = !dodged && this.rng.chance(target.spec.blockChance ?? 0);
+      } else if (special?.blockable) {
+        // A charge a shield can catch (Sir Restin's Joust): blockable, but too big to sidestep.
+        blocked = this.rng.chance(target.spec.blockChance ?? 0);
       }
       if (dodged) damage = 0;
       else if (blocked) damage = Math.round(damage / 2);
@@ -684,11 +756,13 @@ export class Battle {
     if (target.statuses.has('barrier') && (target.statuses.get('barrier')!.absorb ?? 0) <= 0) this.endStatus(target, 'barrier', 'broken');
     if (det && detStatus) this.endStatus(target, det.status, 'consumed');
 
-    const lifesteal = f.statuses.get('lifesteal')?.percent ?? 0;
+    const lifesteal = (f.statuses.get('lifesteal')?.percent ?? 0) + this.passives(f).reduce((sum, ps) => sum + (ps.lifesteal ?? 0), 0);
     if (lifesteal > 0 && damage > 0 && f.alive) this.heal(f, Math.round(damage * lifesteal), p.actionId);
+    if (!dodged && p.kind !== 'counter') for (const ps of this.passives(f)) if (ps.onHitApply) this.applyStatus(target, f, ps.onHitApply);
 
+    if (this.trySplit(target)) return;
     if (target.hp === 0) {
-      this.kill(target, f);
+      this.kill(target, f, p.actionId);
       return;
     }
     // Thorns: a share of a direct hit comes straight back (no roll; counters and ticks don't bounce).
@@ -700,8 +774,9 @@ export class Battle {
       return;
     }
     if (p.critical && p.kind !== 'special') for (const ps of this.passives(f)) if (ps.onCritApply) this.applyStatus(target, f, ps.onCritApply);
-    if (effect?.stunMs) this.stun(target, f, effect.stunMs);
-    if (effect && 'status' in effect && effect.status) this.applyStatus(target, f, effect.status);
+    // A shield that catches a blockable charge also keeps its bearer on their feet.
+    if (effect?.stunMs && !(blocked && special?.blockable)) this.stun(target, f, effect.stunMs);
+    if (effect && 'status' in effect) for (const st of statusList(effect.status)) this.applyStatus(target, f, st);
 
     // Strikes back. Counters never trigger counters.
     if (p.kind !== 'counter' && f.alive) {
@@ -742,8 +817,49 @@ export class Battle {
     });
     if (saved) this.spendFatal(at, saved);
     if (at.statuses.has('barrier') && (at.statuses.get('barrier')!.absorb ?? 0) <= 0) this.endStatus(at, 'barrier', 'broken');
+    if (this.trySplit(at)) return;
     if (at.hp === 0) this.kill(at, from);
     else this.checkLowHp(at);
+  }
+
+  /** A hit on a bone pile: no dodge, block, barrier or passives; it chips the pile's durability. Damage over time still sticks. */
+  private strikePile(f: Fighter, pile: Fighter, p: Pending, scale: number): void {
+    const effect = p.ability;
+    const ability = p.kind === 'ability' ? (effect as AbilitySpec | undefined) : undefined;
+    const base = p.kind === 'basic' ? (p.scale ?? 1) : p.kind === 'counter' ? (p.scale ?? 0) : (effect?.damageMultiplier ?? 0);
+    let damage = 0;
+    if (base * scale > 0) {
+      const rolled = this.rng.int(f.spec.damageMin, f.spec.damageMax) * base * scale * this.damageScale(f, pile, p, ability) * takenBy(pile.spec.damageTaken, p.kind, f);
+      damage = Math.round(p.critical ? rolled * (f.spec.critMultiplier ?? DEFAULT_CRIT_MULTIPLIER) : rolled);
+      const armour = (pile.spec.damageReduction ?? 0) * (1 - (ability?.armorPierce ?? 0));
+      if (damage > 0 && armour > 0) damage = Math.max(1, Math.round(damage * (1 - armour)));
+    }
+    this.emit({
+      type: 'ATTACK',
+      timestamp: this.now,
+      sourceId: f.spec.id,
+      targetId: pile.spec.id,
+      kind: p.kind,
+      actionId: p.actionId,
+      damage,
+      critical: p.critical && damage > 0,
+      dodged: false,
+      blocked: false,
+      targetHp: 0,
+      pileLeft: Math.max(0, pile.pileNeed - pile.pileTaken - damage),
+      ...(p.hitIndex > 0 || p.hitsLeft > 0 ? { hitIndex: p.hitIndex } : {}),
+    });
+    for (const st of statusList(effect && 'status' in effect ? effect.status : undefined)) if (DOT_STATUSES.includes(st.id)) this.applyStatus(pile, f, st);
+    this.damagePile(pile, damage, f, p.actionId);
+  }
+
+  private damagePile(pile: Fighter, damage: number, by: Fighter, actionId?: string): void {
+    if (!pile.downed || damage <= 0) return;
+    pile.pileTaken += damage;
+    if (pile.pileTaken >= pile.pileNeed) {
+      pile.downed = false;
+      this.finalDeath(pile, by, actionId);
+    }
   }
 
   private counter(by: Fighter, at: Fighter, share: number): void {
@@ -763,6 +879,7 @@ export class Battle {
       if (d.areaOnly && !ability?.area) continue;
       if (d.firstAbilityOnly && !p.firstAbility) continue;
       if (d.vs && !this.qualifies(target, d.vs)) continue;
+      if (d.selfBelowHp !== undefined && f.hp > f.spec.maxHp * d.selfBelowHp) continue;
       m *= d.multiplier;
     }
     return m;
@@ -783,6 +900,7 @@ export class Battle {
   private qualifies(t: Fighter, c: Condition): boolean {
     if (!t.alive) return false;
     if (c.belowHp !== undefined && t.hp <= t.spec.maxHp * c.belowHp) return true;
+    if (c.fullHp && t.hp >= t.spec.maxHp) return true;
     if (c.stunned && t.stunnedUntil > 0) return true;
     return !!c.statuses?.some((s) => t.statuses.has(s));
   }
@@ -798,8 +916,15 @@ export class Battle {
     return f.spec.passives ?? [];
   }
 
+  /** Share of healing that gets through: burning, cursed and hallowed multiply, capped at HEAL_CUT_CAP. */
+  private healingFactor(f: Fighter): number {
+    let m = f.statuses.has('burn') ? 1 - BURN_HEAL_CUT : 1;
+    for (const id of ['cursed', 'hallowed'] as const) m *= 1 - (f.statuses.get(id)?.percent ?? 0);
+    return Math.max(1 - HEAL_CUT_CAP, m);
+  }
+
   private heal(f: Fighter, amount: number, actionId?: string): void {
-    const healed = Math.min(f.spec.maxHp - f.hp, amount);
+    const healed = Math.min(f.spec.maxHp - f.hp, Math.round(amount * this.healingFactor(f)));
     if (healed <= 0) return;
     f.hp += healed;
     this.emit({ type: 'HEAL', timestamp: this.now, sourceId: f.spec.id, targetId: f.spec.id, actionId, amount: healed, targetHp: f.hp });
@@ -844,9 +969,13 @@ export class Battle {
   private selfCast(f: Fighter, p: Pending): void {
     const effect = p.ability as AbilitySpec;
     if (effect.healPercent) {
-      const amount = Math.min(f.spec.maxHp - f.hp, Math.round(f.spec.maxHp * effect.healPercent));
+      const amount = Math.min(f.spec.maxHp - f.hp, Math.round(f.spec.maxHp * effect.healPercent * this.healingFactor(f)));
       f.hp += amount;
       this.emit({ type: 'HEAL', timestamp: this.now, sourceId: f.spec.id, targetId: f.spec.id, actionId: p.actionId, amount, targetHp: f.hp });
+    }
+    if (effect.revive) {
+      const fallen = this.fallenAlly(f);
+      if (fallen) this.standUp(fallen, effect.revive.hpPercent, f.spec.id);
     }
     for (const st of statusList(effect.selfStatus)) this.applyStatus(f, f, st);
     if (effect.summon) this.spawn(f, effect.summon);
@@ -883,12 +1012,16 @@ export class Battle {
         tick = Math.max(1, Math.round(tick * ps.dotBoost.damageMultiplier));
       }
     }
+    if (!BUFF_STATUSES.includes(spec.id) && source.spec.team !== target.spec.team) {
+      for (const ps of this.passives(target)) durationMs = Math.round(durationMs * (ps.statusDuration?.[spec.id] ?? 1));
+    }
     const until = this.now + durationMs;
     const existing = target.statuses.get(spec.id);
     const st: Status = existing ?? { until, sourceId: source.spec.id };
     st.until = until;
     st.sourceId = source.spec.id;
     st.fromPassive = fromPassive;
+    st.linked = !!spec.linked;
     let amount: number | undefined;
     if (dot) {
       st.tickDamage = tick;
@@ -921,7 +1054,17 @@ export class Battle {
   private tickStatus(f: Fighter, id: StatusId): void {
     const st = f.statuses.get(id)!;
     st.nextTick = this.now + (st.tickMs ?? 1000);
-    let damage = this.takenScale(f, (st.tickDamage ?? 0) * (st.stacks ?? 1));
+    const source = this.byId(st.sourceId);
+    if (f.downed) {
+      const damage = Math.max(1, Math.round((st.tickDamage ?? 0) * (st.stacks ?? 1) * takenBy(f.spec.damageTaken, 'dot', source)));
+      this.emit({
+        type: 'ATTACK', timestamp: this.now, sourceId: st.sourceId, targetId: f.spec.id, kind: 'dot', actionId: id, damage,
+        critical: false, dodged: false, blocked: false, targetHp: 0, pileLeft: Math.max(0, f.pileNeed - f.pileTaken - damage),
+      });
+      this.damagePile(f, damage, source ?? f);
+      return;
+    }
+    let damage = this.takenScale(f, Math.max(1, Math.round((st.tickDamage ?? 0) * (st.stacks ?? 1) * takenBy(f.spec.damageTaken, 'dot', source))));
     const saved = damage >= f.hp ? this.fatalSave(f) : undefined;
     if (saved) damage = f.hp - 1;
     f.hp = Math.max(0, f.hp - damage);
@@ -939,11 +1082,21 @@ export class Battle {
       targetHp: f.hp,
     });
     if (saved) this.spendFatal(f, saved);
-    if (f.hp === 0) this.kill(f, this.byId(st.sourceId) ?? f);
+    if (this.trySplit(f)) return;
+    if (f.hp === 0) this.kill(f, source ?? f);
     else this.checkLowHp(f);
   }
 
-  private endStatus(f: Fighter, id: StatusId, reason: 'expired' | 'broken' | 'consumed' | 'dispelled'): void {
+  private regenTick(f: Fighter): void {
+    const regen = this.passives(f).find((ps) => ps.regen)!.regen!;
+    f.nextRegenAt = this.now + regen.everyMs;
+    if (regen.whileSummons && !this.fighters.some((o) => o.alive && o.ownerId === f.spec.id)) return;
+    // Stunned flesh doesn't knit (crypt-spec §6: stun is one of the answers to regeneration).
+    if (f.stunnedUntil > this.now) return;
+    this.heal(f, Math.round(f.spec.maxHp * regen.percent), 'regen');
+  }
+
+  private endStatus(f: Fighter, id: StatusId, reason: 'expired' | 'broken' | 'consumed' | 'dispelled' | 'lifted'): void {
     if (!f.statuses.delete(id)) return;
     this.emit({ type: 'STATUS_ENDED', timestamp: this.now, targetId: f.spec.id, status: id, reason });
   }
@@ -954,7 +1107,7 @@ export class Battle {
     for (let i = 0; i < (summon.count ?? 1); i++) this.spawnOne(owner, summon);
   }
 
-  private spawnOne(owner: Fighter, summon: SummonSpec): void {
+  private spawnOne(owner: Fighter, summon: SummonSpec): string {
     const n = this.fighters.filter((o) => o.spec.summon).length + 1;
     const spec: CombatantSpec = {
       id: `${summon.id}_${n}`,
@@ -966,6 +1119,7 @@ export class Battle {
       attackIntervalMs: summon.attackIntervalMs,
       windupMs: summon.windupMs,
       ...(summon.blockChance ? { blockChance: summon.blockChance } : {}),
+      ...(summon.damageTaken ? { damageTaken: summon.damageTaken } : {}),
       summon: true,
     };
     const f: Fighter = {
@@ -993,6 +1147,7 @@ export class Battle {
       basics: 0,
       openerUsed: false,
       lowHpDone: false,
+      ...this.extraState(spec, this.now),
     };
     this.fighters.push(f);
     this.emit({
@@ -1009,6 +1164,7 @@ export class Battle {
         if (e.alive && e.spec.team !== f.spec.team && e.pending?.kind === 'special') e.pending.targetId = f.spec.id;
       }
     }
+    return spec.id;
   }
 
   private despawn(f: Fighter): void {
@@ -1021,7 +1177,8 @@ export class Battle {
   }
 
   private stun(target: Fighter, source: Fighter, ms: number): void {
-    const until = this.now + Math.round(ms * (1 - (target.spec.stunResist ?? 0)));
+    const resist = Math.min(0.9, (target.spec.stunResist ?? 0) + this.passives(target).reduce((sum, ps) => sum + (ps.stunResist ?? 0), 0));
+    const until = this.now + Math.round(ms * (1 - resist));
     // A phase transition can't be stopped: the fighter is stunned, the charge carries on.
     if (target.pending && !isPhase(target.pending)) {
       const p = target.pending;
@@ -1048,20 +1205,159 @@ export class Battle {
     this.emit({ type: 'STUN_END', timestamp: this.now, targetId: f.spec.id });
   }
 
-  private kill(target: Fighter, killer: Fighter): void {
+  /** HP reached 0: it reassembles, cheats death, or is gone for good. */
+  private kill(target: Fighter, killer: Fighter, actionId?: string): void {
+    const r = target.spec.reassemble;
+    if (r && target.reassemblesLeft > 0 && !target.spec.summon) {
+      if (r.blockedText) {
+        target.reassemblesLeft = 0;
+        this.emit({ type: 'FIZZLED', timestamp: this.now, sourceId: target.spec.id, specialId: 'reassemble', text: r.blockedText });
+      } else if (!target.statuses.has('burn') && !target.statuses.has('hallowed')) {
+        target.reassemblesLeft--;
+        this.collapse(target, killer, r.delayMs, Math.max(1, Math.round(target.spec.maxHp * r.breakPercent)));
+        return;
+      }
+    }
+    if (target.cheatsLeft > 0) {
+      const cheat = this.passives(target).find((ps) => ps.cheatDeath)!.cheatDeath!;
+      target.cheatsLeft = 0;
+      this.collapse(target, killer, cheat.delayMs, 0);
+      return;
+    }
+    this.finalDeath(target, killer, actionId);
+  }
+
+  /** Down but not out: a pile that can be broken (`durability` > 0), or a hero cheating death. */
+  private collapse(target: Fighter, killer: Fighter, delayMs: number, durability: number): void {
     target.alive = false;
+    target.downed = true;
+    target.downedUntil = this.now + delayMs;
+    target.pileTaken = 0;
+    target.pileNeed = durability > 0 ? durability : Infinity;
+    target.pending = null;
+    target.queuedAbility = null;
+    target.stunnedUntil = 0;
+    // Damage over time keeps ticking on a pile; everything else falls off.
+    for (const id of [...target.statuses.keys()]) if (!DOT_STATUSES.includes(id) || durability === 0) target.statuses.delete(id);
+    this.emit({ type: 'DOWNED', timestamp: this.now, targetId: target.spec.id, killerId: killer.spec.id, until: target.downedUntil, durability });
+    this.liftLinked(target);
+    // Auto-play moves on to someone standing; a player can still pick the pile.
+    if (target.spec.id === this.heroTargetId) {
+      const next = this.firstAlive('enemy');
+      if (next) {
+        this.heroTargetId = next.spec.id;
+        this.emit({ type: 'TARGET_CHANGED', timestamp: this.now, targetId: next.spec.id });
+      }
+    }
+  }
+
+  /** The pile's time is up: it stands back up. */
+  private rise(f: Fighter): void {
+    const pct = f.spec.team === 'hero' ? (this.passives(f).find((ps) => ps.cheatDeath)?.cheatDeath?.hpPercent ?? 0.25) : (f.spec.reassemble?.hpPercent ?? 0.4);
+    this.standUp(f, pct);
+    // Each rise adds its strength again: the second time up is +20% where the first was +10%.
+    const r = f.spec.reassemble;
+    const rises = r ? r.times - f.reassemblesLeft : 1;
+    for (const st of r?.onRise ?? []) {
+      this.applyStatus(f, f, { ...st, durationMs: st.durationMs || 1e9, ...(st.percent !== undefined ? { percent: st.percent * rises } : {}) }, true);
+    }
+  }
+
+  /** Back on its feet at `hpPercent`, statuses cleared, with a moment before it acts. */
+  private standUp(f: Fighter, hpPercent: number, byId?: string, missing?: string[]): void {
+    f.downed = false;
+    f.split = false;
+    f.alive = true;
+    f.hp = Math.max(1, Math.round(f.spec.maxHp * hpPercent));
+    f.statuses.clear();
+    f.stunnedUntil = 0;
+    f.pending = null;
+    f.nextAttackAt = this.now + RISE_RECOVERY_MS;
+    if (f.specials.length) f.specialNextAt = Math.max(f.specialNextAt, this.now + RISE_SPECIAL_DELAY_MS);
+    if (f.nextRegenAt !== Infinity) f.nextRegenAt = this.now + (this.passives(f).find((ps) => ps.regen)?.regen?.everyMs ?? 1000);
+    this.emit({
+      type: 'REASSEMBLED',
+      timestamp: this.now,
+      targetId: f.spec.id,
+      hp: f.hp,
+      ...(byId ? { byId } : {}),
+      ...(missing?.length ? { missing } : {}),
+    });
+    this.checkPhase(f);
+  }
+
+  /** Gone for good. On-kill effects fire here, once per enemy. */
+  private finalDeath(target: Fighter, killer: Fighter, actionId?: string): void {
+    target.alive = false;
+    target.downed = false;
     target.pending = null;
     target.stunnedUntil = 0;
     target.statuses.clear();
     target.expiresAt = Infinity;
     this.emit({ type: 'DEATH', timestamp: this.now, targetId: target.spec.id, killerId: killer.spec.id });
+    this.liftLinked(target);
     // Its summons leave with it (the guards don't stay once the king is down).
     for (const o of this.fighters) if (o.alive && o.ownerId === target.spec.id) this.despawn(o);
-    if (killer.alive) for (const ps of this.passives(killer)) if (ps.onKillCooldownCutMs) this.cutCooldowns(killer, ps.onKillCooldownCutMs);
+    if (killer.alive) {
+      for (const ps of this.passives(killer)) {
+        if (ps.onKillCooldownCutMs) this.cutCooldowns(killer, ps.onKillCooldownCutMs);
+        if (ps.onKillHeal && (!ps.onKillHeal.abilityId || ps.onKillHeal.abilityId === actionId)) this.heal(killer, Math.round(killer.spec.maxHp * ps.onKillHeal.percent), actionId);
+      }
+    }
+    // A piece of a split fighter: when the last one goes, it pulls itself together at once.
+    const owner = target.ownerId ? this.byId(target.ownerId) : undefined;
+    if (owner?.split && owner.splitPieces.includes(target.spec.id)) {
+      owner.splitDestroyed.push(target.spec.id.replace(/_\d+$/, ''));
+      if (owner.splitPieces.every((id) => !this.byId(id)?.alive)) owner.splitUntil = this.now;
+    }
     if (target.spec.id === this.heroTargetId) {
+      const next = this.firstAlive('enemy') ?? this.firstDowned('enemy');
+      this.heroTargetId = next?.spec.id ?? null;
+      if (next) this.emit({ type: 'TARGET_CHANGED', timestamp: this.now, targetId: next.spec.id });
+    }
+  }
+
+  /** Statuses that end when their source falls (curses). */
+  private liftLinked(source: Fighter): void {
+    for (const o of this.fighters) for (const [id, st] of [...o.statuses]) if (st.linked && st.sourceId === source.spec.id) this.endStatus(o, id, 'lifted');
+  }
+
+  /** Crossing its split threshold (even with a killing blow): it falls to pieces instead. */
+  private trySplit(f: Fighter): boolean {
+    const sp = f.spec.splitPhase;
+    if (!sp || f.splitUsed || f.hp > f.spec.maxHp * sp.belowHp) return false;
+    f.splitUsed = true;
+    f.alive = false;
+    f.split = true;
+    f.splitUntil = this.now + sp.durationMs;
+    f.pending = null;
+    f.queuedAbility = null;
+    f.stunnedUntil = 0;
+    f.statuses.clear();
+    f.splitDestroyed = [];
+    f.splitPieces = sp.pieces.map((piece) => this.spawnOne(f, { ...piece, durationMs: sp.durationMs + 60_000 }));
+    this.emit({ type: 'SPLIT', timestamp: this.now, targetId: f.spec.id, until: f.splitUntil, pieces: f.splitPieces });
+    if (f.spec.id === this.heroTargetId) {
       const next = this.firstAlive('enemy');
       this.heroTargetId = next?.spec.id ?? null;
       if (next) this.emit({ type: 'TARGET_CHANGED', timestamp: this.now, targetId: next.spec.id });
+    }
+    return true;
+  }
+
+  /** Time's up (or every piece is gone): it pulls itself together, minus what was destroyed. */
+  private endSplit(f: Fighter): void {
+    const sp = f.spec.splitPhase!;
+    for (const id of f.splitPieces) {
+      const piece = this.byId(id);
+      if (piece?.alive) this.despawn(piece);
+    }
+    const missing = [...f.splitDestroyed];
+    const pct = Math.max(sp.minHp ?? 0.1, sp.belowHp - sp.hpLossPerPiece * missing.length);
+    this.standUp(f, pct, undefined, missing);
+    if (!this.heroTargetId || !this.byId(this.heroTargetId)?.alive) {
+      this.heroTargetId = f.spec.id;
+      this.emit({ type: 'TARGET_CHANGED', timestamp: this.now, targetId: f.spec.id });
     }
   }
 
@@ -1079,11 +1375,16 @@ export class Battle {
     return this.fighters.find((f) => f.alive && f.spec.team === team);
   }
 
+  private firstDowned(team: Team): Fighter | undefined {
+    return this.fighters.find((f) => f.downed && f.spec.team === team);
+  }
+
   private pickTarget(attacker: Fighter): Fighter | undefined {
     if (attacker.spec.team === 'hero') {
       const t = this.heroTargetId ? this.byId(this.heroTargetId) : undefined;
-      if (t?.alive) return t;
-      return this.firstAlive('enemy');
+      if (t && (t.alive || t.downed)) return t;
+      // With nobody standing, finish the piles.
+      return this.firstAlive('enemy') ?? this.firstDowned('enemy');
     }
     // A taunting summon draws every attack while it's around.
     const hero = this.hero();
@@ -1101,13 +1402,15 @@ export class Battle {
     return this.pickTarget(f);
   }
 
+  /** Still in the fight: standing, a pile that may get up, or fallen to pieces. */
   private teamAlive(team: Team): boolean {
-    return this.fighters.some((c) => c.alive && c.spec.team === team);
+    return this.fighters.some((c) => (c.alive || c.downed || c.split) && c.spec.team === team);
   }
 
   private checkEnd(): void {
     if (this.outcome) return;
-    if (!this.hero()?.alive) this.end('defeat');
+    const hero = this.hero();
+    if (!hero?.alive && !hero?.downed) this.end('defeat');
     else if (!this.teamAlive('enemy')) this.end('victory');
   }
 
@@ -1145,6 +1448,15 @@ function remainingDot(st: Status): number {
   if (st.nextTick === undefined || st.nextTick > st.until) return 0;
   const ticks = Math.floor((st.until - st.nextTick) / (st.tickMs ?? 1000)) + 1;
   return ticks * (st.tickDamage ?? 0) * (st.stacks ?? 1);
+}
+
+/** Damage multiplier for what kind of hit it is (summons count as summons, whatever they do). */
+function takenBy(d: DamageTaken | undefined, kind: AttackKind, source: Fighter | undefined): number {
+  if (!d) return 1;
+  if (source?.spec.summon) return d.summon ?? 1;
+  if (kind === 'dot') return d.damageOverTime ?? 1;
+  if (kind === 'basic' || kind === 'counter') return d.basicAttack ?? 1;
+  return d.ability ?? 1;
 }
 
 /** Convenience: simulate a whole battle in one call. */

@@ -138,6 +138,36 @@ export const FOREST_POOLS = {
   collector: pool(['ink_stained_gloves', 10], ['pendant_of_compound_interest', 4], ['collectors_feathered_hat', 4], ['coat_of_many_pockets', 3]),
 };
 
+/** The Forgotten Crypt's pools (docs/crypt-spec.md §6), levels 21–29. */
+export const CRYPT_POOLS = {
+  common: pool(['shroud_hood', 10], ['pensioners_slippers', 10], ['gravediggers_spade', 8], ['rusty_scalpel', 8], ['candelabra_of_mourning', 8], ['funeral_bow', 8]),
+  uncommon: pool(
+    ['bone_club_of_seniority', 5],
+    ['coffin_nail_dagger', 5],
+    ['staff_of_final_notice', 5],
+    ['ribcage_longbow', 5],
+    ['coffin_lid', 6],
+    ['zombie_hide_jerkin', 6],
+    ['mourners_gloves', 6],
+    ['ring_of_eternal_rest', 5],
+    ['epitaph_amulet', 5],
+    ['grave_dirt_boots', 6],
+  ),
+  rares: pool(
+    ['shovel_of_the_night_shift', 3],
+    ['recruiters_letter_opener', 3],
+    ['wand_of_necromantic_paperwork', 3],
+    ['long_service_bow', 3],
+    ['undertakers_frock_coat', 3],
+    ['veil_of_the_wailing_tenant', 3],
+    ['ravenous_fang_ring', 3],
+    ['pouch_of_grave_salt', 4],
+    ['morts_muddy_gauntlets', 3],
+  ),
+  /** Sir Restin's own: only he drops these (his ring is the legendary, rolled on its own). */
+  restin: pool(['pensioners_pocket_watch', 10], ['spurs_of_the_final_joust', 6], ['sir_restins_visor', 4], ['breastplate_of_past_glory', 3]),
+};
+
 /** The Abandoned Mine's pools (dungeons.ts): its own collection, levels 1–9 (docs/dungeon-spec.md §6). */
 export const MINE_POOLS = { common: MINE_COMMON, uncommon: MINE_UNCOMMON, shiftUncommon: SHIFT_UNCOMMON, rares: RARES, grubbert: GRUBBERT };
 
@@ -155,6 +185,8 @@ export interface EnemyTweak {
   fewerSummons?: { special: string; by: number };
   /** Statuses the enemy starts the fight with. */
   onStart?: StatusSpec[];
+  /** It can't reassemble: this is said instead when it would (the Crypt's blessed grave). */
+  cancelReassemble?: string;
 }
 
 export interface Encounter {
@@ -219,6 +251,13 @@ export function enemySpecAt(key: EnemyKey, id: string, level: number, rank?: Ene
           },
         }
       : x;
+  // A split's pieces are the enemy's own parts: they grow with its level and rank.
+  const piece = <T extends { maxHp: number; damageMin: number; damageMax: number }>(x: T): T => ({
+    ...x,
+    maxHp: Math.round(x.maxHp * hp),
+    damageMin: Math.round(x.damageMin * dmg),
+    damageMax: Math.round(x.damageMax * dmg),
+  });
   return {
     ...s,
     ...(name ? { name } : {}),
@@ -227,6 +266,7 @@ export function enemySpecAt(key: EnemyKey, id: string, level: number, rank?: Ene
     damageMax: Math.round(s.damageMax * dmg),
     ...(s.special ? { special: scaleSummons(s.special) } : {}),
     ...(s.specials ? { specials: s.specials.map(scaleSummons) } : {}),
+    ...(s.splitPhase ? { splitPhase: { ...s.splitPhase, pieces: s.splitPhase.pieces.map(piece) } } : {}),
   };
 }
 
@@ -266,6 +306,7 @@ export function strengthened(spec: CombatantSpec, s: FoeStrength | undefined): C
     ...scale(spec),
     ...(spec.special ? { special: special(spec.special) } : {}),
     ...(spec.specials ? { specials: spec.specials.map(special) } : {}),
+    ...(spec.splitPhase ? { splitPhase: { ...spec.splitPhase, pieces: spec.splitPhase.pieces.map(scale) } } : {}),
   };
 }
 
@@ -282,6 +323,7 @@ export function tweaked(spec: CombatantSpec, t: EnemyTweak): CombatantSpec {
     ...(spec.special ? { special: each(spec.special) } : {}),
     ...(spec.specials ? { specials: spec.specials.map(each) } : {}),
     ...(t.onStart?.length ? { passives: [...(spec.passives ?? []), { id: `flag:${t.enemy}`, name: 'Run flag', onStart: t.onStart }] } : {}),
+    ...(t.cancelReassemble && spec.reassemble ? { reassemble: { ...spec.reassemble, blockedText: t.cancelReassemble } } : {}),
   };
 }
 

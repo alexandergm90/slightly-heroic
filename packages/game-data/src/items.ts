@@ -83,6 +83,12 @@ export interface AbilityTweak {
   healPercent?: number;
   /** Multiplier on the ability's summon HP. */
   summonHpPct?: number;
+  /** Hits this much harder (×) against targets below a share of max HP, or at full health. */
+  bonusVs?: { multiplier: number; belowHp?: number; fullHp?: boolean };
+  /** Reaches this many more targets (an ability that already passes through). */
+  pierce?: number;
+  /** Finishing an enemy, or breaking its pile, with this ability restores this share of max HP. */
+  killHeal?: number;
 }
 
 export interface ItemPassive {
@@ -101,7 +107,51 @@ export interface ItemFightEffect {
   startBarrier?: number;
   /** The first this-many harmful effects from enemies in each fight don't apply. */
   statusWard?: number;
+  /** Heals for this share of the direct damage dealt. */
+  lifesteal?: number;
+  /** Restores this share of max HP every `everyMs`. */
+  regen?: { percent: number; everyMs: number };
+  /** Hits make enemies heal `percent` less for `durationMs`; an enemy that falls Hallowed stays down. */
+  hallowed?: { percent: number; durationMs: number };
+  /** Once per dungeon run (or Tavern adventure): fatal damage downs you instead, and you get up after `delayMs` at `hpPercent`. */
+  cheatDeath?: { hpPercent: number; delayMs: number };
+  /** Stuns on you are this much shorter (0..1). */
+  stunResist?: number;
+  /** Curses on you last this many times as long. */
+  curseDuration?: number;
+  /** Hits this much harder (×) while at or below `belowHp` of max HP. */
+  lowHpDamage?: { belowHp: number; multiplier: number };
+  /** The first damaging ability in each fight hits this much harder (×). */
+  firstAbilityDamage?: number;
 }
+
+/**
+ * Every item effect in the game, by key: what it does, for the next dungeons' designers. A test keeps
+ * it in step with the items (an effect no item uses, or an item effect missing here, fails).
+ */
+export const ITEM_EFFECTS: Partial<Record<keyof ItemFightEffect | `ability.${Exclude<keyof AbilityTweak, 'ability'>}` | `percents.${keyof PassivePercents}`, string>> = {
+  startBarrier: 'Starts every fight with a barrier.',
+  statusWard: "The first harmful effects in each fight don't apply.",
+  lifesteal: 'Heals for a share of the damage dealt.',
+  regen: 'Regenerates a share of max HP over time.',
+  hallowed: "Enemies hit heal less for a while, and don't get back up if they fall.",
+  cheatDeath: 'Once per run, fatal damage downs you instead; you get back up.',
+  stunResist: 'Stuns on you are shorter.',
+  curseDuration: 'Curses on you are shorter.',
+  lowHpDamage: 'More damage while low on health.',
+  firstAbilityDamage: 'The first damaging ability in each fight hits harder.',
+  'ability.damageMultiplier': 'One ability hits harder.',
+  'ability.stunMs': 'One ability stuns for longer.',
+  'ability.summonHpPct': "One ability's summon is tougher.",
+  'ability.bonusVs': 'One ability hits harder against low-health or untouched targets.',
+  'ability.pierce': 'One ability reaches more targets.',
+  'ability.killHeal': 'Finishing an enemy with one ability heals you.',
+  'percents.damagePct': 'More damage.',
+  'percents.hpPct': 'More max HP.',
+  'percents.goldPct': 'More gold.',
+  'percents.xpPct': 'More XP.',
+  'percents.cooldownPct': 'Shorter ability cooldowns.',
+};
 
 /**
  * The worn drawings the client has, by id, with the slot each is drawn for (apps/mobile/src/combat/
@@ -208,7 +258,31 @@ export const DRAWN_SLOTS: readonly EquipSlot[] = ['head', 'chest', 'feet', 'main
  * Items wearing another item's drawing until their own is painted (docs/dungeon-art-prompt.md,
  * "Worn art"). Remove an id when its art lands and its `visual` points at it.
  */
-export const WORN_STAND_INS: ReadonlySet<string> = new Set();
+export const WORN_STAND_INS: ReadonlySet<string> = new Set([
+  // The Forgotten Crypt's gear, until docs/crypt-art-prompt.md is painted.
+  'gravediggers_spade',
+  'rusty_scalpel',
+  'candelabra_of_mourning',
+  'funeral_bow',
+  'shroud_hood',
+  'pensioners_slippers',
+  'bone_club_of_seniority',
+  'coffin_nail_dagger',
+  'staff_of_final_notice',
+  'ribcage_longbow',
+  'coffin_lid',
+  'zombie_hide_jerkin',
+  'grave_dirt_boots',
+  'shovel_of_the_night_shift',
+  'recruiters_letter_opener',
+  'wand_of_necromantic_paperwork',
+  'long_service_bow',
+  'undertakers_frock_coat',
+  'veil_of_the_wailing_tenant',
+  'spurs_of_the_final_joust',
+  'sir_restins_visor',
+  'breastplate_of_past_glory',
+]);
 
 /** Items with a visible equipment slot still waiting for a drawing. */
 export const AWAITING_WORN_ART: ReadonlySet<string> = new Set();
@@ -768,6 +842,145 @@ export const ITEM_LIST: Def[] = [
     description: 'Whoever wears it pays nothing. Ever.', flavor: 'Not even attention.',
     stats: { hp: 27, critChance: 0.04 }, attributes: { str: 2, dex: 2, int: 2, luk: 4 },
     passive: { name: 'Exempt', text: "The first harmful effect in each fight doesn't apply.", fight: { statusWard: 1 } },
+  },
+  // ─── The Forgotten Crypt (docs/crypt-spec.md §6), levels 21–29 ───────────
+  // Commons
+  {
+    id: 'gravediggers_spade', name: "Gravedigger's Spade", slot: 'mainHand', rarity: 'common', level: 21, classes: W, visual: 'pickaxe_of_mild_industry',
+    description: 'Digs graves. Fills them. Full service.', weapon: { min: 36, max: 50 },
+  },
+  {
+    id: 'rusty_scalpel', name: 'Rusty Scalpel', slot: 'mainHand', rarity: 'common', level: 21, classes: R, visual: 'rusty_dagger',
+    description: 'Used for the agency\'s medicals. "Still breathing? Disqualified."', weapon: { min: 24, max: 32 }, stats: { critChance: 0.02 },
+  },
+  {
+    id: 'candelabra_of_mourning', name: 'Candelabra of Mourning', slot: 'mainHand', rarity: 'common', level: 22, classes: Z, visual: 'crooked_staff',
+    description: 'Three candles. Two of them haunted.', weapon: { min: 36, max: 49 }, attributes: { int: 2 },
+  },
+  {
+    id: 'funeral_bow', name: 'Funeral Bow (Ribbon Included)', slot: 'mainHand', rarity: 'common', level: 22, classes: G, visual: 'worn_bow',
+    description: 'The black ribbon is tasteful. The arrows are not.', weapon: { min: 34, max: 46 }, attributes: { dex: 2 },
+  },
+  {
+    id: 'shroud_hood', name: 'Shroud Hood', slot: 'head', rarity: 'common', level: 21, visual: 'green_hood',
+    description: "Slightly see-through. That's the point.", stats: { armor: 14, hp: 22, dodge: 0.03 },
+  },
+  {
+    id: 'pensioners_slippers', name: "Pensioner's Slippers", slot: 'feet', rarity: 'common', level: 21, visual: 'soft_boots',
+    description: 'Six hundred years of shuffling.', stats: { armor: 21 }, attributes: { vit: 2 },
+  },
+  // Uncommons
+  {
+    id: 'bone_club_of_seniority', name: 'Bone Club of Seniority', slot: 'mainHand', rarity: 'uncommon', level: 23, classes: W, visual: 'goblin_club',
+    description: 'Made from someone more senior.', weapon: { min: 42, max: 58 }, attributes: { str: 2 },
+  },
+  {
+    id: 'coffin_nail_dagger', name: 'Coffin-Nail Dagger', slot: 'mainHand', rarity: 'uncommon', level: 23, classes: R, visual: 'bandits_shiv',
+    description: 'Hammered straight. Mostly.', weapon: { min: 28, max: 37 }, stats: { critChance: 0.03 }, attributes: { dex: 1 },
+  },
+  {
+    id: 'staff_of_final_notice', name: 'Staff of Final Notice', slot: 'mainHand', rarity: 'uncommon', level: 24, classes: Z, visual: 'staff_of_eminent_domain',
+    description: "It's printed in red. That's never good.", weapon: { min: 42, max: 57 }, attributes: { int: 2 },
+  },
+  {
+    id: 'ribcage_longbow', name: 'Ribcage Longbow', slot: 'mainHand', rarity: 'uncommon', level: 24, classes: G, visual: 'hunters_bow',
+    description: "The string is a tendon. Don't ask whose.", weapon: { min: 39, max: 53 }, attributes: { dex: 2 },
+  },
+  {
+    id: 'coffin_lid', name: 'Coffin Lid', slot: 'offHand', rarity: 'uncommon', level: 24, classes: W, visual: 'mine_cart_lid',
+    description: 'Comes with a nameplate. Not yours.', stats: { armor: 23, block: 0.23, hp: 55 },
+  },
+  {
+    id: 'zombie_hide_jerkin', name: 'Zombie-Hide Jerkin', slot: 'chest', rarity: 'uncommon', level: 23, visual: 'leather_brigandine',
+    description: 'It holds together. It mostly smells.', stats: { armor: 42, hp: 64 },
+  },
+  {
+    id: 'mourners_gloves', name: "Mourner's Gloves", slot: 'hands', rarity: 'uncommon', level: 22,
+    description: 'Black lace, firm grip.', stats: { armor: 17, critChance: 0.07, hp: 12 }, attributes: { dex: 3 },
+  },
+  {
+    id: 'ring_of_eternal_rest', name: 'Ring of Eternal Rest', slot: 'ring', rarity: 'uncommon', level: 24,
+    description: 'Naps included.', stats: { hp: 40, armor: 9 }, attributes: { vit: 4 },
+  },
+  {
+    id: 'epitaph_amulet', name: 'Epitaph Amulet', slot: 'amulet', rarity: 'uncommon', level: 23,
+    description: 'Here lies: you. Eventually.', stats: { critChance: 0.1, hp: 54 }, attributes: { int: 4 },
+  },
+  {
+    id: 'grave_dirt_boots', name: 'Grave-Dirt Boots', slot: 'feet', rarity: 'uncommon', level: 24, visual: 'dusty_work_boots',
+    description: 'Pre-buried, for convenience.', stats: { armor: 22, hp: 60 },
+  },
+  // Rares
+  {
+    id: 'shovel_of_the_night_shift', name: 'Shovel of the Night Shift', slot: 'mainHand', rarity: 'rare', level: 26, classes: W, visual: 'union_approved_pickaxe',
+    description: 'Clocked in 1347. Never clocked out.', weapon: { min: 50, max: 69 }, attributes: { str: 3 },
+    passive: { name: 'Overtime', text: 'A Heavy Swing that finishes an enemy (or breaks a pile) restores 5% of your max HP.', ability: { ability: 'heavy_swing', killHeal: 0.05 } },
+  },
+  {
+    id: 'recruiters_letter_opener', name: "Recruiter's Letter Opener", slot: 'mainHand', rarity: 'rare', level: 26, classes: R, visual: 'dagger_of_plausible_deniability',
+    description: 'Opens letters. And people.', weapon: { min: 33, max: 44 }, stats: { critDamage: 0.15 }, attributes: { dex: 3 },
+    passive: { name: 'Terms and Conditions', text: 'Twin Strike deals 40% more to targets below 35% HP.', ability: { ability: 'twin_strike', bonusVs: { multiplier: 1.4, belowHp: 0.35 } } },
+  },
+  {
+    id: 'wand_of_necromantic_paperwork', name: 'Wand of Necromantic Paperwork', slot: 'mainHand', rarity: 'rare', level: 26, classes: Z, visual: 'unlit_dynamite_wand',
+    description: 'Every spell is filed in triplicate.', weapon: { min: 48, max: 65 }, attributes: { int: 3 },
+    passive: { name: 'Carbon Copy', text: 'Arc Spark hits one more target.', ability: { ability: 'arc_spark', pierce: 1 } },
+  },
+  {
+    id: 'long_service_bow', name: 'Long-Service Bow', slot: 'mainHand', rarity: 'rare', level: 27, classes: G, visual: 'poachers_longbow',
+    description: 'Awarded for six centuries of missing on purpose.', weapon: { min: 46, max: 63 }, attributes: { dex: 3 },
+    passive: { name: 'Opening Shot', text: 'Piercing Shot deals 50% more to enemies at full health.', ability: { ability: 'piercing_shot', bonusVs: { multiplier: 1.5, fullHp: true } } },
+  },
+  {
+    id: 'undertakers_frock_coat', name: "Undertaker's Frock Coat", slot: 'chest', rarity: 'rare', level: 26, visual: 'coat_of_many_pockets',
+    description: 'Fits everyone, eventually.', stats: { armor: 51, hp: 69 }, attributes: { vit: 2 },
+    passive: { name: 'Measured for It', text: 'Regenerate 1% of your max HP every 2s.', fight: { regen: { percent: 0.01, everyMs: 2000 } } },
+  },
+  {
+    id: 'veil_of_the_wailing_tenant', name: 'Veil of the Wailing Tenant', slot: 'head', rarity: 'rare', level: 27, visual: 'green_hood',
+    description: 'Keeps out the wailing. Mostly yours.', stats: { armor: 29, hp: 70 }, attributes: { int: 3 },
+    passive: { name: 'Muffled', text: 'Curses on you last half as long.', fight: { curseDuration: 0.5 } },
+  },
+  {
+    id: 'ravenous_fang_ring', name: 'Ravenous Fang Ring', slot: 'ring', rarity: 'rare', level: 27,
+    description: 'It bit the last owner. Affectionately.', stats: { hp: 42, critChance: 0.06 }, attributes: { str: 4 },
+    passive: { name: 'Still Hungry', text: 'Heal for 4% of the damage you deal.', fight: { lifesteal: 0.04 } },
+  },
+  {
+    id: 'pouch_of_grave_salt', name: 'Pouch of Grave Salt', slot: 'amulet', rarity: 'rare', level: 25,
+    description: 'Sprinkle liberally. Apologise later.', stats: { critChance: 0.1, hp: 58 }, attributes: { luk: 2 },
+    passive: { name: 'Hallowed', text: 'Your hits make enemies heal 50% less for 3s, and an enemy that falls Hallowed stays down.', fight: { hallowed: { percent: 0.5, durationMs: 3000 } } },
+  },
+  {
+    id: 'morts_muddy_gauntlets', name: "Mort's Muddy Gauntlets", slot: 'hands', rarity: 'rare', level: 25,
+    description: 'Six hundred years of digging, and not one blister.', stats: { armor: 25, hp: 67 }, attributes: { str: 3 },
+  },
+  // Sir Restin's own
+  {
+    id: 'pensioners_pocket_watch', name: "The Pensioner's Pocket Watch", slot: 'amulet', rarity: 'rare', level: 27, tag: 'boss',
+    description: "It stopped in 1347. It's still right twice a day.", stats: { hp: 66, critChance: 0.1 }, attributes: { luk: 2 },
+    passive: { name: 'Borrowed Time', text: 'Abilities recharge 6% faster.', percents: { cooldownPct: 0.06 } },
+  },
+  {
+    id: 'spurs_of_the_final_joust', name: 'Spurs of the Final Joust', slot: 'feet', rarity: 'rare', level: 28, tag: 'boss', visual: 'steel_toe_boots',
+    description: 'They still jingle. Ominously.', stats: { armor: 26, hp: 72 }, attributes: { dex: 2 },
+    passive: { name: 'Last Charge', text: 'Your first damaging ability in each fight hits 25% harder.', fight: { firstAbilityDamage: 1.25 } },
+  },
+  {
+    id: 'sir_restins_visor', name: "Sir Restin's Visor", slot: 'head', rarity: 'epic', level: 28, tag: 'boss', visual: 'helm_of_the_unpaid_hedge_knight',
+    description: 'It squeaks. He never oiled it. He never had to.', stats: { armor: 38, hp: 72 }, attributes: { vit: 2 },
+    passive: { name: 'Rattled, Not Shaken', text: 'Stuns on you last 30% shorter.', fight: { stunResist: 0.3 } },
+  },
+  {
+    id: 'breastplate_of_past_glory', name: 'Breastplate of Past Glory', slot: 'chest', rarity: 'epic', level: 29, tag: 'boss', visual: 'tin_can_cuirass',
+    description: 'Polished for six centuries. Dented in one afternoon.', stats: { armor: 82, hp: 73 }, attributes: { str: 3, vit: 3 },
+    passive: { name: 'Glory Days', text: '+15% damage while below 50% HP.', fight: { lowHpDamage: { belowHp: 0.5, multiplier: 1.15 } } },
+  },
+  {
+    id: 'the_clerical_error', name: 'The Clerical Error', slot: 'ring', rarity: 'legendary', level: 29, tag: 'boss',
+    description: 'According to the records, you died in 1347. Nobody has processed it.', flavor: 'Please do not bring it to their attention.',
+    stats: { hp: 56, critChance: 0.07 }, attributes: { str: 2, dex: 2, int: 2, vit: 3 },
+    passive: { name: 'Not Processed', text: 'Once per dungeon run, fatal damage downs you instead: you get back up 2s later at 25% HP.', fight: { cheatDeath: { hpPercent: 0.25, delayMs: 2000 } } },
   },
 ];
 

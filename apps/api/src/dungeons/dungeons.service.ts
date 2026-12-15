@@ -7,6 +7,7 @@ import {
   DUNGEON_ROADMAP,
   DUNGEON_RUN,
   buffRef,
+  CHEAT_DEATH_SPENT,
   keepsRef,
   legendaryChance,
   buffSummary,
@@ -184,6 +185,8 @@ export class DungeonsService {
       encounterSetup(dungeonEncounter(def, roomId, run.intro, run.foeLevels, runFlags(def, run.buffs)), snap.spec, battle.seed, { autoAbilities: input.autoAbilities !== false, actions }),
     );
     const won = replay.outcome === 'victory';
+    // The hero cheated death in this fight: the charge is gone for the rest of the run, won or lost.
+    const cheated = replay.events.some((e) => e.type === 'DOWNED' && e.targetId === 'hero');
 
     return this.prisma.$transaction(async (tx) => {
       const claimed = await tx.battle.updateMany({ where: { id: battle.id, status: 'started' }, data: { status: won ? 'won' : 'lost', finishedAt: new Date() } });
@@ -193,6 +196,9 @@ export class DungeonsService {
       }
       await this.lock(tx, hero.id);
       const levelBefore = (await tx.character.findUniqueOrThrow({ where: { id: hero.id } })).level;
+      if (cheated && !run.buffs.includes(CHEAT_DEATH_SPENT)) {
+        await tx.dungeonRun.update({ where: { id: run.id }, data: { buffs: { push: CHEAT_DEATH_SPENT } } });
+      }
 
       let partial: Omit<DungeonRoomResultDto, 'levelBefore' | 'levelAfter' | 'dungeons'>;
       if (won) {
@@ -347,6 +353,7 @@ export class DungeonsService {
       abilities: hero.abilities,
       passive: hero.passive,
       temporary: buffTemporary(runBuffs(def, run.buffs)),
+      cheatDeathSpent: run.buffs.includes(CHEAT_DEATH_SPENT),
     });
     return { spec: stats.spec, cls, goldBonus: stats.combat.goldBonus, xpBonus: stats.combat.xpBonus, attributes: stats.attributes.total };
   }

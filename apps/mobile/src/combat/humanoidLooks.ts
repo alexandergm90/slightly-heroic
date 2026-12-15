@@ -25,6 +25,21 @@ export interface HumanoidDef {
 }
 
 export const HUMANOIDS: Record<string, HumanoidDef> = {
+  // The Crypt's room-4 cameo: black robes, a clipboard, an excellent opportunity for you.
+  necromancers_recruiter: {
+    race: 'human',
+    gender: 'male',
+    body: 'slim',
+    look: { hair: 'blunt_bob', hairColour: 'black', beard: null, brow: 'arched', skinTone: 0 },
+    loadout: { head: null, chest: 'apprentice_robe', legs: 'robe_hem', mainHand: null, offHand: 'foremans_clipboard' },
+    barks: {
+      ouch: ['That is not in your job description!', 'HR will hear about this!'],
+      death: ['I was... about to offer you a role...'],
+      win: ["We'll keep your CV on file."],
+      charging: ["Now, about your career after death...", 'Sign here. Any limb will do.'],
+      stunned: ['Rude. Unprofessional.'],
+    },
+  },
   bandit_cutpurse: {
     race: 'human',
     gender: 'male',

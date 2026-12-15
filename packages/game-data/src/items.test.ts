@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AWAITING_WORN_ART, DRAWN_SLOTS, ITEMS, WORN_ART, WORN_STAND_INS, type ItemDef } from './items.js';
+import { AWAITING_WORN_ART, DRAWN_SLOTS, ITEMS, ITEM_EFFECTS, WORN_ART, WORN_STAND_INS, type ItemDef } from './items.js';
 import { GEAR_CAPS, gearPercents, heroStats } from './stats.js';
 
 const items = Object.values(ITEMS);
@@ -59,5 +59,28 @@ describe('economy caps and fight effects', () => {
       delete (ITEMS as Record<string, ItemDef>)[coat.id];
       delete (ITEMS as Record<string, ItemDef>)[ring.id];
     }
+  });
+});
+
+describe('item-effect registry', () => {
+  /** The registry keys an item uses. */
+  const effectsOf = (item: ItemDef): string[] => {
+    const p = item.passive;
+    if (!p) return [];
+    return [
+      ...Object.keys(p.fight ?? {}),
+      ...Object.keys(p.ability ?? {}).filter((k) => k !== 'ability').map((k) => `ability.${k}`),
+      ...Object.keys(p.percents ?? {}).map((k) => `percents.${k}`),
+    ];
+  };
+
+  it('lists every effect an item uses', () => {
+    const missing = Object.values(ITEMS).flatMap((item) => effectsOf(item).filter((k) => !(k in ITEM_EFFECTS)).map((k) => `${item.id}: ${k}`));
+    expect(missing).toEqual([]);
+  });
+
+  it('every effect in it is used by some item', () => {
+    const used = new Set(Object.values(ITEMS).flatMap(effectsOf));
+    expect(Object.keys(ITEM_EFFECTS).filter((k) => !used.has(k))).toEqual([]);
   });
 });

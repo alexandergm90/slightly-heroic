@@ -126,6 +126,10 @@ export interface PuppetRig {
   reach?: number;
   /** Its own lines, in place of the generic enemy barks. */
   barks?: Barks;
+  /** Hovers and bobs instead of standing, with no ground shadow (ghosts, a flying skull). */
+  flying?: boolean;
+  /** Parts that come off in a split and stay off if destroyed, by the piece's summon id (Sir Restin). */
+  pieces?: Record<string, ('head' | 'armFront' | 'mainHand' | 'offHand')[]>;
 }
 
 /** What an enemy says: when hurt, beaten, low, winning, charging a special, and stunned mid-charge. */
@@ -140,6 +144,9 @@ export interface Barks {
   dodge?: string[];
   blind?: string[];
   chicken?: string[];
+  /** Getting back up (a skeleton reassembling), and falling to pieces. */
+  rise?: string[];
+  split?: string[];
 }
 
 const withBarks = (barks: Barks, rig: PuppetRig): PuppetRig => ({ ...rig, barks });

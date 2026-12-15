@@ -33,6 +33,12 @@ export function heroPower(c: Omit<CombatantSpec, 'id' | 'team'>): number {
   return dps * ehp;
 }
 
+/**
+ * Items the clear-chance targets must hold without (crypt-spec §10): the answers that skip a
+ * dungeon's main threat outright, so a hero who has them is ahead of the curve by design.
+ */
+export const UNMEASURED = new Set(['pouch_of_grave_salt', 'the_clerical_error']);
+
 const gearCache = new Map<string, Partial<Record<EquipSlot, string>>>();
 
 /**
@@ -49,6 +55,7 @@ export function profileGear(cls: HeroClass, level: number, profile: GearProfile,
   const maxRank = profile === 'poor' || profile === 'average' ? 1 : 3;
   const upTo = profile === 'poor' ? level - 3 : level;
   const allowed = Object.values(ITEMS).filter((it) => {
+    if (UNMEASURED.has(it.id)) return false;
     if (it.level > upTo || RARITY_INFO[it.rarity].rank > maxRank || legendaries.has(it.id)) return false;
     if (it.classes && !it.classes.includes(cls)) return false;
     // This dungeon's boss gear: not yet (you haven't beaten him).

@@ -114,12 +114,15 @@ test('back-mounted off-hands leave the fist free and clear when swapped or unequ
 test('every enemy, and everything an enemy summons, has a rig to draw it with', async () => {
   const { RIGS } = await import('../src/combat/rigs.ts');
   const { HUMANOIDS } = await import('../src/combat/humanoidLooks.ts');
+  const { UNDEAD_RIGS } = await import('../src/combat/undeadRigs.ts');
   const { ENEMIES } = await import('@slightly-heroic/game-data');
-  const hasEnemyRig = (k) => !!RIGS[k] || !!HUMANOIDS[k];
+  const hasEnemyRig = (k) => !!RIGS[k] || !!HUMANOIDS[k] || !!UNDEAD_RIGS[k];
   const missing = [];
   for (const [key, t] of Object.entries(ENEMIES)) {
     if (!hasEnemyRig(t.rig)) missing.push(`${key} → ${t.rig}`);
     for (const s of t.specials ?? (t.special ? [t.special] : [])) if (s.summon && !hasEnemyRig(s.summon.rig)) missing.push(`${key}.${s.id} → ${s.summon.rig}`);
+    // A split's pieces are drawn as adds too.
+    for (const p of t.splitPhase?.pieces ?? []) if (!hasEnemyRig(p.rig)) missing.push(`${key}.splitPhase → ${p.rig}`);
   }
   assert.deepEqual(missing, []);
 });

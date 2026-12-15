@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { simulateBattle } from '@slightly-heroic/combat';
+import { profileGear } from './balance.js';
 import {
   DUNGEON_BY_KEY,
   DUNGEON_KEYS,
@@ -99,8 +100,8 @@ describe('the roadmap', () => {
     }
   });
 
-  it('the Mine and the Forest are playable', () => {
-    expect(DUNGEON_ROADMAP.filter(isDungeonPlayable).map((d) => d.key)).toEqual(['abandoned_mine', 'darkwood_forest']);
+  it('the Mine, the Forest and the Crypt are playable', () => {
+    expect(DUNGEON_ROADMAP.filter(isDungeonPlayable).map((d) => d.key)).toEqual(['abandoned_mine', 'darkwood_forest', 'forgotten_crypt']);
   });
 });
 
@@ -156,6 +157,56 @@ describe('the Darkwood Forest', () => {
     const gerald = dungeonRoom(FOREST, 'forest_outlet')!;
     expect(eventResult(gerald, { moment: 'pitch', choice: 'haggle', success: false })?.next).toBe('hurt');
     expect(eventResult(gerald, { moment: 'pitch', choice: 'haggle', success: true })?.next).toBe('bargain');
+  });
+});
+
+describe('the Forgotten Crypt', () => {
+  const CRYPT = DUNGEON_BY_KEY.forgotten_crypt!;
+  const classCount = (cls: 'warrior' | 'rogue' | 'wizard' | 'ranger') =>
+    dungeonCollection(CRYPT).filter((id) => !ITEMS[id]!.classes || ITEMS[id]!.classes!.includes(cls)).length;
+
+  it('has thirty items at levels 21–29: Warrior 21, the others 20 (crypt-spec §6)', () => {
+    expect(dungeonCollection(CRYPT)).toHaveLength(30);
+    expect([classCount('warrior'), classCount('rogue'), classCount('wizard'), classCount('ranger')]).toEqual([21, 20, 20, 20]);
+    for (const id of dungeonCollection(CRYPT)) {
+      expect(ITEMS[id]!.level, id).toBeGreaterThanOrEqual(21);
+      expect(ITEMS[id]!.level, id).toBeLessThanOrEqual(29);
+    }
+  });
+
+  it('a common, an uncommon and a rare weapon for every class', () => {
+    for (const cls of ['warrior', 'rogue', 'wizard', 'ranger'] as const) {
+      for (const rarity of ['common', 'uncommon', 'rare'] as const) {
+        const weapon = dungeonCollection(CRYPT).some((id) => ITEMS[id]!.slot === 'mainHand' && ITEMS[id]!.rarity === rarity && ITEMS[id]!.classes?.includes(cls));
+        expect(weapon, `${cls} ${rarity}`).toBe(true);
+      }
+    }
+  });
+
+  it('the Pouch of Grave Salt drops from the Pensioner, in several rooms, and in Lost Property', () => {
+    const where = lootSources(CRYPT, 'pouch_of_grave_salt').map((s) => s.label);
+    expect(where).toContain('Lost Property (Deceased)');
+    expect(where.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('the blessed grave cancels Not Dead Yet, and only that', () => {
+    const grave = dungeonRoom(CRYPT, 'unblessed_grave')!;
+    expect(eventResult(grave, { moment: 'grave', choice: 'bless', success: true })?.flag).toBe('blessed_grave');
+    const hero = heroStats({ cls: 'wizard', level: 32, equipped: profileGear('wizard', 32, 'average', CRYPT) }).spec;
+    const run = (flags: string[]) => simulateBattle(encounterSetup(dungeonEncounter(CRYPT, 'family_vault', false, 0, flags), hero, 11, { autoAbilities: true })).events;
+    const plain = run([]);
+    const blessed = run(['blessed_grave']);
+    expect(blessed.some((e) => e.type === 'FIZZLED' && e.specialId === 'reassemble')).toBe(true);
+    expect(blessed.some((e) => e.type === 'DOWNED' && e.targetId === 'sir_restin')).toBe(false);
+    expect(plain.some((e) => e.type === 'FIZZLED')).toBe(false);
+  });
+
+  it('Sir Restin falls to pieces at half health, and the pieces grow with the room', () => {
+    const hero = heroStats({ cls: 'warrior', level: 30, equipped: profileGear('warrior', 30, 'average', CRYPT) }).spec;
+    const setup = encounterSetup(dungeonEncounter(CRYPT, 'family_vault'), hero, 3, { autoAbilities: true });
+    const restin = setup.combatants.find((c) => c.id === 'sir_restin')!;
+    expect(restin.splitPhase!.pieces[0]!.maxHp).toBeGreaterThan(70);
+    expect(simulateBattle(setup).events.some((e) => e.type === 'SPLIT')).toBe(true);
   });
 });
 

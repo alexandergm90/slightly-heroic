@@ -337,15 +337,18 @@ export function Puppet({ rig, anim, clock, facing, sceneScale, size = 1, statusF
   const hipY = place?.hipY ?? rig.torso.pivot.y;
   const s = rig.scale * sceneScale * size;
 
+  const flying = !!rig.flying;
   const world = useDerivedValue(() => {
     const tremble = anim.charge.value * Math.sin(clock.value / 22) * 1.6;
     const shove = anim.nudge.value - anim.hit.value * 14 - anim.dodge.value * 34;
+    // Flyers hover off the floor with a slow bob, and drop to it when they fall.
+    const hover = flying ? (16 + Math.sin(clock.value / 380 + phase) * 6) * (1 - anim.dead.value) : 0;
     return [
       { translateX: anim.posX.value + facing * shove * sceneScale + tremble },
       {
         translateY:
           anim.posY.value -
-          (anim.hop.value + anim.dodge.value * 10 + Math.abs(Math.sin(clock.value / 105)) * 13 * anim.tantrum.value) * sceneScale,
+          (hover + anim.hop.value + anim.dodge.value * 10 + Math.abs(Math.sin(clock.value / 105)) * 13 * anim.tantrum.value) * sceneScale,
       },
       { scaleX: facing * s },
       { scaleY: s },

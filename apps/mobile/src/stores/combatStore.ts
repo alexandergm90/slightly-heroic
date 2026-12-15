@@ -58,6 +58,12 @@ export interface FighterState {
   summon?: boolean;
   /** Gone: a summon whose time ran out. */
   gone?: boolean;
+  /** A bone pile (or a hero cheating death): gets up at `until` unless `taken` reaches `durability` (0: can't be broken). */
+  downed?: { from: number; until: number; durability: number; taken: number };
+  /** Fallen to pieces until `until`: not on the field. */
+  split?: { from: number; until: number };
+  /** Pieces it came back without (summon ids, e.g. restin_skull). */
+  missing?: string[];
 }
 
 export interface AbilityState {
@@ -199,6 +205,8 @@ const STATUS_LABEL: Record<StatusId, string> = {
   focused: 'FOCUSED',
   lifesteal: 'LIFESTEAL',
   grudge: 'GRUDGE',
+  cursed: 'CURSED',
+  hallowed: 'HALLOWED',
 };
 const DOT_VERB: Record<string, string> = { burn: 'burns', bleed: 'bleeds', poison: 'suffers from poison' };
 /** Give each new number the lowest lane its target isn't using yet. */
@@ -310,7 +318,18 @@ function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | 
       };
     case 'FIZZLED':
       return { text: `${name(e.sourceId)}: "${e.text}"`, tone: 'good' };
+    case 'DOWNED':
+      return e.durability > 0
+        ? { text: `${name(e.targetId)} collapses into a pile. It's twitching.`, tone: 'warn' }
+        : { text: `${name(e.targetId)} goes down… but not out.`, tone: 'warn' };
+    case 'REASSEMBLED':
+      if (e.byId) return { text: `${name(e.byId)} gets ${name(e.targetId)} back on its feet!`, tone: 'bad' };
+      if (e.missing?.length) return { text: `${name(e.targetId)} pulls himself together, minus ${e.missing.length} ${e.missing.length === 1 ? 'piece' : 'pieces'}.`, tone: 'warn' };
+      return { text: `${name(e.targetId)} gets back up.`, tone: e.targetId === 'hero' ? 'good' : 'bad' };
+    case 'SPLIT':
+      return { text: `${name(e.targetId)} falls to pieces. The pieces keep fighting!`, tone: 'warn' };
     case 'STATUS_ENDED':
+      if (e.reason === 'lifted') return { text: `The ${STATUS_NAME[e.status] ?? e.status} on ${name(e.targetId)} lifts.`, tone: e.targetId === 'hero' ? 'good' : 'bad' };
       return e.reason === 'dispelled' ? { text: `${name(e.targetId)} loses ${STATUS_NAME[e.status] ?? e.status}.`, tone: e.targetId === 'hero' ? 'bad' : 'good' } : null;
     case 'STATUS_APPLIED': {
       const what: Record<string, string> = {
@@ -329,6 +348,8 @@ function describe(e: CombatEvent, s: CombatState): Omit<LogEntry, 'id' | 't'> | 
         focused: `gets +${e.amount ?? 0}% critical chance`,
         lifesteal: `heals for ${e.amount ?? 0}% of damage dealt`,
         grudge: 'is holding a grudge',
+        cursed: `is cursed: ${e.amount ?? 0}% less healing`,
+        hallowed: 'is hallowed: it stays down',
       };
       const good = BUFF_STATUSES.includes(e.status) ? e.targetId === 'hero' : e.targetId !== 'hero';
       return { text: `${name(e.targetId)} ${what[e.status]}.`, tone: good ? 'good' : 'bad' };
@@ -509,6 +530,7 @@ const STATUS_NAME: Partial<Record<StatusId, string>> = {
   focused: 'their focus',
   lifesteal: 'their lifesteal',
   grudge: 'their grudge',
+  cursed: 'curse',
 };
 
 function applyState(e: CombatEvent) {
@@ -530,6 +552,13 @@ function applyState(e: CombatEvent) {
             if (e.damage > 0 || (!e.absorbed && e.kind === 'basic')) out.push(floater(e.targetId, `-${e.damage}${e.critical ? '!' : ''}`, kind));
           }
           if (e.absorbed) out.push(floater(e.targetId, `(${e.absorbed})`, 'status'));
+          const pile = s.fighters[e.targetId]?.downed;
+          if (pile && e.pileLeft !== undefined) {
+            return {
+              fighters: { ...s.fighters, [e.targetId]: { ...s.fighters[e.targetId]!, downed: { ...pile, taken: pile.durability - e.pileLeft } } },
+              floaters: addFloaters(s.floaters, out),
+            };
+          }
           // A many-hit special names each hit ("Road tax", "Processing fee"…).
           if (e.label) out.push(floater(e.targetId, e.label, 'info'));
           const casts = { ...s.casts };
@@ -565,7 +594,10 @@ function applyState(e: CombatEvent) {
         case 'DEATH': {
           const casts = { ...s.casts };
           delete casts[e.targetId];
-          return { casts, stunned: { ...s.stunned, [e.targetId]: false }, statuses: { ...s.statuses, [e.targetId]: {} } };
+          // A broken pile is no longer downed.
+          const f = s.fighters[e.targetId];
+          const fighters = f?.downed ? { ...s.fighters, [e.targetId]: { ...f, downed: undefined } } : s.fighters;
+          return { casts, fighters, stunned: { ...s.stunned, [e.targetId]: false }, statuses: { ...s.statuses, [e.targetId]: {} } };
         }
         case 'STATUS_APPLIED': {
           const label = STATUS_LABEL[e.status];
@@ -608,6 +640,36 @@ function applyState(e: CombatEvent) {
           };
         case 'DESPAWNED':
           return { fighters: { ...s.fighters, [e.targetId]: { ...s.fighters[e.targetId]!, gone: true } } };
+        case 'DOWNED': {
+          const casts = { ...s.casts };
+          delete casts[e.targetId];
+          const f = s.fighters[e.targetId]!;
+          return {
+            casts,
+            stunned: { ...s.stunned, [e.targetId]: false },
+            fighters: { ...s.fighters, [e.targetId]: { ...f, hp: 0, downed: { from: e.timestamp, until: e.until, durability: e.durability, taken: 0 } } },
+            floaters: addFloaters(s.floaters, [floater(e.targetId, e.durability > 0 ? 'REASSEMBLING…' : 'NOT YET…', 'warn')]),
+          };
+        }
+        case 'REASSEMBLED': {
+          const f = s.fighters[e.targetId]!;
+          const { downed: _d, split: _s, ...rest } = f;
+          return {
+            statuses: { ...s.statuses, [e.targetId]: {} },
+            fighters: { ...s.fighters, [e.targetId]: { ...rest, hp: e.hp, ...(e.missing ? { missing: e.missing } : {}) } },
+            floaters: addFloaters(s.floaters, [floater(e.targetId, e.byId ? 'REHIRED' : 'BACK UP', 'warn')]),
+          };
+        }
+        case 'SPLIT': {
+          const casts = { ...s.casts };
+          delete casts[e.targetId];
+          return {
+            casts,
+            stunned: { ...s.stunned, [e.targetId]: false },
+            statuses: { ...s.statuses, [e.targetId]: {} },
+            fighters: { ...s.fighters, [e.targetId]: { ...s.fighters[e.targetId]!, split: { from: e.timestamp, until: e.until } } },
+          };
+        }
         default:
           return {};
       }

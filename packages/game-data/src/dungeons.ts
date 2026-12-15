@@ -2,7 +2,7 @@ import { createRng } from '@slightly-heroic/combat';
 import type { EnemyKey, HeroClass } from './combatants.js';
 import type { Attributes, StatBonuses } from './items.js';
 import { momentChoices, type SceneBuff, type SceneChoice, type SceneEnd, type SceneFind, type SceneLogEntry, type SceneMoment, type SceneResult, type SceneScript } from './scenes.js';
-import { canUse, FOREST_POOLS, MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type FoeStrength, type LootDrop, type LootRoll } from './rewards.js';
+import { canUse, CRYPT_POOLS, FOREST_POOLS, MINE_POOLS, rollLoot, type Encounter, type EncounterEnemy, type EnemyTweak, type FoeStrength, type LootDrop, type LootRoll } from './rewards.js';
 import { goldPerFatigue, xpPerFatigue } from './tavern.js';
 
 /**
@@ -887,6 +887,348 @@ const DARKWOOD_FOREST: DungeonDef = {
   loot: FOREST_LOOT,
 };
 
+const C = CRYPT_POOLS;
+const CRYPT_LOOT: DungeonLoot = {
+  rooms: {
+    normal: [{ chance: 0.25, pool: C.common }, { chance: 0.08, pool: C.uncommon }, { chance: 0.04, pool: C.rares, strict: true }],
+    random: [{ chance: 0.3, pool: C.common }, { chance: 0.1, pool: C.uncommon }, { chance: 0.05, pool: C.rares, strict: true }],
+    elite: [{ chance: 0.3, pool: C.common }, { chance: 0.2, pool: C.uncommon }, { chance: 0.08, pool: C.rares, strict: true }],
+    miniboss: [{ chance: 0.6, pool: C.uncommon }, { chance: 0.15, pool: C.rares, strict: true }],
+    event: [{ chance: 0.6, pool: [...C.common, ...C.uncommon] }, { chance: 0.12, pool: C.rares, strict: true }],
+    boss: [{ chance: 0.5, pool: C.uncommon }, { chance: 0.15, pool: C.rares, strict: true }, { chance: 0.15, pool: C.restin }],
+  },
+  chest: [{ chance: 1, pool: C.restin }, { chance: 0.25, pool: C.rares, strict: true }],
+  legendary: 'the_clerical_error',
+  sources: {
+    gravediggers_spade: ['enemy:shambling_zombie'],
+    rusty_scalpel: ['room:recruitment_drive'],
+    candelabra_of_mourning: ['enemy:haunting_ghost'],
+    funeral_bow: ['enemy:skeleton_archer'],
+    shroud_hood: ['enemy:haunting_ghost'],
+    pensioners_slippers: ['enemy:skeleton_pensioner'],
+    bone_club_of_seniority: ['enemy:long_service_skeleton'],
+    coffin_nail_dagger: ['enemy:skeleton_pensioner'],
+    staff_of_final_notice: ['enemy:necromancers_recruiter'],
+    ribcage_longbow: ['enemy:skeleton_archer'],
+    coffin_lid: ['room:bone_idle'],
+    zombie_hide_jerkin: ['enemy:shambling_zombie'],
+    mourners_gloves: ['room:draughty_corridor'],
+    ring_of_eternal_rest: ['room:retirement_party'],
+    epitaph_amulet: ['room:unblessed_grave'],
+    grave_dirt_boots: ['room:fresh_plot'],
+    shovel_of_the_night_shift: ['enemy:mort'],
+    recruiters_letter_opener: ['enemy:necromancers_recruiter'],
+    wand_of_necromantic_paperwork: ['room:employment_agency'],
+    long_service_bow: ['room:firing_line'],
+    undertakers_frock_coat: ['enemy:mort'],
+    veil_of_the_wailing_tenant: ['enemy:wailing_tenant'],
+    ravenous_fang_ring: ['enemy:ravenous_temp'],
+    // The counter item: the Pensioner is in four of the ten rooms (crypt-spec §6).
+    pouch_of_grave_salt: ['enemy:skeleton_pensioner', 'room:lost_property'],
+    morts_muddy_gauntlets: ['enemy:mort'],
+  },
+};
+
+/** Room 8 of the Crypt: one of these per run (docs/crypt-spec.md §5). Every check has an explicit failure. */
+const CRYPT_EVENTS: DungeonRoom[] = [
+  {
+    id: 'unblessed_grave',
+    kind: 'event',
+    name: 'The Unblessed Grave',
+    description: 'A grave with a fresh sign: SIR R. PIECES. DO NOT RESURRECT (AGAIN).',
+    enemies: [en('skeleton_pensioner', 'neighbour_1', undefined, 'A Neighbour'), en('skeleton_pensioner', 'neighbour_2', undefined, 'Another Neighbour')],
+    event: {
+      script: {
+        start: 'grave',
+        weapon: false,
+        moments: {
+          grave: {
+            id: 'grave',
+            speaker: 'narrator',
+            text: 'A grave, freshly re-dug from the inside. The sign reads SIR R. PIECES. DO NOT RESURRECT (AGAIN). Someone has underlined AGAIN twice.',
+            choices: [
+              {
+                id: 'bless',
+                label: 'Bless the grave',
+                check: { stat: 'int', difficulty: 'normal' },
+                success: { text: 'You say the words. The soil settles, the way a sigh settles. Somewhere below, armour stops rattling.', flag: 'blessed_grave', end: peace(1) },
+                failure: { text: 'You bless the wrong grave. Someone nearby sleeps very well.', end: peace(0.8) },
+              },
+              { id: 'flowers', label: 'Leave flowers', price: 0.2, success: { text: 'You leave a small bunch by the sign. It feels like the right thing to do.', buff: buff('Respectful', { vit: 3 }, { hp: 30 }), end: peace(1) } },
+              {
+                id: 'dig',
+                label: 'Dig it up',
+                check: { stat: 'str', difficulty: 'hard' },
+                success: { text: 'Nobody home, but a lot of grave goods he clearly meant to come back for.', find: { gear: 0.7 }, end: peace(0.8) },
+                failure: { text: 'The neighbours object. Loudly. With their arms.', end: fight(0) },
+              },
+              { id: 'walk', label: 'Walk on', success: { text: 'Not your grave, not your business.', end: peace(1) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'employment_agency',
+    kind: 'event',
+    name: "The Necromancer's Employment Agency",
+    description: 'A desk, a queue of skeletons, and a form whose first question is "Cause of death".',
+    enemies: [en('necromancers_recruiter', 'manager', undefined, 'The Manager'), en('skeleton_pensioner', 'applicant', undefined, 'An Applicant')],
+    event: {
+      speaker: 'necromancers_recruiter',
+      script: {
+        start: 'desk',
+        moments: {
+          desk: {
+            id: 'desk',
+            speaker: 'foe',
+            text: '"Next! Oh, a living one. How refreshing. Fill this in, would you? Skip question one if it doesn\'t apply. Yet."',
+            choices: [
+              {
+                id: 'form',
+                label: 'Fill in the form',
+                check: { stat: 'luk', difficulty: 'normal' },
+                success: { text: 'You tick every box he likes. He stamps it GAINFULLY UNDEAD and shakes your hand. His is cold.', buff: buff('Gainfully Undead', { str: 4 }, { critChance: 0.05 }), end: peace(1) },
+                failure: { text: "You've been hired. You've also been let go.", end: peace(0.6) },
+              },
+              {
+                id: 'small_print',
+                label: 'Read the small print',
+                check: { stat: 'int', difficulty: 'hard' },
+                success: { text: 'Page nine: unclaimed pensions, payable to "whoever asks". You ask.', find: { gold: 0.5 }, end: peace(1) },
+                failure: { text: "You read it all. You've signed something. You're not sure what.", end: peace(0.5) },
+              },
+              { id: 'manager', label: 'Complain to the manager', success: { text: '"I AM the manager." He calls security. Security is dead, and keen.', end: fight(0) } },
+              { id: 'leave', label: 'Leave', success: { text: '"We\'ll keep your details on file," he calls. "Forever."', end: peace(1) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'ghost_lease',
+    kind: 'event',
+    name: "The Ghost Whose Lease Hasn't Run Out",
+    description: 'A ghost with a rental agreement, haunting a room "until the end of the lease or the end of time, whichever is later".',
+    enemies: [en('haunting_ghost', 'tenant', undefined, 'The Tenant'), en('haunting_ghost', 'friend', undefined, "The Tenant's Friend")],
+    event: {
+      speaker: 'haunting_ghost',
+      script: {
+        start: 'lease',
+        moments: {
+          lease: {
+            id: 'lease',
+            speaker: 'foe',
+            text: '"Ooooo. OOOOO. Sorry, habit. I\'d love to move on, but the lease says I haunt this room until it runs out. It doesn\'t run out."',
+            choices: [
+              {
+                id: 'contract',
+                label: 'Read the contract',
+                check: { stat: 'int', difficulty: 'normal' },
+                success: { text: 'Clause 4b: "or until the tenant is told they may leave". You tell it. It weeps with joy and fades out, lighter.', buff: buff('Unburdened', { luk: 4 }, { dodge: 0.05 }), end: peace(1) },
+                failure: { text: "You're now a co-signatory.", end: peace(0.6) },
+              },
+              { id: 'rent', label: "Pay a month's rent", price: 0.3, success: { text: 'It is delighted. "Your deposit is probably gone."', buff: buff('Good Tenant', undefined, { dodge: 0.05 }), end: peace(1) } },
+              {
+                id: 'boo',
+                label: 'Say "boo"',
+                check: { stat: 'luk', difficulty: 'hard' },
+                success: { text: 'It shrieks and flees through the wall, leaving its valuables behind.', find: { gear: 0.5 }, end: peace(1) },
+                failure: { text: "It's offended. So is its friend.", end: fight(0) },
+              },
+              { id: 'leave', label: 'Leave', success: { text: 'You back out. The door closes by itself, politely.', end: peace(1) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'retirement_party',
+    kind: 'event',
+    name: 'A Retirement Party',
+    description: 'A skeleton retiring after six hundred years: a cake, bunting, and a card nobody has signed.',
+    enemies: [en('skeleton_pensioner', 'retiree', undefined, 'The Retiree'), en('skeleton_pensioner', 'colleague', undefined, 'A Colleague')],
+    event: {
+      speaker: 'skeleton_pensioner',
+      script: {
+        start: 'party',
+        weapon: false,
+        moments: {
+          party: {
+            id: 'party',
+            speaker: 'foe',
+            text: '"Six hundred years! And they got me a cake." It points at a cake. "Nobody\'s signed the card. Would you say a few words?"',
+            choices: [
+              {
+                id: 'speech',
+                label: 'Give a speech',
+                check: { stat: 'int', difficulty: 'easy' },
+                success: { text: 'You talk about dedication, loyalty and bones. There is rattling applause.', buff: buff('Well Liked', { int: 3 }, { critChance: 0.05 }), end: peace(1.2) },
+                failure: { text: 'A long silence, and some rattling.', end: peace(0.7) },
+              },
+              {
+                id: 'cake',
+                label: 'Eat the cake',
+                check: { stat: 'vit', difficulty: 'normal' },
+                success: { text: 'It is, somehow, delicious.', buff: buff('Party Food', undefined, { hp: 30, damage: 2 }), end: peace(1) },
+                failure: { text: 'The cake is also six hundred years old.', end: peace(0.5) },
+              },
+              { id: 'card', label: 'Sign the card', price: 0.1, success: { text: '"Enjoy your rest! You\'ve earned it (again)." It is very moved.', end: peace(1) } },
+              { id: 'crash', label: 'Crash the party', success: { text: 'You kick over the bunting. The party turns on you.', end: fight(0) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'gerald_burial_goods',
+    kind: 'event',
+    name: "Gerald's Previously Owned Burial Goods",
+    description: 'Honest Gerald, with a coffin on wheels and a sign reading LIGHTLY HAUNTED.',
+    enemies: [en('goblin', 'gerald', undefined, 'Honest Gerald'), en('skeleton_pensioner', 'previous_owner', undefined, 'The Previous Owner')],
+    event: {
+      speaker: 'goblin',
+      script: {
+        start: 'pitch',
+        moments: {
+          pitch: {
+            id: 'pitch',
+            speaker: 'foe',
+            text: '"You! Small underworld. Mystery urn? Previously owned. The previous owner won\'t be needing it. Probably."',
+            choices: [
+              { id: 'buy', label: 'Buy the mystery urn', price: 0.6, success: { text: 'There is genuinely good stuff in it, and some ash you pretend not to notice.', find: { gear: 0.6 }, end: peace(1) } },
+              {
+                id: 'haggle',
+                label: 'Haggle',
+                check: { stat: 'int', difficulty: 'normal' },
+                success: { text: 'You point out that the urn is, technically, stolen from a grave. He halves the price, very fast.', next: 'bargain' },
+                failure: { text: 'He gasps. "After the Mine? After the Forest?" The price goes up.', next: 'hurt' },
+              },
+              {
+                id: 'behind_you',
+                label: 'Mention the previous owners are right behind him',
+                success: { text: 'Gerald leaves very fast and forgets a box.', find: { gear: 0.4 }, end: peace(0.8) },
+              },
+              { id: 'browse', label: 'Browse and leave', success: { text: '"See you in the next one!" You know he means it.', end: peace(1) } },
+            ],
+          },
+          bargain: {
+            id: 'bargain',
+            speaker: 'foe',
+            text: '"Half price. HALF. In this economy. In this crypt."',
+            choices: [
+              { id: 'buy_cheap', label: 'Buy it at half price', price: 0.3, success: { text: 'He hands it over like a man saying goodbye to a friend.', find: { gear: 0.6 }, end: peace(1) } },
+              { id: 'leave', label: 'Decide you don\'t need it', success: { text: 'He watches you go with real, wounded dignity.', end: peace(1) } },
+            ],
+          },
+          hurt: {
+            id: 'hurt',
+            speaker: 'foe',
+            text: '"Now it\'s the friends-and-family price. That\'s higher. Because it hurts."',
+            choices: [
+              { id: 'buy_dear', label: 'Buy it anyway', price: 0.8, success: { text: 'He brightens at once. The urn is good. You feel had.', find: { gear: 0.6 }, end: peace(1) } },
+              { id: 'leave', label: 'Walk away', success: { text: '"Your loss!" he calls. "Emotionally AND spiritually!"', end: peace(1) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+  {
+    id: 'lost_property',
+    kind: 'event',
+    name: 'Lost Property (Deceased)',
+    description: 'Shelves of labelled boxes: LEFT FEMUR, UNCLAIMED. SKULL, VERY POLITE.',
+    enemies: [en('skeleton_pensioner', 'owner_1', undefined, 'The Owner'), en('skeleton_archer', 'owner_2', undefined, 'The Other Owner')],
+    event: {
+      script: {
+        start: 'shelves',
+        weapon: false,
+        moments: {
+          shelves: {
+            id: 'shelves',
+            speaker: 'narrator',
+            text: 'Shelves of boxes, labelled in a tidy hand. LEFT FEMUR, UNCLAIMED. SKULL, VERY POLITE. The skull says "good afternoon".',
+            choices: [
+              {
+                id: 'rummage',
+                label: 'Look for something useful',
+                check: { stat: 'luk', difficulty: 'normal' },
+                success: { text: 'A box marked MISC. holds things nobody will miss, because nobody is alive to.', find: { gear: 0.6 }, end: peace(0.8) },
+                failure: { text: 'The owners come to collect.', end: fight(0) },
+              },
+              {
+                id: 'skull',
+                label: 'Return the polite skull',
+                check: { stat: 'dex', difficulty: 'easy' },
+                success: { text: 'You find its body three shelves down. It thanks you at length, and very politely.', buff: buff('Good Samaritan', { dex: 3 }, { hp: 20 }), end: peace(1) },
+                failure: { text: 'Wrong shelf, and the skull bites.', end: peace(0.6) },
+              },
+              { id: 'past', label: 'Walk past', success: { text: '"Good afternoon," says the skull, as you go.', end: peace(1) } },
+            ],
+          },
+        },
+      },
+    },
+  },
+];
+
+const FORGOTTEN_CRYPT: DungeonDef = {
+  key: 'forgotten_crypt',
+  name: 'The Forgotten Crypt',
+  emoji: '🪦',
+  levels: [21, 30],
+  foeStrength: { hp: 1.25, damage: 1.75 },
+  blurb: 'Everyone here is resting in peace. Mostly in pieces.',
+  enemyFamily: 'Skeletons, zombies, ghosts',
+  bossName: 'Sir Restin Pieces',
+  verdicts: {
+    deadly: 'Sir Restin is still on duty. You would be off it.',
+    hard: 'The staff here have six hundred years of experience.',
+    fair: 'Finish what you start. Twice.',
+    easy: 'The skeletons have started clocking off early.',
+    trivial: 'They hold the door for you now.',
+  },
+  loading: 'Down into the Crypt…',
+  flags: {
+    // The Unblessed Grave: bless it, and Not Dead Yet fails.
+    blessed_grave: {
+      label: 'His grave has been blessed',
+      tweaks: [{ enemy: 'sir_restin', cancelReassemble: 'I… appear to be at rest. How DARE you.' }],
+    },
+  },
+  status: 'playable',
+  rooms: [
+    { id: 'staff_entrance', kind: 'normal', name: 'Staff Entrance', description: 'They clocked in six hundred years ago.', enemies: [en('skeleton_pensioner', 'pensioner_1'), en('skeleton_pensioner', 'pensioner_2')] },
+    [
+      { id: 'the_archive', kind: 'normal', name: 'The Archive', description: "Filed under 'Do Not Disturb'.", enemies: [en('skeleton_archer', 'archer_1'), en('skeleton_pensioner', 'pensioner_1')] },
+      { id: 'fresh_plot', kind: 'normal', name: 'A Fresh Plot', description: "The soil is moving. That's never good.", enemies: [en('shambling_zombie', 'zombie_1')] },
+    ],
+    { id: 'long_service_award', kind: 'elite', name: 'The Long-Service Award', description: 'Two hundred years at the same desk, and an archer to cover him.', enemies: [en('long_service_skeleton', 'long_service', 'elite'), en('skeleton_archer', 'archer_1')] },
+    [
+      { id: 'night_shift', kind: 'random', name: 'The Night Shift', description: 'Two zombies on overtime.', enemies: [en('shambling_zombie', 'zombie_1'), en('shambling_zombie', 'zombie_2')] },
+      { id: 'draughty_corridor', kind: 'random', name: 'The Draughty Corridor', description: "It isn't the wind.", enemies: [en('haunting_ghost', 'ghost_1'), en('haunting_ghost', 'ghost_2')] },
+      { id: 'bone_idle', kind: 'random', name: 'Bone Idle', description: 'Three pensioners on a very long break.', enemies: [en('skeleton_pensioner', 'pensioner_1'), en('skeleton_pensioner', 'pensioner_2'), en('skeleton_pensioner', 'pensioner_3')] },
+      { id: 'recruitment_drive', kind: 'random', name: 'The Recruitment Drive', description: 'A cheerful man with a clipboard, and his latest hire.', enemies: [en('necromancers_recruiter', 'recruiter'), en('skeleton_pensioner', 'pensioner_1')] },
+      { id: 'mixed_remains', kind: 'random', name: 'Mixed Remains', description: 'A ghost and a zombie, sharing a room against their wishes.', enemies: [en('haunting_ghost', 'ghost_1'), en('shambling_zombie', 'zombie_1')] },
+    ],
+    { id: 'grave_site', kind: 'miniboss', name: 'The Grave Site', description: "He'll dig you a hole. He's very good at it.", enemies: [en('mort', 'mort', 'miniboss')] },
+    [
+      { id: 'firing_line', kind: 'normal', name: 'The Firing Line', description: 'Two archers, and nowhere to stand.', enemies: [en('skeleton_archer', 'archer_1'), en('skeleton_archer', 'archer_2')] },
+      { id: 'waiting_room', kind: 'normal', name: 'The Waiting Room', description: 'Two ghosts and a pensioner. Nobody is being seen.', enemies: [en('haunting_ghost', 'ghost_1'), en('haunting_ghost', 'ghost_2'), en('skeleton_pensioner', 'pensioner_1')] },
+    ],
+    { id: 'rent_is_due', kind: 'elite', name: 'The Rent Is Due', description: 'The Wailing Tenant, and a ghost she sublets to.', enemies: [en('wailing_tenant', 'tenant', 'elite'), en('haunting_ghost', 'ghost_1')] },
+    CRYPT_EVENTS,
+    { id: 'staff_buffet', kind: 'elite', name: 'The Staff Buffet', description: 'The Ravenous Temp, and a zombie waiting for seconds.', enemies: [en('ravenous_temp', 'temp', 'elite'), en('shambling_zombie', 'zombie_1')] },
+    { id: 'family_vault', kind: 'boss', name: 'The Family Vault', description: 'Six hundred years dead. Still on duty.', enemies: [en('sir_restin', 'sir_restin')] },
+  ],
+  loot: CRYPT_LOOT,
+};
+
 const planned = (key: string, emoji: string, lo: number, name: string, enemyFamily: string, bossName: string, blurb: string): DungeonDef => ({
   key,
   name,
@@ -902,7 +1244,7 @@ const planned = (key: string, emoji: string, lo: number, name: string, enemyFami
 export const DUNGEON_ROADMAP: DungeonDef[] = [
   ABANDONED_MINE,
   DARKWOOD_FOREST,
-  planned('forgotten_crypt', '🪦', 21, 'The Forgotten Crypt', 'Skeletons, zombies, ghosts', 'Sir Restin Pieces', 'Everyone here is resting in peace. Mostly in pieces.'),
+  FORGOTTEN_CRYPT,
   planned('murky_marshes', '🐊', 31, 'The Murky Marshes', 'Slimes, frogs, swamp creatures', 'King Croak the Moist', 'Bring spare socks. Bring spare everything.'),
   planned('ruined_keep', '🏰', 41, 'The Ruined Keep', 'Deserters, knights, gargoyles', 'Baron von Bonk', 'The garrison left. The Baron did not notice.'),
   planned('frostbite_peaks', '❄️', 51, 'The Frostbite Peaks', 'Yetis, trolls, ice elementals', 'Björn the Unbearable', 'Cold, high and full of things that like it that way.'),
@@ -1156,6 +1498,12 @@ export function runBuffs(d: DungeonDef, refs: readonly string[]): SceneBuff[] {
 export function keepsRef(result: SceneResult): boolean {
   return !!(result.buff || result.flag);
 }
+
+/**
+ * Stored with a run's refs once the hero has used their once-per-run cheat death (The Clerical Error).
+ * It names no room, so runBuffs and runFlags skip it.
+ */
+export const CHEAT_DEATH_SPENT = 'run:cheat_death_spent';
 
 /** The run flags behind a run's refs: only the dungeon's own, each once. */
 export function runFlags(d: DungeonDef, refs: readonly string[]): string[] {

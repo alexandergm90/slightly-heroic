@@ -2,6 +2,7 @@ import { raceRig } from '../character/races';
 import { dress } from './equipment';
 import { HUMANOIDS, type HumanoidDef } from './humanoidLooks';
 import { RIGS, type PuppetRig } from './rigs';
+import { UNDEAD_RIGS } from './undeadRigs';
 
 function build(def: HumanoidDef): PuppetRig {
   const base = raceRig(def.race, def.gender, def.body, def.look);
@@ -21,7 +22,7 @@ const built = new Map<string, PuppetRig>();
 /** The rig an enemy (or summon) is drawn with: a humanoid on the hero body, or one of RIGS. */
 export function enemyRig(key: string): PuppetRig {
   const def = HUMANOIDS[key];
-  if (!def) return RIGS[key] ?? RIGS.goblin!;
+  if (!def) return RIGS[key] ?? UNDEAD_RIGS[key] ?? RIGS.goblin!;
   let rig = built.get(key);
   if (!rig) built.set(key, (rig = build(def)));
   return rig;
@@ -29,7 +30,7 @@ export function enemyRig(key: string): PuppetRig {
 
 /** Whether a rig key exists (for the content checks). */
 export function hasEnemyRig(key: string): boolean {
-  return key in HUMANOIDS || key in RIGS;
+  return key in HUMANOIDS || key in RIGS || key in UNDEAD_RIGS;
 }
 
 export const HUMANOID_KEYS = Object.keys(HUMANOIDS);

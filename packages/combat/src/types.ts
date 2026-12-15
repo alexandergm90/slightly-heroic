@@ -19,6 +19,9 @@ export type AttackStyle = 'melee' | 'ranged';
  * - focused: `percent` more crit chance.
  * - lifesteal: heals for `percent` of the direct damage it deals.
  * - grudge: every direct hit taken is answered with a counter-attack for `percent` of a basic hit.
+ * Healing reduction (they multiply, and all of it together stops at HEAL_CUT_CAP; burning also halves healing):
+ * - cursed: heals `percent` less (on heroes, from enemy curses).
+ * - hallowed: heals `percent` less (on enemies, from gear); an enemy that falls hallowed doesn't reassemble.
  */
 export type StatusId =
   | 'burn'
@@ -35,12 +38,18 @@ export type StatusId =
   | 'weakened'
   | 'focused'
   | 'lifesteal'
-  | 'grudge';
+  | 'grudge'
+  | 'cursed'
+  | 'hallowed';
 
 /** Statuses that help whoever has them. */
 export const BUFF_STATUSES: readonly StatusId[] = ['evasive', 'barrier', 'empowered', 'hasted', 'fortified', 'focused', 'lifesteal', 'grudge'];
 /** Damage-over-time statuses. */
 export const DOT_STATUSES: readonly StatusId[] = ['burn', 'bleed', 'poison'];
+/** Burning halves the healing its target receives. */
+export const BURN_HEAL_CUT = 0.5;
+/** All healing reduction together never cuts more than this. */
+export const HEAL_CUT_CAP = 0.75;
 /** Poison stops stacking here. */
 export const MAX_POISON_STACKS = 5;
 
@@ -57,6 +66,50 @@ export interface StatusSpec {
   absorbPercent?: number;
   /** Buff strength, 0..1 (empowered, hasted, fortified). */
   percent?: number;
+  /** Ends when whoever applied it falls (a curse lifts when its caster dies). */
+  linked?: boolean;
+}
+
+/**
+ * Damage taken by source, as multipliers (default 1): Incorporeal is `{ basicAttack: 0.5 }`.
+ * Counters count as basic attacks, enemy specials as abilities.
+ */
+export interface DamageTaken {
+  basicAttack?: number;
+  ability?: number;
+  damageOverTime?: number;
+  summon?: number;
+}
+
+/**
+ * Gets back up after dying (skeletons): falls into a pile for `delayMs`, then stands at
+ * `hpPercent`. The pile can be hit; taking `breakPercent` of max HP breaks it for good. It
+ * stays down if it fell burning or hallowed.
+ */
+export interface ReassembleSpec {
+  /** How many times it can get back up. */
+  times: number;
+  delayMs: number;
+  hpPercent: number;
+  breakPercent: number;
+  /** Applied each time it stands, for the rest of the fight (durationMs 0), its `percent` times the rises so far. */
+  onRise?: StatusSpec[];
+  /** It can't get back up (a run flag): this is said instead, once, and it stays down. */
+  blockedText?: string;
+}
+
+/**
+ * Falls apart at a health threshold (a phase transition): can't be targeted while its `pieces`
+ * fight on, then pulls itself together after `durationMs` or once every piece is destroyed, at
+ * `belowHp` minus `hpLossPerPiece` for each piece destroyed (never below `minHp`).
+ */
+export interface SplitPhaseSpec {
+  belowHp: number;
+  durationMs: number;
+  pieces: SummonSpec[];
+  hpLossPerPiece: number;
+  /** Defaults to 0.1. */
+  minHp?: number;
 }
 
 /** A temporary ally (the Ranger's chicken). Taunting summons draw every enemy's attacks. */
@@ -76,6 +129,7 @@ export interface SummonSpec {
   blockChance?: number;
   /** Which puppet renders it (the engine only passes it on). */
   rig?: string;
+  damageTaken?: DamageTaken;
 }
 
 /** What an ability (or an enemy special) does when it lands. */
@@ -97,7 +151,8 @@ export interface AbilityEffect {
   /** Damage multiplier on the pierced targets. Defaults to 0.7. */
   pierceMultiplier?: number;
   /** Applied to everyone the effect hits (unless they dodge). */
-  status?: StatusSpec;
+  /** Put on whoever it hits: one status, or several. */
+  status?: StatusSpec | StatusSpec[];
   /** Applied to the user: on cast for self-targeted abilities, on the first hit landing otherwise. */
   selfStatus?: StatusSpec | StatusSpec[];
   summon?: SummonSpec;
@@ -111,12 +166,14 @@ export interface AbilityEffect {
   dispel?: boolean;
   /** Ignores this share (0..1) of the target's armour. */
   armorPierce?: number;
-  /** Extra damage multiplier against targets that are low on health, stunned, or have one of `statuses`. */
-  bonusVs?: { multiplier: number; belowHp?: number; stunned?: boolean; statuses?: StatusId[] };
+  /** Extra damage multiplier against targets that are low on health, at full health, stunned, or have one of `statuses`. */
+  bonusVs?: { multiplier: number; belowHp?: number; fullHp?: boolean; stunned?: boolean; statuses?: StatusId[] };
   /** Ends this damage-over-time on each target hit: all its remaining damage at once, times (1 + bonus). */
   detonate?: { status: StatusId; bonus: number };
   /** Takes this long off the user's other ability cooldowns. */
   cooldownCutMs?: number;
+  /** Self-cast: a fallen ally (not a summon) stands back up at this share of max HP. */
+  revive?: { hpPercent: number };
 }
 
 /**
@@ -151,6 +208,8 @@ export interface PassiveSpec {
     areaOnly?: boolean;
     firstAbilityOnly?: boolean;
     vs?: { stunned?: boolean; statuses?: StatusId[] };
+    /** Only while the user is at or below this share of max HP. */
+    selfBelowHp?: number;
   };
   /** Your damage-over-time of this kind lasts and hurts longer. */
   dotBoost?: { status: StatusId; durationMultiplier: number; damageMultiplier: number };
@@ -158,6 +217,20 @@ export interface PassiveSpec {
   abilityCritChance?: number;
   /** The first this-many harmful effects from enemies (debuffs, damage over time, a dispel) don't apply. */
   statusWard?: number;
+  /** Heals this share of max HP every `everyMs`; with `whileSummons`, only while one of its summons stands. */
+  regen?: { percent: number; everyMs: number; whileSummons?: boolean };
+  /** Heals for this share of the direct damage it deals (always on). */
+  lifesteal?: number;
+  /** Applied to every target its direct hits land on. */
+  onHitApply?: StatusSpec;
+  /** Harmful statuses on it last this many times as long, by status. */
+  statusDuration?: Partial<Record<StatusId, number>>;
+  /** Stuns on it are this much shorter (adds to the fighter's own). */
+  stunResist?: number;
+  /** Finishing an enemy (or breaking its pile), with `abilityId` if given, heals this share of max HP. */
+  onKillHeal?: { percent: number; abilityId?: string };
+  /** Once (see CombatantSpec.cheatDeathSpent): a fatal hit downs it instead, and it gets up after `delayMs` at `hpPercent`. */
+  cheatDeath?: { hpPercent: number; delayMs: number };
 }
 
 export interface AbilitySpec extends AbilityEffect {
@@ -208,6 +281,8 @@ export interface SpecialSpec extends AbilityEffect {
   consumedOnInterrupt?: boolean;
   /** Each hit can be dodged and blocked like a basic attack, and can crit. */
   dodgeable?: boolean;
+  /** A shield can catch it (half damage), though it can't be dodged: a charge, a lance. */
+  blockable?: boolean;
   /** A floater per hit, in order ("Road tax", "Equipment tax", …). The engine passes them on. */
   hitLabels?: string[];
   /** The first cast fizzles when it lands (nothing happens) and this is said instead. */
@@ -251,6 +326,11 @@ export interface CombatantSpec {
   specials?: SpecialSpec[];
   /** Optional HP to start at (defaults to maxHp). */
   hp?: number;
+  reassemble?: ReassembleSpec;
+  splitPhase?: SplitPhaseSpec;
+  damageTaken?: DamageTaken;
+  /** Its `cheatDeath` passive was used already (it's once per dungeon run, kept on the run). */
+  cheatDeathSpent?: boolean;
   /** Set by the engine for summoned allies. */
   summon?: boolean;
 }
@@ -346,6 +426,8 @@ export interface AttackEvent extends BaseEvent {
   absorbed?: number;
   /** The special's floater for this hit (`hitLabels`). */
   label?: string;
+  /** The target is a bone pile: how much more damage it takes to break. */
+  pileLeft?: number;
 }
 
 export interface HealEvent extends BaseEvent {
@@ -418,8 +500,8 @@ export interface StatusEndedEvent extends BaseEvent {
   type: 'STATUS_ENDED';
   targetId: string;
   status: StatusId;
-  /** `broken`: a barrier was used up. `consumed`: detonated. `dispelled`: stripped by an enemy. */
-  reason: 'expired' | 'broken' | 'consumed' | 'dispelled';
+  /** `broken`: a barrier was used up. `consumed`: detonated. `dispelled`: stripped by an enemy. `lifted`: its caster fell. */
+  reason: 'expired' | 'broken' | 'consumed' | 'dispelled' | 'lifted';
 }
 
 export interface SummonedEvent extends BaseEvent {
@@ -459,6 +541,34 @@ export interface DespawnedEvent extends BaseEvent {
   targetId: string;
 }
 
+/** It fell, but it isn't finished: a bone pile until `until` (or a hero cheating death). */
+export interface DownedEvent extends BaseEvent {
+  type: 'DOWNED';
+  targetId: string;
+  killerId: string;
+  until: number;
+  /** Damage that breaks the pile for good (0: it can't be hit, e.g. a hero). */
+  durability: number;
+}
+
+/** It got back up: from a pile, a split, or revived by an ally (`byId`). */
+export interface ReassembledEvent extends BaseEvent {
+  type: 'REASSEMBLED';
+  targetId: string;
+  hp: number;
+  byId?: string;
+  /** After a split: the pieces that were destroyed (their summon ids), so it comes back without them. */
+  missing?: string[];
+}
+
+/** It fell to pieces: untargetable until `until` while `pieces` fight on. */
+export interface SplitEvent extends BaseEvent {
+  type: 'SPLIT';
+  targetId: string;
+  until: number;
+  pieces: string[];
+}
+
 export interface DeathEvent extends BaseEvent {
   type: 'DEATH';
   targetId: string;
@@ -490,6 +600,9 @@ export type CombatEvent =
   | WardedEvent
   | FizzledEvent
   | DespawnedEvent
+  | DownedEvent
+  | ReassembledEvent
+  | SplitEvent
   | DeathEvent
   | BattleEndEvent;
 

@@ -173,8 +173,7 @@ export function describeAbility(a: AbilitySpec, enemy = false): Bit[][] {
   if (a.pierce) clauses.push([{ t: 'pierces ' }, { t: `${a.pierce}`, hl: true }, { t: a.pierce === 1 ? (enemy ? ' target' : ' enemy') : ` ${foe.many}` }]);
   if (a.stunMs) clauses.push([{ t: 'stuns for ' }, { t: s(a.stunMs), hl: true }]);
   if (a.healPercent) clauses.push([{ t: 'heals ' }, { t: `${Math.round(a.healPercent * 100)}%`, hl: true }, { t: ` of ${me.poss} health` }]);
-  if (a.status) {
-    const st = a.status;
+  for (const st of statusList(a.status)) {
     const d = s(st.durationMs);
     if (st.id === 'poison') {
       const n = st.stacks ?? 1;
@@ -182,6 +181,8 @@ export function describeAbility(a: AbilitySpec, enemy = false): Bit[][] {
     } else if (st.id === 'bleed') clauses.push([{ t: `makes ${foe.obj} bleed for ` }, { t: d, hl: true }]);
     else if (st.id === 'vulnerable') clauses.push([{ t: `${foe.subj} take ` }, { t: pc(st.percent), hl: true }, { t: ' more damage for ' }, { t: d, hl: true }]);
     else if (st.id === 'weakened') clauses.push([{ t: `${foe.subj} deal ` }, { t: pc(st.percent), hl: true }, { t: ' less damage for ' }, { t: d, hl: true }]);
+    else if (st.id === 'cursed') clauses.push([{ t: `curses ${foe.obj}: ` }, { t: pc(st.percent), hl: true }, { t: ' less healing for ' }, { t: d, hl: true }]);
+    else if (st.id === 'hallowed') clauses.push([{ t: `${foe.subj} heal ` }, { t: pc(st.percent), hl: true }, { t: ' less for ' }, { t: d, hl: true }]);
     else {
       const verb = st.id === 'burn' ? `sets ${foe.obj} on fire` : st.id === 'chill' ? `chills ${foe.obj}` : st.id === 'blind' ? `blinds ${foe.obj}` : st.id;
       clauses.push(st.durationMs ? [{ t: `${verb} for ` }, { t: d, hl: true }] : [{ t: verb }]);

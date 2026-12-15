@@ -492,6 +492,28 @@ Run the full 1–30 simulation after the Crypt lands, and re-check the Mine and 
 
 **Run length target:** a familiar full run in about **3–5 minutes at 2× speed**, not counting events and reward screens. The Forest is measured first, to see whether that's realistic and how much time resurrection adds.
 
+### 9.1 First balance pass (Dec 15)
+
+Measured with `scripts/crypt-band.mjs` and the band test in `progression.test.ts` (20 runs a profile):
+
+| Level | 22 | 24 | 26 | 28 | 30 |
+|---|---|---|---|---|---|
+| Average clear | 7% | 44% | 68% | **89%** | **99%** |
+
+Half clear: Warrior 24.9, Rogue 25.7, Ranger 25.0, **Wizard 23.1**. 90%: Warrior 29.2, Rogue 28.9, Ranger 27.8, **Wizard 26.2**.
+
+What changed to get there, in the order it mattered:
+- **Armour grows harder to stack past Lv 20** (`armorK`: 100, then +16 a level). With a flat 100, every dungeon's bigger armour numbers pushed all classes towards the 50% cap and erased the Warrior's edge (the Rogue went from 30% to 49%). Now each class keeps about its Forest damage reduction at the recommended level. The Mine and the Forest don't change (flat to 20). Crypt armour pieces were refitted to budget with HP.
+- **The Joust can be blocked** (`blockable`: half damage and no stun, as the spec's answers say), though not dodged.
+- **Stuns pause regeneration** (§3: stun is an answer to healing).
+- **Regeneration**: the Zombie 1% a second (was 1.5%), the Ravenous Temp 0.75% (Feeding is his trick).
+- **Grave Oath** 6 s (was 8 s), as the Warrior watch-point suggests.
+- **Not Dead Yet**: the pile breaks at 5% of his max HP (was 10%), so burst classes can finish him without fire.
+- **Foe strength** 1.25× HP, 1.75× damage.
+- The bands are measured **without** the Pouch of Grave Salt and the Clerical Error (`UNMEASURED` in `balance.ts`).
+
+**Still open:** the Wizard. Arcane Barrier soaks most of the Crypt's damage, so she's 2.6 levels ahead at half clear, and that lifts the low end (24 and 26 are above their bands). It's her barrier, not her fire: the fix is the barrier or something in the Crypt that answers it.
+
 ## 10. Art (summary; the full brief will be `docs/crypt-art-prompt.md`)
 
 | Piece | Count | Notes |
