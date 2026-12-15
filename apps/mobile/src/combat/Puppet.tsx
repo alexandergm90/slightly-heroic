@@ -22,7 +22,7 @@ import { svgPath } from './paths';
 export const ArtContext = createContext<ReturnType<typeof usePartImages> | null>(null);
 const Skin = createContext<Tint | undefined>(undefined);
 
-function colorMatrix([r, g, b]: Tint) {
+export function colorMatrix([r, g, b]: Tint) {
   return [r, 0, 0, 0, 0, 0, g, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, 1, 0];
 }
 

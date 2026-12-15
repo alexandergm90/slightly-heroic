@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 -121 99 109" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-6 -49) rotate(42) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="7" d="M0 39V-61"/>
+  <path fill="none" stroke="#9c5026" stroke-width="4" d="M0 39V-61"/>
+  <path fill="none" stroke="#ffdf8a" stroke-width="1" d="M1 36V-60"/>
+  <path fill="none" stroke="#201516" stroke-width="9" d="M0 -11V10"/>
+  <path fill="none" stroke="#d48a32" stroke-width="6" d="M0 -11V10"/>
+  <path fill="none" stroke="#482034" stroke-width="1" d="M-3 -8l6 -2"/>
+  <path fill="none" stroke="#482034" stroke-width="1" d="M-3 -4l6 -2"/>
+  <path fill="none" stroke="#482034" stroke-width="1" d="M-3 0l6 -2"/>
+  <path fill="none" stroke="#482034" stroke-width="1" d="M-3 4l6 -2"/>
+  <path fill="none" stroke="#482034" stroke-width="1" d="M-3 8l6 -2"/>
+  <path fill="#8e99b2" stroke="#201516" stroke-width="1.6" d="M-10 -48L0 -94L10 -48L2 -42Z"/>
+  <path fill="#413544" d="M0 -88L8 -49L1 -44Z"/>
+  <path fill="#e4f6ff" d="M-8 -50L-1 -82L-3 -54Z"/>
+  <path fill="#d48a32" stroke="#201516" stroke-width="1.6" d="M-11 -50L10 -50L10 -46L0 -41L-11 -46Z"/>
+  <path fill="none" stroke="#ffdf8a" stroke-width="1.4" d="M-9 -48L7 -48"/>
+  <g transform="translate(0 -38) rotate(0) scale(1)">
+  <path fill="#d48a32" stroke="#201516" stroke-width="1.6" d="M-5 -3H5L7 2L0 5L-7 2Z"/>
+  <path fill="none" stroke="#ffdf8a" stroke-width="1.4" d="M-4 0H4"/>
+  </g>
+  <g transform="translate(0 -15) rotate(0) scale(1)">
+  <path fill="#d48a32" stroke="#201516" stroke-width="1.6" d="M-5 -3H5L7 2L0 5L-7 2Z"/>
+  <path fill="none" stroke="#ffdf8a" stroke-width="1.4" d="M-4 0H4"/>
+  </g>
+  <g transform="translate(0 38) rotate(0) scale(1)">
+  <path fill="#d48a32" stroke="#201516" stroke-width="1.6" d="M-5 -3H5L7 2L0 5L-7 2Z"/>
+  <path fill="none" stroke="#ffdf8a" stroke-width="1.4" d="M-4 0H4"/>
+  </g>
+  <ellipse cx="0" cy="-45" rx="2" ry="2" fill="#9fe8ff" stroke="#201516" stroke-width="0.85"/>
+  <ellipse cx="-0.36" cy="-45.48" rx="0.45" ry="0.45" fill="#fff4d2"/>
+  <g transform="translate(-6 -55) rotate(0) scale(0.65)">
+  <path fill="#fff4d2" d="M0 -7L1 -1L6 0L1 1L0 6L-1 1L-6 0L-1 -1Z"/>
+  </g>
+  </g>
+</svg>

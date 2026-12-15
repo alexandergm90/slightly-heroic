@@ -8,6 +8,12 @@ import { ChoiceButton } from '../tavern/Scene';
 import { Btn, enemyPortrait } from './ui';
 
 const VIGNETTES: Record<string, ImageSourcePropType> = {
+  unblessed_grave: require('../../assets/ui/dungeon/event_unblessed_grave.png'),
+  employment_agency: require('../../assets/ui/dungeon/event_employment_agency.png'),
+  ghost_lease: require('../../assets/ui/dungeon/event_ghost_lease.png'),
+  retirement_party: require('../../assets/ui/dungeon/event_retirement_party.png'),
+  gerald_burial_goods: require('../../assets/ui/dungeon/event_gerald_burial_goods.png'),
+  lost_property: require('../../assets/ui/dungeon/event_lost_property.png'),
   toll_bridge: require('../../assets/ui/dungeon/event_toll_bridge.png'),
   witch_cottage: require('../../assets/ui/dungeon/event_witch_cottage.png'),
   fairy_ring: require('../../assets/ui/dungeon/event_fairy_ring.png'),

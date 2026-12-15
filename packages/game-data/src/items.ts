@@ -248,6 +248,29 @@ export const WORN_ART = {
   coat_of_many_pockets: 'chest',
   muddy_hunting_boots: 'feet',
   razorback_greaves: 'feet',
+  // The Forgotten Crypt
+  gravediggers_spade: 'mainHand',
+  bone_club_of_seniority: 'mainHand',
+  shovel_of_the_night_shift: 'mainHand',
+  rusty_scalpel: 'mainHand',
+  coffin_nail_dagger: 'mainHand',
+  recruiters_letter_opener: 'mainHand',
+  candelabra_of_mourning: 'mainHand',
+  staff_of_final_notice: 'mainHand',
+  wand_of_necromantic_paperwork: 'mainHand',
+  funeral_bow: 'mainHand',
+  ribcage_longbow: 'mainHand',
+  long_service_bow: 'mainHand',
+  coffin_lid: 'offHand',
+  shroud_hood: 'head',
+  veil_of_the_wailing_tenant: 'head',
+  sir_restins_visor: 'head',
+  zombie_hide_jerkin: 'chest',
+  undertakers_frock_coat: 'chest',
+  breastplate_of_past_glory: 'chest',
+  pensioners_slippers: 'feet',
+  grave_dirt_boots: 'feet',
+  spurs_of_the_final_joust: 'feet',
 } as const satisfies Record<string, EquipSlot>;
 export type WornArtId = keyof typeof WORN_ART;
 
@@ -258,31 +281,7 @@ export const DRAWN_SLOTS: readonly EquipSlot[] = ['head', 'chest', 'feet', 'main
  * Items wearing another item's drawing until their own is painted (docs/dungeon-art-prompt.md,
  * "Worn art"). Remove an id when its art lands and its `visual` points at it.
  */
-export const WORN_STAND_INS: ReadonlySet<string> = new Set([
-  // The Forgotten Crypt's gear, until docs/crypt-art-prompt.md is painted.
-  'gravediggers_spade',
-  'rusty_scalpel',
-  'candelabra_of_mourning',
-  'funeral_bow',
-  'shroud_hood',
-  'pensioners_slippers',
-  'bone_club_of_seniority',
-  'coffin_nail_dagger',
-  'staff_of_final_notice',
-  'ribcage_longbow',
-  'coffin_lid',
-  'zombie_hide_jerkin',
-  'grave_dirt_boots',
-  'shovel_of_the_night_shift',
-  'recruiters_letter_opener',
-  'wand_of_necromantic_paperwork',
-  'long_service_bow',
-  'undertakers_frock_coat',
-  'veil_of_the_wailing_tenant',
-  'spurs_of_the_final_joust',
-  'sir_restins_visor',
-  'breastplate_of_past_glory',
-]);
+export const WORN_STAND_INS: ReadonlySet<string> = new Set();
 
 /** Items with a visible equipment slot still waiting for a drawing. */
 export const AWAITING_WORN_ART: ReadonlySet<string> = new Set();
@@ -846,52 +845,52 @@ export const ITEM_LIST: Def[] = [
   // ─── The Forgotten Crypt (docs/crypt-spec.md §6), levels 21–29 ───────────
   // Commons
   {
-    id: 'gravediggers_spade', name: "Gravedigger's Spade", slot: 'mainHand', rarity: 'common', level: 21, classes: W, visual: 'pickaxe_of_mild_industry',
+    id: 'gravediggers_spade', name: "Gravedigger's Spade", slot: 'mainHand', rarity: 'common', level: 21, classes: W, visual: 'gravediggers_spade',
     description: 'Digs graves. Fills them. Full service.', weapon: { min: 36, max: 50 },
   },
   {
-    id: 'rusty_scalpel', name: 'Rusty Scalpel', slot: 'mainHand', rarity: 'common', level: 21, classes: R, visual: 'rusty_dagger',
+    id: 'rusty_scalpel', name: 'Rusty Scalpel', slot: 'mainHand', rarity: 'common', level: 21, classes: R, visual: 'rusty_scalpel',
     description: 'Used for the agency\'s medicals. "Still breathing? Disqualified."', weapon: { min: 24, max: 32 }, stats: { critChance: 0.02 },
   },
   {
-    id: 'candelabra_of_mourning', name: 'Candelabra of Mourning', slot: 'mainHand', rarity: 'common', level: 22, classes: Z, visual: 'crooked_staff',
+    id: 'candelabra_of_mourning', name: 'Candelabra of Mourning', slot: 'mainHand', rarity: 'common', level: 22, classes: Z, visual: 'candelabra_of_mourning',
     description: 'Three candles. Two of them haunted.', weapon: { min: 36, max: 49 }, attributes: { int: 2 },
   },
   {
-    id: 'funeral_bow', name: 'Funeral Bow (Ribbon Included)', slot: 'mainHand', rarity: 'common', level: 22, classes: G, visual: 'worn_bow',
+    id: 'funeral_bow', name: 'Funeral Bow (Ribbon Included)', slot: 'mainHand', rarity: 'common', level: 22, classes: G, visual: 'funeral_bow',
     description: 'The black ribbon is tasteful. The arrows are not.', weapon: { min: 34, max: 46 }, attributes: { dex: 2 },
   },
   {
-    id: 'shroud_hood', name: 'Shroud Hood', slot: 'head', rarity: 'common', level: 21, visual: 'green_hood',
+    id: 'shroud_hood', name: 'Shroud Hood', slot: 'head', rarity: 'common', level: 21, visual: 'shroud_hood',
     description: "Slightly see-through. That's the point.", stats: { armor: 8, hp: 44, dodge: 0.03 },
   },
   {
-    id: 'pensioners_slippers', name: "Pensioner's Slippers", slot: 'feet', rarity: 'common', level: 21, visual: 'soft_boots',
+    id: 'pensioners_slippers', name: "Pensioner's Slippers", slot: 'feet', rarity: 'common', level: 21, visual: 'pensioners_slippers',
     description: 'Six hundred years of shuffling.', stats: { armor: 13, hp: 26 }, attributes: { vit: 2 },
   },
   // Uncommons
   {
-    id: 'bone_club_of_seniority', name: 'Bone Club of Seniority', slot: 'mainHand', rarity: 'uncommon', level: 23, classes: W, visual: 'goblin_club',
+    id: 'bone_club_of_seniority', name: 'Bone Club of Seniority', slot: 'mainHand', rarity: 'uncommon', level: 23, classes: W, visual: 'bone_club_of_seniority',
     description: 'Made from someone more senior.', weapon: { min: 42, max: 58 }, attributes: { str: 2 },
   },
   {
-    id: 'coffin_nail_dagger', name: 'Coffin-Nail Dagger', slot: 'mainHand', rarity: 'uncommon', level: 23, classes: R, visual: 'bandits_shiv',
+    id: 'coffin_nail_dagger', name: 'Coffin-Nail Dagger', slot: 'mainHand', rarity: 'uncommon', level: 23, classes: R, visual: 'coffin_nail_dagger',
     description: 'Hammered straight. Mostly.', weapon: { min: 28, max: 37 }, stats: { critChance: 0.03 }, attributes: { dex: 1 },
   },
   {
-    id: 'staff_of_final_notice', name: 'Staff of Final Notice', slot: 'mainHand', rarity: 'uncommon', level: 24, classes: Z, visual: 'staff_of_eminent_domain',
+    id: 'staff_of_final_notice', name: 'Staff of Final Notice', slot: 'mainHand', rarity: 'uncommon', level: 24, classes: Z, visual: 'staff_of_final_notice',
     description: "It's printed in red. That's never good.", weapon: { min: 42, max: 57 }, attributes: { int: 2 },
   },
   {
-    id: 'ribcage_longbow', name: 'Ribcage Longbow', slot: 'mainHand', rarity: 'uncommon', level: 24, classes: G, visual: 'hunters_bow',
+    id: 'ribcage_longbow', name: 'Ribcage Longbow', slot: 'mainHand', rarity: 'uncommon', level: 24, classes: G, visual: 'ribcage_longbow',
     description: "The string is a tendon. Don't ask whose.", weapon: { min: 39, max: 53 }, attributes: { dex: 2 },
   },
   {
-    id: 'coffin_lid', name: 'Coffin Lid', slot: 'offHand', rarity: 'uncommon', level: 24, classes: W, visual: 'mine_cart_lid',
+    id: 'coffin_lid', name: 'Coffin Lid', slot: 'offHand', rarity: 'uncommon', level: 24, classes: W, visual: 'coffin_lid',
     description: 'Comes with a nameplate. Not yours.', stats: { armor: 23, block: 0.23, hp: 29 },
   },
   {
-    id: 'zombie_hide_jerkin', name: 'Zombie-Hide Jerkin', slot: 'chest', rarity: 'uncommon', level: 23, visual: 'leather_brigandine',
+    id: 'zombie_hide_jerkin', name: 'Zombie-Hide Jerkin', slot: 'chest', rarity: 'uncommon', level: 23, visual: 'zombie_hide_jerkin',
     description: 'It holds together. It mostly smells.', stats: { armor: 30, hp: 64 },
   },
   {
@@ -907,37 +906,37 @@ export const ITEM_LIST: Def[] = [
     description: 'Here lies: you. Eventually.', stats: { critChance: 0.1, hp: 54 }, attributes: { int: 4 },
   },
   {
-    id: 'grave_dirt_boots', name: 'Grave-Dirt Boots', slot: 'feet', rarity: 'uncommon', level: 24, visual: 'dusty_work_boots',
+    id: 'grave_dirt_boots', name: 'Grave-Dirt Boots', slot: 'feet', rarity: 'uncommon', level: 24, visual: 'grave_dirt_boots',
     description: 'Pre-buried, for convenience.', stats: { armor: 13, hp: 65 },
   },
   // Rares
   {
-    id: 'shovel_of_the_night_shift', name: 'Shovel of the Night Shift', slot: 'mainHand', rarity: 'rare', level: 26, classes: W, visual: 'union_approved_pickaxe',
+    id: 'shovel_of_the_night_shift', name: 'Shovel of the Night Shift', slot: 'mainHand', rarity: 'rare', level: 26, classes: W, visual: 'shovel_of_the_night_shift',
     description: 'Clocked in 1347. Never clocked out.', weapon: { min: 50, max: 69 }, attributes: { str: 3 },
     passive: { name: 'Overtime', text: 'A Heavy Swing that finishes an enemy (or breaks a pile) restores 5% of your max HP.', ability: { ability: 'heavy_swing', killHeal: 0.05 } },
   },
   {
-    id: 'recruiters_letter_opener', name: "Recruiter's Letter Opener", slot: 'mainHand', rarity: 'rare', level: 26, classes: R, visual: 'dagger_of_plausible_deniability',
+    id: 'recruiters_letter_opener', name: "Recruiter's Letter Opener", slot: 'mainHand', rarity: 'rare', level: 26, classes: R, visual: 'recruiters_letter_opener',
     description: 'Opens letters. And people.', weapon: { min: 33, max: 44 }, stats: { critDamage: 0.15 }, attributes: { dex: 3 },
     passive: { name: 'Terms and Conditions', text: 'Twin Strike deals 40% more to targets below 35% HP.', ability: { ability: 'twin_strike', bonusVs: { multiplier: 1.4, belowHp: 0.35 } } },
   },
   {
-    id: 'wand_of_necromantic_paperwork', name: 'Wand of Necromantic Paperwork', slot: 'mainHand', rarity: 'rare', level: 26, classes: Z, visual: 'unlit_dynamite_wand',
+    id: 'wand_of_necromantic_paperwork', name: 'Wand of Necromantic Paperwork', slot: 'mainHand', rarity: 'rare', level: 26, classes: Z, visual: 'wand_of_necromantic_paperwork',
     description: 'Every spell is filed in triplicate.', weapon: { min: 48, max: 65 }, attributes: { int: 3 },
     passive: { name: 'Carbon Copy', text: 'Arc Spark hits one more target.', ability: { ability: 'arc_spark', pierce: 1 } },
   },
   {
-    id: 'long_service_bow', name: 'Long-Service Bow', slot: 'mainHand', rarity: 'rare', level: 27, classes: G, visual: 'poachers_longbow',
+    id: 'long_service_bow', name: 'Long-Service Bow', slot: 'mainHand', rarity: 'rare', level: 27, classes: G, visual: 'long_service_bow',
     description: 'Awarded for six centuries of missing on purpose.', weapon: { min: 46, max: 63 }, attributes: { dex: 3 },
     passive: { name: 'Opening Shot', text: 'Piercing Shot deals 50% more to enemies at full health.', ability: { ability: 'piercing_shot', bonusVs: { multiplier: 1.5, fullHp: true } } },
   },
   {
-    id: 'undertakers_frock_coat', name: "Undertaker's Frock Coat", slot: 'chest', rarity: 'rare', level: 26, visual: 'coat_of_many_pockets',
+    id: 'undertakers_frock_coat', name: "Undertaker's Frock Coat", slot: 'chest', rarity: 'rare', level: 26, visual: 'undertakers_frock_coat',
     description: 'Fits everyone, eventually.', stats: { armor: 28, hp: 69 }, attributes: { vit: 2 },
     passive: { name: 'Measured for It', text: 'Regenerate 1% of your max HP every 2s.', fight: { regen: { percent: 0.01, everyMs: 2000 } } },
   },
   {
-    id: 'veil_of_the_wailing_tenant', name: 'Veil of the Wailing Tenant', slot: 'head', rarity: 'rare', level: 27, visual: 'green_hood',
+    id: 'veil_of_the_wailing_tenant', name: 'Veil of the Wailing Tenant', slot: 'head', rarity: 'rare', level: 27, visual: 'veil_of_the_wailing_tenant',
     description: 'Keeps out the wailing. Mostly yours.', stats: { armor: 15, hp: 70 }, attributes: { int: 3 },
     passive: { name: 'Muffled', text: 'Curses on you last half as long.', fight: { curseDuration: 0.5 } },
   },
@@ -962,17 +961,17 @@ export const ITEM_LIST: Def[] = [
     passive: { name: 'Borrowed Time', text: 'Abilities recharge 6% faster.', percents: { cooldownPct: 0.06 } },
   },
   {
-    id: 'spurs_of_the_final_joust', name: 'Spurs of the Final Joust', slot: 'feet', rarity: 'rare', level: 28, tag: 'boss', visual: 'steel_toe_boots',
+    id: 'spurs_of_the_final_joust', name: 'Spurs of the Final Joust', slot: 'feet', rarity: 'rare', level: 28, tag: 'boss', visual: 'spurs_of_the_final_joust',
     description: 'They still jingle. Ominously.', stats: { armor: 13, hp: 70 }, attributes: { dex: 2 },
     passive: { name: 'Last Charge', text: 'Your first damaging ability in each fight hits 25% harder.', fight: { firstAbilityDamage: 1.25 } },
   },
   {
-    id: 'sir_restins_visor', name: "Sir Restin's Visor", slot: 'head', rarity: 'epic', level: 28, tag: 'boss', visual: 'helm_of_the_unpaid_hedge_knight',
+    id: 'sir_restins_visor', name: "Sir Restin's Visor", slot: 'head', rarity: 'epic', level: 28, tag: 'boss', visual: 'sir_restins_visor',
     description: 'It squeaks. He never oiled it. He never had to.', stats: { armor: 19, hp: 72 }, attributes: { vit: 2 },
     passive: { name: 'Rattled, Not Shaken', text: 'Stuns on you last 30% shorter.', fight: { stunResist: 0.3 } },
   },
   {
-    id: 'breastplate_of_past_glory', name: 'Breastplate of Past Glory', slot: 'chest', rarity: 'epic', level: 29, tag: 'boss', visual: 'tin_can_cuirass',
+    id: 'breastplate_of_past_glory', name: 'Breastplate of Past Glory', slot: 'chest', rarity: 'epic', level: 29, tag: 'boss', visual: 'breastplate_of_past_glory',
     description: 'Polished for six centuries. Dented in one afternoon.', stats: { armor: 36, hp: 73 }, attributes: { str: 3, vit: 3 },
     passive: { name: 'Glory Days', text: '+15% damage while below 50% HP.', fight: { lowHpDamage: { belowHp: 0.5, multiplier: 1.15 } } },
   },

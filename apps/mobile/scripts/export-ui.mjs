@@ -325,6 +325,25 @@ for (const name of [
   'special_audit',
   'special_debt_collectors',
   'special_writes_off_losses',
+  'skeleton_pensioner',
+  'skeleton_archer',
+  'shambling_zombie',
+  'haunting_ghost',
+  'necromancers_recruiter',
+  'long_service_skeleton',
+  'wailing_tenant',
+  'ravenous_temp',
+  'mort',
+  'sir_restin',
+  'special_bone_arrow',
+  'special_grab',
+  'special_chilling_wail',
+  'special_curse_of_unrest',
+  'special_rehire',
+  'special_shovel_to_the_face',
+  'special_fresh_recruits',
+  'special_ceremonial_joust',
+  'special_grave_oath',
 ]) {
   assets.push(`  ${name}: require('../../../assets/ui/${name}.png'),`);
 }
@@ -497,4 +516,5 @@ const bytes = readdirSync(dir)
   .filter((f) => f.endsWith('.png'))
   .reduce((n, f) => n + statSync(join(dir, f)).size, 0);
 console.log(assets.length + ' UI assets, ' + (bytes / 1048576).toFixed(2) + ' MiB');
-if (bytes >= 3 * 1048576) throw Error('UI PNG budget exceeded');
+// Includes the Crypt portraits, cast icons and resurrection sprite sheets.
+if (bytes >= 4 * 1048576) throw Error('UI PNG budget exceeded');

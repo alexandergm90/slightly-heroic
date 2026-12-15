@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -83 30 40" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="none" stroke="#201516" stroke-width="5.5" d="M-10 -79L5 -55L12 -79"/>
+  <path fill="none" stroke="#dd3433" stroke-width="2.5" d="M-10 -79L5 -55L12 -79"/>
+  <g transform="translate(5 -52) rotate(6) scale(1)">
+  <path fill="#e9e3cd" stroke="#201516" stroke-width="1.2" d="M-9 -4H9V6H-9Z"/>
+  <path fill="#dd3433" d="M-8 -4H8V-2H-8Z"/>
+  <g transform="translate(0 4) rotate(0) scale(-0.8 0.8)">
+  <g transform="translate(-7.5 -5) rotate(0) scale(1)">
+  <path fill="#201516" d="M0 0h1.04v1.04h-1.04ZM1 0h1.04v1.04h-1.04ZM2 0h1.04v1.04h-1.04ZM1 1h1.04v1.04h-1.04ZM1 2h1.04v1.04h-1.04ZM1 3h1.04v1.04h-1.04ZM1 4h1.04v1.04h-1.04ZM4 0h1.04v1.04h-1.04ZM5 0h1.04v1.04h-1.04ZM6 0h1.04v1.04h-1.04ZM4 1h1.04v1.04h-1.04ZM4 2h1.04v1.04h-1.04ZM5 2h1.04v1.04h-1.04ZM4 3h1.04v1.04h-1.04ZM4 4h1.04v1.04h-1.04ZM5 4h1.04v1.04h-1.04ZM6 4h1.04v1.04h-1.04ZM8 0h1.04v1.04h-1.04ZM10 0h1.04v1.04h-1.04ZM8 1h1.04v1.04h-1.04ZM9 1h1.04v1.04h-1.04ZM10 1h1.04v1.04h-1.04ZM8 2h1.04v1.04h-1.04ZM9 2h1.04v1.04h-1.04ZM10 2h1.04v1.04h-1.04ZM8 3h1.04v1.04h-1.04ZM10 3h1.04v1.04h-1.04ZM8 4h1.04v1.04h-1.04ZM10 4h1.04v1.04h-1.04ZM12 0h1.04v1.04h-1.04ZM13 0h1.04v1.04h-1.04ZM14 0h1.04v1.04h-1.04ZM12 1h1.04v1.04h-1.04ZM14 1h1.04v1.04h-1.04ZM12 2h1.04v1.04h-1.04ZM13 2h1.04v1.04h-1.04ZM14 2h1.04v1.04h-1.04ZM12 3h1.04v1.04h-1.04ZM12 4h1.04v1.04h-1.04Z"/>
+  </g>
+  </g>
+  <ellipse cx="0" cy="-5" rx="2" ry="2" fill="#a6a6b6" stroke="#201516" stroke-width="0.85"/>
+  <ellipse cx="-0.36" cy="-5.48" rx="0.45" ry="0.45" fill="#fff4d2"/>
+  </g>
+</svg>

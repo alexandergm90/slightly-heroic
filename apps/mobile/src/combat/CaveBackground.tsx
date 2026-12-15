@@ -12,7 +12,8 @@ export function CaveBackground({
   mine,
   lanterns = true,
   fireflies = false,
-}: Scene & { groundY: number; mine: SkImage | null; lanterns?: boolean; fireflies?: boolean }) {
+  dust = false,
+}: Scene & { groundY: number; mine: SkImage | null; lanterns?: boolean; fireflies?: boolean; dust?: boolean }) {
   // Preserve the painted floor line on wide screens. Centre-crop the side galleries on phones.
   const h = height + 12;
   const w = Math.max(width + 24, Math.min(h * 1.65, width * 1.57));
@@ -34,6 +35,7 @@ export function CaveBackground({
         [0.288, 0.716].map((u) => (
           <Lantern key={u} x={x + w * u} y={h * 0.318 - 6} radius={h * 0.16} clock={clock} />
         ))}
+      {dust && Array.from({ length: 18 }, (_, i) => <Mote key={i} i={i} width={width} height={height} clock={clock} />)}
       {fireflies && Array.from({ length: 14 }, (_, i) => <Firefly key={i} i={i} width={width} height={height} clock={clock} />)}
     </Group>
   );

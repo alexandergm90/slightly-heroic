@@ -365,6 +365,75 @@ const wornItems = {
     },
   },
 
+  // The Forgotten Crypt
+  gravediggers_spade: { id: 'gravediggers_spade', name: "Gravedigger's Spade", slot: 'mainHand', drawnFor: 'hero', art: 'items/gravediggers_spade' },
+  bone_club_of_seniority: { id: 'bone_club_of_seniority', name: 'Bone Club of Seniority', slot: 'mainHand', drawnFor: 'hero', art: 'items/bone_club_of_seniority' },
+  shovel_of_the_night_shift: { id: 'shovel_of_the_night_shift', name: 'Shovel of the Night Shift', slot: 'mainHand', drawnFor: 'hero', art: 'items/shovel_of_the_night_shift' },
+  rusty_scalpel: { id: 'rusty_scalpel', name: 'Rusty Scalpel', slot: 'mainHand', drawnFor: 'hero', art: 'items/rusty_scalpel' },
+  coffin_nail_dagger: { id: 'coffin_nail_dagger', name: 'Coffin-Nail Dagger', slot: 'mainHand', drawnFor: 'hero', art: 'items/coffin_nail_dagger' },
+  recruiters_letter_opener: { id: 'recruiters_letter_opener', name: "Recruiter's Letter Opener", slot: 'mainHand', drawnFor: 'hero', art: 'items/recruiters_letter_opener' },
+  candelabra_of_mourning: { id: 'candelabra_of_mourning', name: 'Candelabra of Mourning', slot: 'mainHand', drawnFor: 'hero', art: 'items/candelabra_of_mourning' },
+  staff_of_final_notice: { id: 'staff_of_final_notice', name: 'Staff of Final Notice', slot: 'mainHand', drawnFor: 'hero', art: 'items/staff_of_final_notice' },
+  wand_of_necromantic_paperwork: { id: 'wand_of_necromantic_paperwork', name: 'Wand of Necromantic Paperwork', slot: 'mainHand', drawnFor: 'hero', art: 'items/wand_of_necromantic_paperwork' },
+  funeral_bow: { id: 'funeral_bow', name: 'Funeral Bow', slot: 'mainHand', drawnFor: 'hero', art: 'items/funeral_bow' },
+  ribcage_longbow: { id: 'ribcage_longbow', name: 'Ribcage Longbow', slot: 'mainHand', drawnFor: 'hero', art: 'items/ribcage_longbow' },
+  long_service_bow: { id: 'long_service_bow', name: 'Long-Service Bow', slot: 'mainHand', drawnFor: 'hero', art: 'items/long_service_bow' },
+  coffin_lid: { id: 'coffin_lid', name: 'Coffin Lid', slot: 'offHand', drawnFor: 'hero', art: 'items/coffin_lid' },
+  shroud_hood: { id: 'shroud_hood', name: 'Shroud Hood', slot: 'head', drawnFor: 'hero', art: 'items/shroud_hood' },
+  veil_of_the_wailing_tenant: { id: 'veil_of_the_wailing_tenant', name: 'Veil of the Wailing Tenant', slot: 'head', drawnFor: 'hero', art: 'items/veil_of_the_wailing_tenant' },
+  sir_restins_visor: { id: 'sir_restins_visor', name: "Sir Restin's Visor", slot: 'head', drawnFor: 'hero', art: 'items/sir_restins_visor' },
+  zombie_hide_jerkin: {
+    id: 'zombie_hide_jerkin', name: 'Zombie-Hide Jerkin', slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/zombie_hide_jerkin/torso',
+      armFront: 'items/zombie_hide_jerkin/armFront',
+      armBack: 'items/zombie_hide_jerkin/armBack',
+    },
+  },
+  undertakers_frock_coat: {
+    id: 'undertakers_frock_coat', name: "Undertaker's Frock Coat", slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/undertakers_frock_coat/torso',
+      armFront: 'items/undertakers_frock_coat/armFront',
+      armBack: 'items/undertakers_frock_coat/armBack',
+    },
+  },
+  breastplate_of_past_glory: {
+    id: 'breastplate_of_past_glory', name: 'Breastplate of Past Glory', slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/breastplate_of_past_glory/torso',
+      armFront: 'items/breastplate_of_past_glory/armFront',
+      armBack: 'items/breastplate_of_past_glory/armBack',
+    },
+  },
+  pensioners_slippers: {
+    id: 'pensioners_slippers', name: "Pensioner's Slippers", slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/pensioners_slippers/legFront',
+      legBack: 'items/pensioners_slippers/legBack',
+    },
+  },
+  grave_dirt_boots: {
+    id: 'grave_dirt_boots', name: 'Grave-Dirt Boots', slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/grave_dirt_boots/legFront',
+      legBack: 'items/grave_dirt_boots/legBack',
+    },
+  },
+  spurs_of_the_final_joust: {
+    id: 'spurs_of_the_final_joust', name: 'Spurs of the Final Joust', slot: 'legs', drawnFor: 'hero',
+    coversBase: ['legFront', 'legBack'],
+    overlays: {
+      legFront: 'items/spurs_of_the_final_joust/legFront',
+      legBack: 'items/spurs_of_the_final_joust/legBack',
+    },
+  },
+
   // Goblin equipment
   worn_bow: { id: 'worn_bow', name: 'Worn Bow', slot: 'mainHand', drawnFor: 'goblin', art: 'items/worn_bow' },
   green_hood: { id: 'green_hood', name: 'Green Hood', slot: 'head', drawnFor: 'goblin', art: 'items/green_hood' },
@@ -406,6 +475,16 @@ export const ITEMS: Record<string, ItemArt> = {
       armBack: 'items/debt_collector_uniform/armBack',
     },
   },
+  recruiter_robes: {
+    id: 'recruiter_robes', name: "Recruiter's Robes", slot: 'chest', drawnFor: 'hero',
+    coversBase: ['torso'],
+    overlays: {
+      torso: 'items/recruiter_robes/torso',
+      armFront: 'items/recruiter_robes/armFront',
+      armBack: 'items/recruiter_robes/armBack',
+    },
+  },
+  recruiter_clipboard: { id: 'recruiter_clipboard', name: "Recruiter's Clipboard", slot: 'offHand', drawnFor: 'hero', art: 'items/recruiter_clipboard' },
   tax_collector_doublet: {
     id: 'tax_collector_doublet', name: "Tax Collector's Doublet", slot: 'chest', drawnFor: 'hero',
     coversBase: ['torso'],

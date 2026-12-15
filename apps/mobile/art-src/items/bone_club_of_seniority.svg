@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -93 72 59" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-6 -49) rotate(55) scale(1)">
+  <path fill="#e9e3cd" stroke="#201516" stroke-width="1.9" d="M-4 7Q0 -21 -7 -42C-24 -44 -10 -67 0 -55C11 -68 23 -43 7 -42Q0 -21 5 7Q11 15 0 12Q-10 15 -4 7Z"/>
+  <path fill="#b5a58e" d="M3 -53Q15 -52 5 -46L0 -21L3 6L1 -21L1 -43L-8 -46L-2 -48Z"/>
+  <path fill="none" stroke="#fff4d2" stroke-width="2" d="M-9 -50Q-9 -56 -4 -55M-4 -41L-1 -31"/>
+  <g transform="translate(0 -30) rotate(0) scale(1)">
+  <path fill="#ffbf2c" stroke="#201516" stroke-width="1.1" d="M-6 -12H6V12H-6Z"/>
+  <g transform="translate(0 0) rotate(-90) scale(1)">
+  <g transform="translate(0 1.4) rotate(0) scale(0.6)">
+  <g transform="translate(-15.5 -5) rotate(0) scale(1)">
+  <path fill="#201516" d="M0 0h1.04v1.04h-1.04ZM1 0h1.04v1.04h-1.04ZM2 0h1.04v1.04h-1.04ZM2 1h1.04v1.04h-1.04ZM1 2h1.04v1.04h-1.04ZM2 2h1.04v1.04h-1.04ZM2 3h1.04v1.04h-1.04ZM0 4h1.04v1.04h-1.04ZM1 4h1.04v1.04h-1.04ZM2 4h1.04v1.04h-1.04ZM4 0h1.04v1.04h-1.04ZM5 0h1.04v1.04h-1.04ZM6 0h1.04v1.04h-1.04ZM4 1h1.04v1.04h-1.04ZM6 1h1.04v1.04h-1.04ZM4 2h1.04v1.04h-1.04ZM6 2h1.04v1.04h-1.04ZM4 3h1.04v1.04h-1.04ZM6 3h1.04v1.04h-1.04ZM4 4h1.04v1.04h-1.04ZM5 4h1.04v1.04h-1.04ZM6 4h1.04v1.04h-1.04ZM12 0h1.04v1.04h-1.04ZM14 0h1.04v1.04h-1.04ZM12 1h1.04v1.04h-1.04ZM14 1h1.04v1.04h-1.04ZM13 2h1.04v1.04h-1.04ZM13 3h1.04v1.04h-1.04ZM13 4h1.04v1.04h-1.04ZM16 0h1.04v1.04h-1.04ZM17 0h1.04v1.04h-1.04ZM18 0h1.04v1.04h-1.04ZM16 1h1.04v1.04h-1.04ZM16 2h1.04v1.04h-1.04ZM17 2h1.04v1.04h-1.04ZM16 3h1.04v1.04h-1.04ZM16 4h1.04v1.04h-1.04ZM17 4h1.04v1.04h-1.04ZM18 4h1.04v1.04h-1.04ZM21 0h1.04v1.04h-1.04ZM20 1h1.04v1.04h-1.04ZM22 1h1.04v1.04h-1.04ZM20 2h1.04v1.04h-1.04ZM21 2h1.04v1.04h-1.04ZM22 2h1.04v1.04h-1.04ZM20 3h1.04v1.04h-1.04ZM22 3h1.04v1.04h-1.04ZM20 4h1.04v1.04h-1.04ZM22 4h1.04v1.04h-1.04ZM24 0h1.04v1.04h-1.04ZM25 0h1.04v1.04h-1.04ZM26 0h1.04v1.04h-1.04ZM24 1h1.04v1.04h-1.04ZM26 1h1.04v1.04h-1.04ZM24 2h1.04v1.04h-1.04ZM25 2h1.04v1.04h-1.04ZM24 3h1.04v1.04h-1.04ZM26 3h1.04v1.04h-1.04ZM24 4h1.04v1.04h-1.04ZM26 4h1.04v1.04h-1.04ZM28 0h1.04v1.04h-1.04ZM29 0h1.04v1.04h-1.04ZM30 0h1.04v1.04h-1.04ZM28 1h1.04v1.04h-1.04ZM28 2h1.04v1.04h-1.04ZM29 2h1.04v1.04h-1.04ZM30 2h1.04v1.04h-1.04ZM30 3h1.04v1.04h-1.04ZM28 4h1.04v1.04h-1.04ZM29 4h1.04v1.04h-1.04ZM30 4h1.04v1.04h-1.04Z"/>
+  </g>
+  </g>
+  </g>
+  <ellipse cx="0" cy="-10" rx="1" ry="1" fill="#ffbf2c" stroke="#201516" stroke-width="0.85"/>
+  <ellipse cx="-0.36" cy="-10.48" rx="0.45" ry="0.45" fill="#fff4d2"/>
+  <ellipse cx="0" cy="10" rx="1" ry="1" fill="#ffbf2c" stroke="#201516" stroke-width="0.85"/>
+  <ellipse cx="-0.36" cy="9.52" rx="0.45" ry="0.45" fill="#fff4d2"/>
+  </g>
+  </g>
+</svg>

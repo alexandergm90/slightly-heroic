@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 -85 36 46" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(34 -57) rotate(-4) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="5.4" d="M-7 -13C-11 -27 10 -28 7 -14"/>
+  <path fill="none" stroke="#ffbf2c" stroke-width="2.4" d="M-7 -13C-11 -27 10 -28 7 -14"/>
+  <path fill="#9c5026" stroke="#201516" stroke-width="1.6" d="M-13 13V-14H13V13Z"/>
+  <g transform="translate(0 -13) rotate(0) scale(1)">
+  <path fill="#ffbf2c" stroke="#201516" stroke-width="1.6" d="M-15 -2H15V2H-15Z"/>
+  <path fill="none" stroke="#fff4d2" stroke-width="1" d="M-13 -1H13"/>
+  </g>
+  <g transform="translate(0 13) rotate(0) scale(1)">
+  <path fill="#ffbf2c" stroke="#201516" stroke-width="1.6" d="M-15 -2H15V2H-15Z"/>
+  <path fill="none" stroke="#fff4d2" stroke-width="1" d="M-13 -1H13"/>
+  </g>
+  <ellipse cx="0" cy="0" rx="10.5" ry="10.5" fill="#fff4d2" stroke="#201516" stroke-width="1.3"/>
+  <g transform="translate(0 0) rotate(0) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(30) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(60) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(90) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(120) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(150) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(180) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(210) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(240) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(270) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(300) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <g transform="translate(0 0) rotate(330) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="1" d="M0 -9V-7.5"/>
+  </g>
+  <path fill="none" stroke="#201516" stroke-width="1.4" d="M-5 -4L0 0L3 -6"/>
+  <ellipse cx="0" cy="0" rx="1.4" ry="1.4" fill="#ffbf2c" stroke="#201516" stroke-width="0.85"/>
+  <ellipse cx="-0.36" cy="-0.48" rx="0.45" ry="0.45" fill="#fff4d2"/>
+  <g transform="translate(10 -11) rotate(0) scale(0.55)">
+  <path fill="#fff4d2" d="M0 -7L1 -1L6 0L1 1L0 6L-1 1L-6 0L-1 -1Z"/>
+  </g>
+  </g>
+</svg>

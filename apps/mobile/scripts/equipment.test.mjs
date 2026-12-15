@@ -171,3 +171,37 @@ test('the Collector has a matching hand prop for each special, with the bill at 
     assert.equal(rig.mainHand[0].part, 'items/' + mainHand);
   }
 });
+
+test('Crypt bodies use painted expressions and flyers have no grounded limbs', async () => {
+  const { UNDEAD_RIGS } = await import('../src/combat/undeadRigs.ts');
+  for (const [id, rig] of Object.entries(UNDEAD_RIGS)) {
+    for (const part of [...limbs, 'head']) {
+      assert.ok(rig[part].shapes.every((s) => s.kind === 'image'), id + '.' + part);
+      if (!rig.flying) assert.ok(rig[part].shapes.length, id + '.' + part);
+    }
+    if (rig.flying) assert.equal(rig.legFront.shapes.length + rig.legBack.shapes.length, 0);
+    if (!rig.head.shapes.length) continue;
+    const expressions = ['eyes', 'wide', 'worried', 'happy', 'hurt', 'dizzy', 'deadEyes'];
+    const images = expressions.map((key) => rig[key][0].part);
+    assert.ok(images.every((part) => part.includes('/eyes_')), id);
+    assert.equal(new Set(images).size, expressions.length);
+  }
+});
+
+test('Restin loses exactly the destroyed pieces and a fresh fight starts intact', async () => {
+  const { SIR_RESTIN_RIG: knight, withoutPieces } = await import('../src/combat/undeadRigs.ts');
+  assert.equal(knight.headgear[0].part, ITEMS.sir_restins_visor.art);
+  for (let mask = 0; mask < 8; mask++) {
+    const ids = ['restin_skull', 'restin_sword_arm', 'restin_shield'].filter((_, i) => mask & (1 << i));
+    const rig = withoutPieces(knight, ids);
+    assert.equal(rig.head.shapes[0].part, 'characters/skeleton/' + (mask & 1 ? 'restin_neck_stump' : 'head'));
+    for (const key of ['eyes', 'wide', 'worried', 'happy', 'hurt', 'dizzy', 'deadEyes', 'headgear']) {
+      assert.equal(!!rig[key]?.length, !(mask & 1), key);
+    }
+    assert.equal(rig.armFront.shapes[0].part, 'characters/skeleton/' + (mask & 2 ? 'restin_empty_sleeve' : 'armFront'));
+    assert.equal(!!rig.grip?.length, !(mask & 2));
+    assert.equal(!!rig.mainHand?.length, !(mask & 2));
+    assert.equal(rig.offHand[0].part, mask & 4 ? 'characters/skeleton/restin_shield_strap' : 'items/restin_shield');
+  }
+  assert.ok(knight.headgear.length && knight.mainHand.length && knight.grip.length);
+});

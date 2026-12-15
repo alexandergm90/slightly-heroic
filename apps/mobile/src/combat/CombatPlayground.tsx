@@ -32,6 +32,7 @@ import {
   fireArrow,
   lungeAndReturn,
   playBlock,
+  playBones,
   playBowDraw,
   playCharge,
   playCrownSlip,
@@ -72,6 +73,8 @@ import { EnemyFace } from '../dungeons/Figure';
 import { enemyRig } from './humanoids';
 import { HERO_RIG, type Barks, type PuppetRig } from './rigs';
 import { headTop, layoutScene, type SceneLayout, type Slot } from './layout';
+import { withoutPieces } from './undeadRigs';
+import { BoneEffects } from './BoneEffects';
 import { PileTimer } from './PileTimer';
 import { Arrow } from './Projectile';
 import { ArtContext, HeroPortrait, Puppet } from './Puppet';
@@ -131,6 +134,16 @@ const SPECIAL_ICONS: Record<string, number> = {
   audit: ui.special_audit,
   debt_collectors: ui.special_debt_collectors,
   writes_off_losses: ui.special_writes_off_losses,
+  bone_arrow: ui.special_bone_arrow,
+  grab: ui.special_grab,
+  chilling_wail: ui.special_chilling_wail,
+  tenants_wail: ui.special_chilling_wail,
+  curse_of_unrest: ui.special_curse_of_unrest,
+  rehire: ui.special_rehire,
+  shovel_to_the_face: ui.special_shovel_to_the_face,
+  fresh_recruits: ui.special_fresh_recruits,
+  ceremonial_joust: ui.special_ceremonial_joust,
+  grave_oath: ui.special_grave_oath,
 };
 const ENEMY_PORTRAITS: Record<string, number> = {
   goblin_miner: ui.goblin_miner, dynamite_intern: ui.dynamite_intern, royal_guard: ui.royal_guard,
@@ -148,6 +161,16 @@ const ENEMY_PORTRAITS: Record<string, number> = {
   junior_tax_assessor: ui.junior_tax_assessor,
   debt_collector: ui.debt_collector,
   tax_collector: ui.tax_collector,
+  skeleton_pensioner: ui.skeleton_pensioner,
+  skeleton_archer: ui.skeleton_archer,
+  shambling_zombie: ui.shambling_zombie,
+  haunting_ghost: ui.haunting_ghost,
+  necromancers_recruiter: ui.necromancers_recruiter,
+  long_service_skeleton: ui.long_service_skeleton,
+  wailing_tenant: ui.wailing_tenant,
+  ravenous_temp: ui.ravenous_temp,
+  mort: ui.mort,
+  sir_restin: ui.sir_restin,
 };
 const HERO_PORTRAITS: Record<string, number> = {
   rogue_bandana: ui.hero_rogue, wizard_hat: ui.hero_wizard, ranger_hood: ui.hero_ranger,
@@ -241,10 +264,12 @@ export function CombatPlayground() {
   // own scene. The adventure is known once the fight has started, and the loading screen waits for it.
   const adventureTemplate = useCombatStore((s) => s.run?.adventure?.templateId);
   const location = adventureTemplate ? TEMPLATE_BY_ID[adventureTemplate]?.location : undefined;
-  const look: DungeonScene | null = adventure ? null : (DUNGEON_SCENES[dungeon ?? ''] ?? FALLBACK_SCENE);
+  const practiceCrypt = useCombatStore((s) => ['crypt', 'recruitment', 'restin'].includes(s.scenario.key));
+  const backdrop = dungeon ?? (practiceCrypt ? 'forgotten_crypt' : '');
+  const look: DungeonScene | null = adventure ? null : (DUNGEON_SCENES[backdrop] ?? FALLBACK_SCENE);
   const scene = adventure ? (adventureTemplate ? (ROAD_ART[location ?? '']?.arrival ?? ROAD_ART.sewers!.arrival) : null) : look!.image;
   const mine = useImage(scene as Parameters<typeof useImage>[0], onError);
-  const dungeonDef = dungeon ? DUNGEON_BY_KEY[dungeon] : undefined;
+  const dungeonDef = DUNGEON_BY_KEY[backdrop];
   const [fonts, fontError] = useFonts({ Bree: BreeSerif_400Regular });
   if (encounter && startError) {
     return (
@@ -261,13 +286,18 @@ export function CombatPlayground() {
       </View>
     );
   }
-  return <Battle images={failed ? null : images} mine={mine} look={look ?? OUTDOORS} />;
+  return <Battle images={failed ? null : images} mine={mine} look={look ?? OUTDOORS} sceneTitle={dungeonDef?.name} />;
 }
 
 /** A Tavern adventure's outdoor arrival scene: no live layers. */
 const OUTDOORS: Omit<DungeonScene, 'image'> = {};
 
-function Battle({ images, mine, look }: { images: Images | null; mine: SkImage | null; look: Omit<DungeonScene, 'image'> }) {
+function Battle({ images, mine, look, sceneTitle }: {
+  images: Images | null;
+  mine: SkImage | null;
+  look: Omit<DungeonScene, 'image'>;
+  sceneTitle?: string;
+}) {
   const insets = useSafeAreaInsets();
   // Everything except the 10×/s cooldown clock (`now`), which only the ability bar reads.
   // Re-rendering this whole screen (and the Skia scene) on every tick was the source of the lag.
@@ -539,13 +569,17 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
     return addRigs.map((rig, i) => {
       const r = enemyRig(rig);
       // Same height as a hero would see them in an ordinary fight, whatever the boss framing did to the scale.
-      const size = layout.framing === 'boss' ? 1.25 : 1;
+      // Restin vacates his spot. Fan the three pieces out above and beside his ring.
+      const piece = !!first.rig.pieces;
+      const size = piece ? 1 : layout.framing === 'boss' ? 1.25 : 1;
       return {
         id: `add-${i}`,
         rig: r,
         size,
-        x: layout.hero.x + (front - layout.hero.x) * ([0.5, 0.82, 0.66][i] ?? 0.82),
-        y: layout.groundY + ([12, -8, -24][i] ?? -8) * sc,
+        x: piece
+          ? layout.hero.x + (first.x - layout.hero.x) * ([0.39, 1.15, 0.7][i] ?? 1)
+          : layout.hero.x + (front - layout.hero.x) * ([0.5, 0.82, 0.66][i] ?? 0.82),
+        y: layout.groundY + ((piece ? [6, -70, -42] : [12, -8, -24])[i] ?? -8) * sc,
         reach: (50 + 28 * size) * sc,
       };
     });
@@ -607,10 +641,12 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
       const a = A(id);
       return a ? { x: a.posX.value, y: a.posY.value } : heroPos();
     };
-    const frontOf = (id: string) => ({
-      x: S(id)!.x - S(id)!.reach,
-      y: S(id)!.y,
-    });
+    const frontOf = (id: string) => {
+      const s = S(id)!;
+      // A detached piece's perch can be well above the battle floor.
+      if (adds.has(id) && s.rig.flying) return { x: Math.max(layout.hero.x, s.x - s.reach), y: layout.groundY };
+      return { x: s.x - s.reach, y: s.y };
+    };
 
     /**
      * Where an enemy that isn't toe-to-toe with the hero runs to for its swing. Each one keeps
@@ -618,6 +654,8 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
      */
     const approachSpot = (id: string, hp: { x: number; y: number }) => {
       const s = S(id)!;
+      // Flying pieces dive toward the hero, then return to their own perches.
+      if (adds.has(id) && s.rig.flying) return { x: hp.x + s.reach * 0.8, y: hp.y - 12 * layout.sceneScale };
       // Adds queue behind the enemy line's own places, a body-width apart.
       if (adds.has(id)) return { x: hp.x + s.reach + adds.get(id)! * 85 * layout.sceneScale * s.size, y: s.y };
       const rank = Math.max(0, layout.enemies.findIndex((en) => en.id === id));
@@ -641,7 +679,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
       const facing = faces(id);
       return {
         x: a.posX.value + facing * 14 * scale,
-        y: a.posY.value - s.rig.height * scale * 0.55,
+        y: a.posY.value - (a.bones.value?.kind === 'pile' ? 22 : s.rig.height * 0.55) * scale,
         scale: layout.sceneScale * s.size,
       };
     };
@@ -766,7 +804,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
             break;
           }
           // Melee enemy: swing in place if the hero is toe-to-toe, otherwise run over and back.
-          if (engagedWith !== e.sourceId || e.targetId !== 'hero') {
+          if (engagedWith !== e.sourceId || e.targetId !== 'hero' || (adds.has(e.sourceId) && S(e.sourceId)?.rig.flying)) {
             away.add(e.sourceId);
             lungeAndReturn(a, approachSpot(e.sourceId, posOf(e.targetId)), S(e.sourceId)!, dur, 260, sp());
           }
@@ -969,7 +1007,11 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
             break;
           }
           if (a) {
-            playDeath(a, sp());
+            if (a.bones.value?.kind === 'pile') playBones(a, { kind: 'break' }, sp());
+            else if (adds.has(e.targetId) && S(e.targetId)?.rig.flying) {
+              // Destroyed parts must disappear even though only surviving pieces get DESPAWNED.
+              a.dead.value = withTiming(1, { duration: 300 / sp() });
+            } else playDeath(a, sp());
             for (const k of Object.values(STATUS_FX)) setStatusFx(a, k, false, sp());
           }
           if (slots[e.targetId]?.rig.tantrums) camera.relax(cam, sp());
@@ -983,10 +1025,14 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
           break;
         }
         case 'DOWNED': {
-          // Collapses like a death; the pile and its countdown are drawn from the store.
+          // The hero's cheat-death passive shares this event but has no bone heap.
           const a = A(e.targetId);
           if (a) {
             playDeath(a, sp());
+            if (S(e.targetId)?.rig.pileTint) {
+              playBones(a, { kind: 'pile', from: e.timestamp, until: e.until }, sp());
+              a.dead.value = withTiming(1, { duration: 330 / sp() });
+            }
             for (const k of Object.values(STATUS_FX)) setStatusFx(a, k, false, sp());
             a.lowHp.value = 0;
           }
@@ -997,8 +1043,11 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
           say(e.targetId, 'enemyRise', e.targetId === 'hero' ? 0 : 0.9, { force: isBoss(e.targetId) });
           const a = A(e.targetId);
           if (a) {
-            const at = impactPoint(e.targetId);
-            fx.element(fxPool, at.x, at.y, at.scale * 1.2, 'poof', sp());
+            if (S(e.targetId)?.rig.pileTint) playBones(a, { kind: 'rise' }, sp());
+            else {
+              const at = impactPoint(e.targetId);
+              fx.element(fxPool, at.x, at.y, at.scale * 1.2, 'poof', sp());
+            }
             a.dead.value = withSequence(withTiming(0.5, { duration: 220 / sp() }), withTiming(0, { duration: 280 / sp(), easing: Easing.out(Easing.back(2)) }));
             a.eyes.value = 0;
           }
@@ -1008,9 +1057,8 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
           say(e.targetId, 'enemySplit', 1, { force: true });
           const a = A(e.targetId);
           if (a) {
-            const at = impactPoint(e.targetId);
-            fx.element(fxPool, at.x, at.y, at.scale * 1.8, 'poof', sp());
             playDeath(a, sp());
+            playBones(a, { kind: 'split', from: e.timestamp, until: e.until }, sp());
           }
           if (engagedWith === e.targetId) engagedWith = null;
           break;
@@ -1074,7 +1122,11 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
 
   // ── Derived UI state ─────────────────────────────────────────────────────
   const heroState = fighters.hero!;
-  const aliveEnemies = enemyIds.filter((id) => (fighters[id]?.hp ?? 0) > 0);
+  // A pile stays targetable at zero HP. During a split only the loose pieces can be hit.
+  const targets = [...enemyIds, ...addIds].filter((id) => {
+    const f = fighters[id];
+    return f && !f.gone && !f.split && (f.hp > 0 || (f.downed?.durability ?? 0) > 0);
+  });
   // A lone big enemy, or whoever holds a dungeon's boss room, gets the named bar at the top.
   const bossRoom = rooms?.[run?.dungeon?.room ?? -1]?.kind === 'boss';
   const boss = enemyIds.length === 1 && (bossRoom || (fighters[enemyIds[0]!]?.size ?? 1) > 1.3) ? fighters[enemyIds[0]!] : undefined;
@@ -1114,10 +1166,12 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
         <FramedButton label="‹" onPress={() => leaveCombat()} size={compact ? 40 : 46} />
         <View style={styles.headerMid}>
           <Text style={[styles.dungeon, compact && { fontSize: 18 }]} numberOfLines={1}>
-            {adventureTitle ?? dungeon?.name ?? 'The Questionable Caverns'}
+            {adventureTitle ?? dungeon?.name ?? sceneTitle ?? 'The Questionable Caverns'}
           </Text>
           {adventureTitle || rooms ? null : (
             <RoomTrack
+              compact={scene.w < 640}
+              width={Math.max(150, scene.w - (compact ? 116 : 128))}
               rooms={SCENARIOS.map((r, i) => ({
                 key: r.key,
                 label: r.label,
@@ -1149,6 +1203,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
         {layout && (
           <>
             <SceneCanvas
+              battleTime={battleTime}
               images={images}
               mine={mine}
               look={look}
@@ -1189,33 +1244,41 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
             )}
 
             <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, camStyle]}>
-              {/* Tap an enemy to focus it */}
-              {layout.enemies.map((s) => (
-                <Follow key={`tap-${s.id}`} anim={anims[s.id]!} dy={0}>
-                  <Pressable
-                    onPress={() => store.setTarget(s.id)}
-                    disabled={!fighting || (fighters[s.id]?.hp ?? 0) <= 0}
-                    style={{
-                      position: 'absolute',
-                      left: -34 * layout.sceneScale * s.size,
-                      top: headTop(s, layout.sceneScale, 0),
-                      width: 68 * layout.sceneScale * s.size,
-                      height: -headTop(s, layout.sceneScale, 0),
-                    }}
-                  />
-                </Follow>
-              ))}
+              {/* Match the tap area to the current silhouette, including a pile on the floor. */}
+              {layout.enemies.map((s) => {
+                if (!targets.includes(s.id)) return null;
+                const f = fighters[s.id]!;
+                const scale = layout.sceneScale * s.size;
+                const width = (f.downed ? 90 : 68) * scale;
+                const height = f.downed ? 72 * scale : -headTop(s, layout.sceneScale, 0);
+                return (
+                  <Follow key={`tap-${s.id}`} anim={anims[s.id]!} dy={0}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={f.downed ? `Target ${f.name} bone pile` : `Target ${f.name}`}
+                      accessibilityState={{ selected: targetId === s.id }}
+                      onPress={() => store.setTarget(s.id)}
+                      disabled={!fighting}
+                      style={{ position: 'absolute', left: -width / 2, top: -height, width, height }}
+                    />
+                  </Follow>
+                );
+              })}
 
               {/* Overhead: enemy HP bars, target marker, cast bars */}
               {layout.enemies.map((s) => {
                 const f = fighters[s.id]!;
                 // Keep overhead bits below the boss bar when a big head reaches the top of the scene.
-                const top = Math.max(headTop(s, layout.sceneScale, 0) - 14, BOSS_BAR_CLEARANCE - s.y);
+                const overhead = f.split
+                  ? -32 * layout.sceneScale * s.size - 7
+                  : f.downed ? -76 * layout.sceneScale * s.size - 22
+                  : headTop(s, layout.sceneScale, 0) - 14;
+                const top = Math.max(overhead, BOSS_BAR_CLEARANCE - s.y);
                 // Big characters shout from beside their head (towards the hero), not above it.
                 const charH = -headTop(s, layout.sceneScale, 0);
                 // Side bubbles grow down from the cleared overhead position.
                 const bubbleAt = boss ? { left: -charH * 0.3, top: -charH * 0.04 } : { left: 0, top: -6 };
-                const isTarget = targetId === s.id && aliveEnemies.length > 1 && f.hp > 0;
+                const isTarget = targetId === s.id && targets.length > 1 && targets.includes(s.id);
                 return (
                   <Follow key={`hud-${s.id}`} anim={anims[s.id]!} dy={top} passThrough>
                     {!!s.rig.barks?.charging && f.hp > 0 && casts[s.id] && (
@@ -1250,7 +1313,7 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
                     )}
                     {isTarget && <TargetArrow top={f.rank ? -40 : -28} />}
                     {stunned[s.id] && f.hp > 0 && <Text style={[styles.stunTag, !!boss && { top: 0 }]}>STUNNED</Text>}
-                    {(f.downed || f.split) && <PileTimer id={s.id} width={f.split ? 110 : 72} />}
+                    {(f.downed || f.split) && <PileTimer id={s.id} width={f.split ? 110 : 94} />}
                   </Follow>
                 );
               })}
@@ -1281,10 +1344,13 @@ function Battle({ images, mine, look }: { images: Images | null; mine: SkImage |
                 const f = fighters[id];
                 const s = addSlots[i]!;
                 if (!f || f.gone || f.hp <= 0) return null;
-                const isTarget = targetId === id && aliveEnemies.length + addIds.filter((a) => (fighters[a]?.hp ?? 0) > 0 && !fighters[a]?.gone).length > 1;
+                const isTarget = targetId === id && targets.length > 1;
                 return (
-                  <Follow key={`add-${id}`} anim={addAnims[i]!} dy={headTop(s, layout.sceneScale, 0) - 14} passThrough>
+                  <Follow key={`add-${id}`} anim={addAnims[i]!} dy={headTop(s, layout.sceneScale, 0) - 14}>
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Target ${f.name}`}
+                      accessibilityState={{ selected: targetId === id }}
                       onPress={() => store.setTarget(id)}
                       disabled={!fighting}
                       style={{ position: 'absolute', left: -34 * layout.sceneScale * s.size, top: 14, width: 68 * layout.sceneScale * s.size, height: -headTop(s, layout.sceneScale, 0) }}
@@ -1484,6 +1550,7 @@ type ShakeTransform = SharedValue<{ translateX: number }[] | ({ translateX: numb
  * canvas never re-renders because of HUD updates; all motion runs through shared values.
  */
 const SceneCanvas = memo(function SceneCanvas({
+  battleTime,
   images,
   mine,
   look,
@@ -1510,6 +1577,7 @@ const SceneCanvas = memo(function SceneCanvas({
 }: {
   images: Images | null;
   mine: SkImage | null;
+  battleTime: SharedValue<number>;
   /** The scene's live layers (lantern glow, dripping rock, fireflies). */
   look: Omit<DungeonScene, 'image'>;
   /** The hero dressed in the current loadout. */
@@ -1547,32 +1615,47 @@ const SceneCanvas = memo(function SceneCanvas({
       <ArtContext.Provider value={images}>
         <Group transform={camTransform}>
           <Group transform={shakeTransform as never}>
-            <CaveBackground mine={mine} lanterns={!!look.lanterns} fireflies={!!look.fireflies} width={w} height={h} groundY={layout.groundY} clock={clock} />
+            <CaveBackground mine={mine} lanterns={!!look.lanterns} fireflies={!!look.fireflies} dust={!!look.dust} width={w} height={h} groundY={layout.groundY} clock={clock} />
             {everyone.map((s) =>
               s.rig.flying ? null : <Shadow key={`sh-${s.id}`} anim={anims[s.id]!} scale={layout.sceneScale * s.size} facing={s.id === 'hero' ? 1 : -1} />,
             )}
             {/* Back-to-front by floor depth. */}
             {[...everyone]
               .sort((a, b) => a.y - b.y)
-              .map((s) => (
-                <Puppet
-                  key={`${runId}-${s.id}`}
-                  rig={
-                    !images ? (s.rig.fallback ?? s.rig)
-                      : s.id === 'hero' ? heroRig
-                      : s === propOwner && castProp ? { ...(rigOverrides[s.id] ?? s.rig), mainHand: castProp }
-                      : (rigOverrides[s.id] ?? s.rig)
-                  }
-                  anim={anims[s.id]!}
-                  clock={clock}
-                  facing={s.id === 'hero' ? 1 : -1}
-                  sceneScale={layout.sceneScale}
-                  size={s.size}
-                  statusFx={
-                    s.id === 'hero' ? { barrier: heroClass === 'wizard' } : { burn: heroClass === 'wizard', blind: heroClass === 'rogue' }
-                  }
-                />
-              ))}
+              .map((s) => {
+                const puppet = (
+                  <Puppet
+                    key={`${runId}-${s.id}`}
+                    rig={
+                      !images ? (s.rig.fallback ?? s.rig)
+                        : s.id === 'hero' ? heroRig
+                        : s === propOwner && castProp ? { ...(rigOverrides[s.id] ?? s.rig), mainHand: castProp }
+                        : (rigOverrides[s.id] ?? s.rig)
+                    }
+                    anim={anims[s.id]!}
+                    clock={clock}
+                    facing={s.id === 'hero' ? 1 : -1}
+                    sceneScale={layout.sceneScale}
+                    size={s.size}
+                    statusFx={
+                      s.id === 'hero' ? { barrier: heroClass === 'wizard' } : { burn: heroClass === 'wizard', blind: heroClass === 'rogue' }
+                    }
+                  />
+                );
+                if (!s.rig.pileTint) return puppet;
+                return (
+                  <BoneEffects
+                    key={`${runId}-bones-${s.id}`}
+                    anim={anims[s.id]!}
+                    scale={layout.sceneScale * s.size}
+                    tint={s.rig.pileTint}
+                    battleTime={battleTime}
+                    boss={!!s.rig.pieces}
+                  >
+                    {puppet}
+                  </BoneEffects>
+                );
+              })}
             {addSlots.map((s, i) => (
               <AddPuppet key={`${runId}-${s.id}`} slot={s} anim={addAnims[i]!} clock={clock} sceneScale={layout.sceneScale} images={!!images} />
             ))}
@@ -1597,7 +1680,8 @@ const SceneCanvas = memo(function SceneCanvas({
 
 /** An enemy's add in its place: hidden while the place is empty (x = 0), like the chicken. */
 function AddPuppet({ slot, anim, clock, sceneScale, images }: { slot: Slot; anim: PuppetAnim; clock: SharedValue<number>; sceneScale: number; images: boolean }) {
-  const opacity = useDerivedValue(() => (anim.posX.value === 0 ? 0 : 1));
+  const flying = !!slot.rig.flying;
+  const opacity = useDerivedValue(() => anim.posX.value === 0 ? 0 : flying ? 1 - anim.dead.value : 1);
   return (
     <Group opacity={opacity}>
       {!slot.rig.flying && <Shadow anim={anim} scale={sceneScale * slot.size} facing={-1} />}
@@ -1686,25 +1770,16 @@ function Follow({ anim, dy, children, passThrough }: { anim: PuppetAnim; dy: num
   );
 }
 
-/** A rig without the parts its destroyed pieces carried away (`PuppetRig.pieces`). */
-function withoutPieces(rig: PuppetRig, missing: readonly string[]): PuppetRig {
-  const out: PuppetRig = { ...rig };
-  for (const id of missing) {
-    for (const part of rig.pieces?.[id] ?? []) {
-      if (part === 'head') Object.assign(out, { head: { ...rig.head, shapes: [] }, eyes: [], deadEyes: [], headgear: [] });
-      else if (part === 'armFront') out.armFront = { ...rig.armFront, shapes: [] };
-      else out[part] = [];
-    }
-  }
-  return out;
-}
-
 function Shadow({ anim, scale, facing }: { anim: PuppetAnim; scale: number; facing: 1 | -1 }) {
   const rx = 30 * scale;
   const ox = useDerivedValue(() => anim.posX.value - rx - facing * anim.dead.value * 30 * scale);
   const w = useDerivedValue(() => rx * 2 * (1 - anim.hop.value / 60) * (1 + anim.dead.value * 1.3));
   const y = useDerivedValue(() => anim.posY.value - 5 * scale);
-  return <Oval x={ox} y={y} width={w} height={10 * scale} color="rgba(0,0,0,0.35)" />;
+  const opacity = useDerivedValue(() => {
+    const state = anim.bones.value;
+    return !state || state.kind === 'rise' ? 1 : 0;
+  });
+  return <Oval opacity={opacity} x={ox} y={y} width={w} height={10 * scale} color="rgba(0,0,0,0.35)" />;
 }
 
 const styles = StyleSheet.create({

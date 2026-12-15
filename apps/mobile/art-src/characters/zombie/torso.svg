@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -83 40 50" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="#8e99b2" stroke="#201516" stroke-width="1.6" d="M-18 -72L-8 -81H10L18 -72L16 -43H-16Z"/>
+  <path fill="#413544" d="M-14 -71L-2 -58V-53L13 -57L13 -44H-15Z"/>
+  <path fill="#e4f6ff" stroke="#201516" stroke-width="1.6" d="M-10 -80L4 -73L12 -80L10 -66L3 -71L-4 -66Z"/>
+  <path fill="none" stroke="#413544" stroke-width="1" d="M4 -71V-50"/>
+  <ellipse cx="6" cy="-64" rx="1" ry="1" fill="#e9e3cd" stroke="#201516" stroke-width="0.85"/>
+  <ellipse cx="5.64" cy="-64.48" rx="0.45" ry="0.45" fill="#fff4d2"/>
+  <path fill="#a3b47f" stroke="#201516" stroke-width="1" d="M0 -44L-2 -53L3 -51L7 -56L9 -52L16 -57L16 -43Z"/>
+  <path fill="none" stroke="#201516" stroke-width="1" d="M6 -50L10 -49M8 -51V-48"/>
+  <path fill="#653932" stroke="#201516" stroke-width="1.6" d="M-16 -47L17 -45L14 -35L-16 -38Z"/>
+  <path fill="#302532" stroke="#201516" stroke-width="1" d="M-16 -47L17 -46V-41H-16Z"/>
+  <path fill="#b5a58e" stroke="#201516" stroke-width="1" d="M0 -47H9V-40H0Z"/>
+</svg>

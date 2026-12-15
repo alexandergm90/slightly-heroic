@@ -20,6 +20,8 @@ export type Shape =
   | { kind: 'oval'; x: number; y: number; w: number; h: number; color: string; outline?: boolean }
   | { kind: 'path'; d: string; color: string; outline?: boolean; stroke?: number };
 
+/** Painted bodies on the hero frame, without hero skin or underclothes. */
+export type UndeadBody = 'skeleton' | 'zombie';
 export type Tint = [number, number, number];
 
 export interface Appearance {
@@ -128,6 +130,8 @@ export interface PuppetRig {
   barks?: Barks;
   /** Hovers and bobs instead of standing, with no ground shadow (ghosts, a flying skull). */
   flying?: boolean;
+  /** Bone heap colour for a skeleton waiting to reassemble. */
+  pileTint?: Tint;
   /** Parts that come off in a split and stay off if destroyed, by the piece's summon id (Sir Restin). */
   pieces?: Record<string, ('head' | 'armFront' | 'mainHand' | 'offHand')[]>;
 }

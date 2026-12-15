@@ -31,7 +31,8 @@ export const HUMANOIDS: Record<string, HumanoidDef> = {
     gender: 'male',
     body: 'slim',
     look: { hair: 'blunt_bob', hairColour: 'black', beard: null, brow: 'arched', skinTone: 0 },
-    loadout: { head: null, chest: 'apprentice_robe', legs: 'robe_hem', mainHand: null, offHand: 'foremans_clipboard' },
+    faceOverlay: 'characters/accessories/recruiter_smile',
+    loadout: { head: null, chest: 'recruiter_robes', legs: 'robe_hem', mainHand: null, offHand: 'recruiter_clipboard' },
     barks: {
       ouch: ['That is not in your job description!', 'HR will hear about this!'],
       death: ['I was... about to offer you a role...'],

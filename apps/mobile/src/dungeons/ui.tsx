@@ -31,10 +31,12 @@ export interface DungeonScene {
   cave?: boolean;
   /** Fireflies drifting through the scene. */
   fireflies?: boolean;
+  dust?: boolean;
 }
 export const DUNGEON_SCENES: Record<string, DungeonScene> = {
   abandoned_mine: { image: MINE_ART, lanterns: true, cave: true },
   darkwood_forest: { image: require('../../assets/art/darkwood.webp'), fireflies: true },
+  forgotten_crypt: { image: require('../../assets/art/crypt.webp'), dust: true },
 };
 export const FALLBACK_SCENE = DUNGEON_SCENES.abandoned_mine!;
 
@@ -48,6 +50,10 @@ export const DUNGEON_BANNERS: Record<string, { card: ImageSourcePropType; header
   darkwood_forest: {
     card: require('../../assets/art/dungeons/darkwood_forest_card.webp'),
     header: require('../../assets/art/dungeons/darkwood_forest_header.webp'),
+  },
+  forgotten_crypt: {
+    card: require('../../assets/art/dungeons/forgotten_crypt_card.webp'),
+    header: require('../../assets/art/dungeons/forgotten_crypt_header.webp'),
   },
 };
 const LOCK = require('../../assets/ui/dungeon/locked_overlay.png');

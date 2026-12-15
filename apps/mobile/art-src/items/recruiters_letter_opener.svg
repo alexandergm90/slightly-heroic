@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-27 -76 74 41" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(-6 -49) rotate(64) scale(1)">
+  <path fill="none" stroke="#201516" stroke-width="9" d="M0 10V-9"/>
+  <path fill="none" stroke="#73362b" stroke-width="6" d="M0 10V-9"/>
+  <path fill="none" stroke="#b5a58e" stroke-width="1.1" d="M-3 9l6 -3"/>
+  <path fill="none" stroke="#b5a58e" stroke-width="1.1" d="M-3 5l6 -3"/>
+  <path fill="none" stroke="#b5a58e" stroke-width="1.1" d="M-3 1l6 -3"/>
+  <path fill="none" stroke="#b5a58e" stroke-width="1.1" d="M-3 -3l6 -3"/>
+  <path fill="none" stroke="#b5a58e" stroke-width="1.1" d="M-3 -7l6 -3"/>
+  <path fill="#e4f6ff" stroke="#201516" stroke-width="1.6" d="M-4 -10L0 -56L5 -12Z"/>
+  <path fill="#8e99b2" d="M0 -52L4 -11H0Z"/>
+  <path fill="none" stroke="#201516" stroke-width="6" d="M-8 -9L8 -10"/>
+  <path fill="none" stroke="#ffbf2c" stroke-width="3" d="M-8 -9L8 -10"/>
+  <ellipse cx="0" cy="-10" rx="3" ry="3" fill="#dd3433" stroke="#201516" stroke-width="0.85"/>
+  <ellipse cx="-0.36" cy="-10.48" rx="0.45" ry="0.45" fill="#fff4d2"/>
+  <g transform="translate(0 14) rotate(0) scale(1)">
+  <path fill="#e9e3cd" stroke="#201516" stroke-width="1.2" d="M-6 0Q-7 -7 0 -6Q8 -6 6 0L3 3V6H-3V3Z"/>
+  <ellipse cx="-2" cy="-1" rx="1.6" ry="1.6" fill="#201516"/>
+  <ellipse cx="2" cy="-1" rx="1.6" ry="1.6" fill="#201516"/>
+  <path fill="none" stroke="#201516" stroke-width="1" d="M-1 5V3M1 3V5"/>
+  </g>
+  <g transform="translate(0 -37) rotate(-47) scale(0.69)">
+  <path fill="#fff4d2" stroke="#201516" stroke-width="1.3" d="M-14 -8H14V9H-14Z"/>
+  <path fill="#b5a58e" d="M-13 8L0 -2L13 8Z"/>
+  <path fill="#e9e3cd" stroke="#201516" stroke-width="1.2" d="M-14 -8L0 3L14 -8Z"/>
+  <ellipse cx="0" cy="2" rx="3" ry="3" fill="#dd3433" stroke="#201516" stroke-width="0.85"/>
+  <ellipse cx="-0.36" cy="1.52" rx="0.45" ry="0.45" fill="#fff4d2"/>
+  </g>
+  <g transform="translate(2 -49) rotate(0) scale(0.52)">
+  <path fill="#fff4d2" d="M0 -7L1 -1L6 0L1 1L0 6L-1 1L-6 0L-1 -1Z"/>
+  </g>
+  </g>
+</svg>

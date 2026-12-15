@@ -10,6 +10,8 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 
+type BoneState = { kind: 'pile' | 'split'; from: number; until: number } | { kind: 'break' | 'rise' };
+
 /**
  * Animation channels for one puppet. Combat events trigger these; the puppet
  * derives its part transforms from them on the UI thread.
@@ -46,6 +48,8 @@ export interface PuppetAnim {
   dodge: SharedValue<number>;
   /** 0..1 dramatic collapse. */
   dead: SharedValue<number>;
+  bones: SharedValue<BoneState | null>;
+  boneFx: SharedValue<number>;
   /** Vertical hop in px (victory). */
   hop: SharedValue<number>;
   /** 0..1 arm raised in celebration. */
@@ -79,6 +83,7 @@ const CHANNELS = [
   'stun',
   'dodge',
   'dead',
+  'boneFx',
   'hop',
   'cheer',
   'tantrum',
@@ -108,6 +113,8 @@ export function usePuppetAnim(): PuppetAnim {
   const stun = useSharedValue(0);
   const dodge = useSharedValue(0);
   const dead = useSharedValue(0);
+  const bones = useSharedValue<BoneState | null>(null);
+  const boneFx = useSharedValue(0);
   const hop = useSharedValue(0);
   const cheer = useSharedValue(0);
   const tantrum = useSharedValue(0);
@@ -137,6 +144,8 @@ export function usePuppetAnim(): PuppetAnim {
       stun,
       dodge,
       dead,
+      bones,
+      boneFx,
       hop,
       cheer,
       tantrum,
@@ -150,12 +159,13 @@ export function usePuppetAnim(): PuppetAnim {
       barrier,
     }),
     // prettier-ignore
-    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, hop, cheer, tantrum, crownSlip, propToss, lowHp,
+    [posX, posY, moving, lean, arm, offArm, nudge, hit, flash, glow, eyes, charge, stun, dodge, dead, bones, boneFx, hop, cheer, tantrum, crownSlip, propToss, lowHp,
       burn, chill, blind, ghost, barrier],
   );
 }
 
 export function resetPuppet(a: PuppetAnim, x: number, y: number): void {
+  a.bones.value = null;
   for (const key of CHANNELS) {
     cancelAnimation(a[key]);
     a[key].value = 0;
@@ -468,6 +478,13 @@ export function setStunned(a: PuppetAnim, stunned: boolean, speed: number): void
   a.stun.value = withTiming(stunned ? 1 : 0, {
     duration: t(stunned ? 120 : 250, speed),
   });
+}
+
+/** Let the last burst finish even when the killing blow stops the battle clock. */
+export function playBones(a: PuppetAnim, state: BoneState, speed: number) {
+  a.bones.value = state;
+  a.boneFx.value = 0;
+  a.boneFx.value = withTiming(1, { duration: t(state.kind === 'split' ? 760 : 540, speed), easing: Easing.linear });
 }
 
 export function playDeath(a: PuppetAnim, speed: number): void {
